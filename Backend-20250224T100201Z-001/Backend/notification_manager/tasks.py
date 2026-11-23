@@ -254,16 +254,22 @@ def send_question_update_email(
             practice_result = answer.practice_test_result
             practice_test = practice_result.practice_test
 
+            # PracticeTest has no `name` field. Use the same descriptive
+            # label shown on the practice test results page instead of its
+            # default model representation ("PracticeTest object (id)").
+            course_subject = practice_test.course_subject
             practice_test_name = (
-                getattr(practice_test, "name", None)
-                or str(practice_test)
+                f"Practice Test - {course_subject.course.name}: "
+                f"{course_subject.subject.name}"
             )
 
             impacted_tests.append({
                 "test_type": "Practice Test",
                 "test_name": practice_test_name,
                 "section_name": "Practice Test",
-                "sr_no": question.srno,
+                # `order` is the student's question number in this attempt;
+                # question.srno is only the question bank/catalog number.
+                "sr_no": answer.order + 1,
                 "subject": (
                     question.course_subject.subject.name
                     if question.course_subject_id
