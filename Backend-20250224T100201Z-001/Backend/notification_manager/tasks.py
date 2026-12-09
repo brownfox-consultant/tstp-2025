@@ -358,3 +358,38 @@ def send_subscription_summary_email(students, report_type):
 
         email.content_subtype = "html"
         email.send(fail_silently=False)
+
+
+@shared_task(name="notification_manager.tasks.send_recurring_session_reminders_task")
+def send_recurring_session_reminders_task():
+    """
+    Hourly sweep: sends a 1-day-ahead reminder email for each SCHEDULED
+    recurring session occurrence starting within the next 24 hours.
+    Idempotent via EmailDeliveryLog idempotency_key (`recurring_reminder_<session_id>`).
+    """
+    if not getattr(settings, "SESSION_EMAILS_ENABLED", False):
+        return "SESSION_EMAILS_ENABLED is False; skipped recurring reminders"
+    from tutoring.models import Session, SessionSeriesOccurrence
+    from notification_manager.session_email_tasks import dispatch_session_event_task
+
+    now = timezone.now()
+    window_end = now + timedelta(hours=24)
+
+    upcoming_occs = SessionSeriesOccurrence.objects.filter(
+        session__status=Session.SCHEDULED,
+        session__start_at__gt=now,
+        session__start_at__lte=window_end,
+    ).select_related("session")
+
+    dispatched = 0
+    for occ in upcoming_occs:
+        event_id = f"recurring_reminder_{occ.session_id}"
+        dispatch_session_event_task.delay(
+            event_type="RECURRING_SESSION_REMINDER",
+            event_id=event_id,
+            actor_id=None,
+            session_id=occ.session_id,
+        )
+        dispatched += 1
+
+    return f"Checked recurring reminders; dispatched {dispatched} occurrence(s)"

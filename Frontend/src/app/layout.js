@@ -46,6 +46,24 @@ function RootLayout({ children }) {
           strategy="beforeInteractive"
           src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.0/es5/tex-mml-chtml.js"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                  var s1 = window.localStorage.getItem('student_is_1to1');
+                  if (s1 !== null && !document.cookie.includes('student_is_1to1=')) {
+                    document.cookie = 'student_is_1to1=' + s1 + '; path=/; max-age=31536000; SameSite=Lax';
+                  }
+                  var sb = window.localStorage.getItem('student_credit_balance');
+                  if (sb !== null && !document.cookie.includes('student_credit_balance=')) {
+                    document.cookie = 'student_credit_balance=' + sb + '; path=/; max-age=31536000; SameSite=Lax';
+                  }
+                }
+              } catch(e) {}
+            `,
+          }}
+        />
       </head>
       <body className="bg-gray-100">
         <StoreProvider>

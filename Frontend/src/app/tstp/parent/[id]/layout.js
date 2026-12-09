@@ -25,6 +25,9 @@ import {
   MenuUnfoldOutlined,
   CloseOutlined,
   BarChartOutlined,
+  CalendarOutlined,
+  VideoCameraOutlined,
+  WalletOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -34,6 +37,21 @@ const getParentMenuItems = (tab) => [
     key: "dashboard",
     icon: <DashboardOutlined />,
     label: "Dashboard",
+  },
+  {
+    key: "sessions",
+    icon: <VideoCameraOutlined />,
+    label: "Sessions",
+  },
+  {
+    key: "credits",
+    icon: <WalletOutlined />,
+    label: "Credits",
+  },
+  {
+    key: "availability",
+    icon: <ClockCircleOutlined />,
+    label: "Availability",
   },
   {
     key: "test",
@@ -79,10 +97,23 @@ const getParentMenuItems = (tab) => [
   },
 ];
 
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only parent sidebar keys & filtering
+const PARENT_SESSION_MENU_KEYS = new Set(["sessions", "credits", "availability"]);
+
 function DashboardLayout({ children }) {
   const pathname = usePathname();
   const tab = pathname.split("/")[4];
-  const ParentMenuItems = getParentMenuItems(tab);
+  const {
+    canAccessSessionModules,
+    setCanAccessSessionModules,
+    sessionAccessResolved,
+    setSessionAccessResolved,
+  } = useGlobalContext();
+  const allParentMenuItems = getParentMenuItems(tab);
+  const ParentMenuItems = canAccessSessionModules
+    ? allParentMenuItems
+    : allParentMenuItems.filter((item) => !PARENT_SESSION_MENU_KEYS.has(item.key));
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   const isMobile = useMediaQuery({
     query: "(max-width: 992px)",
@@ -116,10 +147,13 @@ function DashboardLayout({ children }) {
     } catch (err) {
       console.error("Logout error:", err);
     } finally {
+      // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Reset session access context on logout
+      setCanAccessSessionModules(false);
+      setSessionAccessResolved(false);
       window.localStorage.clear();
       router.replace("/tstp");
     }
-  }, [csrfToken, router]);
+  }, [csrfToken, router, setCanAccessSessionModules, setSessionAccessResolved]);
 
   const handleProfileClick = useCallback(() => {
     const newPath = pathname.split("/");
@@ -160,6 +194,19 @@ function DashboardLayout({ children }) {
       }
     }
   }, [handleLogout, router]);
+
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs
+  useEffect(() => {
+    if (
+      sessionAccessResolved &&
+      !canAccessSessionModules &&
+      tab &&
+      PARENT_SESSION_MENU_KEYS.has(tab)
+    ) {
+      router.replace(`/tstp/parent/${id}/dashboard`);
+    }
+  }, [sessionAccessResolved, canAccessSessionModules, tab, id, router]);
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   // Sidebar widths
   const sidebarWidth = collapsed ? 67 : 240;

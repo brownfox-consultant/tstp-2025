@@ -20,7 +20,7 @@ import {
   Tabs,
   Modal,
   notification,
-  Upload, message, Select,
+  Upload, message, Select, Tooltip,
 } from "antd";
 import React, { useEffect, useState, useRef } from "react";
 import EditStudentUserModal from "../EditStudentUserModal";
@@ -79,7 +79,7 @@ function AllUsersTable({ tabKey, api }) {
   const [ordering, setOrdering] = useState("");
   const [pageSize, setPageSize] = useState(15);
   const { setRole, setUserId, setUserName } = useGlobalContext();
-  const adminEmail = localStorage.getItem("email");
+  const adminEmail = typeof window !== "undefined" ? window.localStorage?.getItem("email") : "";
   const [showAssignTestModal, setShowAssignTestModal] = useState(false);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState(null);
@@ -87,6 +87,7 @@ function AllUsersTable({ tabKey, api }) {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [courseFilter, setCourseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [courseDetailRecord, setCourseDetailRecord] = useState(null);
 
 
   const searchInput = useRef(null);
@@ -118,7 +119,7 @@ function AllUsersTable({ tabKey, api }) {
           withCredentials: true,
           headers: {
             "Content-Type": "multipart/form-data",
-            "X-CSRFToken": localStorage.getItem("csrfToken"),
+            "X-CSRFToken": typeof window !== "undefined" ? window.localStorage?.getItem("csrfToken") : "",
           },
         }
       );
@@ -220,6 +221,12 @@ function AllUsersTable({ tabKey, api }) {
         localStorage.setItem("csrfToken", csrf_token);
         localStorage.setItem("subscription_type", subscription_type);
         localStorage.setItem("impersonating", "true");
+        if (res.data.is_one_to_one !== undefined) {
+          const is1to1 = String(Boolean(res.data.is_one_to_one));
+          localStorage.setItem("student_is_1to1", is1to1);
+          document.cookie = `student_is_1to1=${is1to1}; path=/; max-age=31536000; SameSite=Lax`;
+        }
+        sessionStorage.setItem("just_logged_in", "true");
 
         const dashboardUrl = `/tstp/${role_name}/${id}/dashboard`;
 
@@ -1215,22 +1222,136 @@ const downloadMultipleStudentDetails = async () => {
   },
 
   render: (_, record) => {
-    const courses = record.course_details
-      ?.map((c) => c.course.name)
-      .join(", ");
+    const openCoursePopup = (e) => {
+      e.stopPropagation();
+      setCourseDetailRecord(record);
+    };
 
-    return (
-      <span className="text-gray-700 font-medium">
-        {courses || (
-          <span className="text-gray-500 font-normal">
-            N/A
+    if (record.role_name === "student") {
+      const list = record.course_details || [];
+      if (list.length === 0) {
+        return <span className="text-gray-500 font-normal">N/A</span>;
+      }
+      const first = list[0];
+      const firstCourseName = first.course?.name || first.course;
+      if (list.length === 1) {
+        return (
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span
+              className="text-gray-700 font-medium truncate max-w-[130px]"
+              title={firstCourseName}
+            >
+              {firstCourseName}
+            </span>
+            {first.is_one_to_one && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                1 on 1
+              </span>
+            )}
+            {first.is_group && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                Group
+              </span>
+            )}
+          </div>
+        );
+      }
+      return (
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <span
+            className="text-gray-700 font-medium truncate max-w-[125px]"
+            title={list.map((c) => c.course?.name || c.course).join(", ")}
+          >
+            {firstCourseName}
           </span>
-        )}
-      </span>
+          <Tooltip title={`Click to view all ${list.length} courses`}>
+            <button
+              type="button"
+              onClick={openCoursePopup}
+              className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold bg-orange-50 text-[#f59403] border border-orange-200 hover:bg-orange-100 transition cursor-pointer shrink-0"
+            >
+              +{list.length - 1} more
+            </button>
+          </Tooltip>
+        </div>
+      );
+    }
+
+    if (record.role_name === "faculty") {
+      const teachesList = record.teaches || [];
+      if (teachesList.length === 0) {
+        return <span className="text-gray-400 font-normal">No subjects mapped</span>;
+      }
+      const first = teachesList[0];
+      if (teachesList.length === 1) {
+        return (
+          <div
+            className="text-gray-700 font-medium truncate max-w-[205px] whitespace-nowrap"
+            title={`${first.course_name}: ${first.subject_name}`}
+          >
+            <span className="font-semibold text-orange-700">{first.course_name}</span>: {first.subject_name}
+          </div>
+        );
+      }
+      return (
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <div
+            className="text-gray-700 font-medium truncate max-w-[125px]"
+            title={teachesList.map((t) => `${t.course_name}: ${t.subject_name}`).join(", ")}
+          >
+            <span className="font-semibold text-orange-700">{first.course_name}</span>: {first.subject_name}
+          </div>
+          <Tooltip title={`Click to view all ${teachesList.length} mapped subjects`}>
+            <button
+              type="button"
+              onClick={openCoursePopup}
+              className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold bg-orange-50 text-[#f59403] border border-orange-200 hover:bg-orange-100 transition cursor-pointer shrink-0"
+            >
+              +{teachesList.length - 1} more
+            </button>
+          </Tooltip>
+        </div>
+      );
+    }
+
+    const list = record.course_details || [];
+    if (list.length === 0) {
+      return (
+        <span className="text-gray-500 font-normal">
+          N/A
+        </span>
+      );
+    }
+    const firstCourseName = list[0]?.course?.name || list[0]?.course;
+    if (list.length === 1) {
+      return (
+        <span className="text-gray-700 font-medium truncate max-w-[205px] block" title={firstCourseName}>
+          {firstCourseName}
+        </span>
+      );
+    }
+    return (
+      <div className="flex items-center gap-1.5 whitespace-nowrap">
+        <span
+          className="text-gray-700 font-medium truncate max-w-[125px]"
+          title={list.map((c) => c.course?.name || c.course).join(", ")}
+        >
+          {firstCourseName}
+        </span>
+        <Tooltip title={`Click to view all ${list.length} courses`}>
+          <button
+            type="button"
+            onClick={openCoursePopup}
+            className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold bg-orange-50 text-[#f59403] border border-orange-200 hover:bg-orange-100 transition cursor-pointer shrink-0"
+          >
+            +{list.length - 1} more
+          </button>
+        </Tooltip>
+      </div>
     );
   },
 
-  width: 150,
+  width: 225,
 },
 
       {
@@ -1396,7 +1517,7 @@ const downloadMultipleStudentDetails = async () => {
       {
         title: "Actions",
         key: "val",
-        align: "start",
+        align: "center",
         width: 100,
         render: (_, record) => {
           const menuItems = [];
@@ -1509,7 +1630,7 @@ menuItems.push({
                   {
                     withCredentials: true,
                     headers: {
-                      "X-CSRFToken": localStorage.getItem("csrfToken"),
+                      "X-CSRFToken": typeof window !== "undefined" ? window.localStorage?.getItem("csrfToken") : "",
                     },
                   }
                 );
@@ -1548,7 +1669,7 @@ menuItems.push({
           }
 
           return (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-center gap-2">
               {record.role_name == "student" ? (
                 <EditStudentUserModal
                   updated={updated}
@@ -1860,6 +1981,74 @@ menuItems.push({
             <strong>Username:</strong> Email Address
           </div>
         </div>
+      </Modal>
+
+      {/* Course / Teaching Subjects Details Popup */}
+      <Modal
+        open={Boolean(courseDetailRecord)}
+        onCancel={() => setCourseDetailRecord(null)}
+        footer={null}
+        width={480}
+        centered
+        destroyOnClose
+        title={
+          courseDetailRecord && (
+            <div className="flex items-center gap-2 pr-6">
+              <span className="font-semibold text-gray-800">
+                {courseDetailRecord.name || courseDetailRecord.email || "User"}
+              </span>
+              <Tag color={courseDetailRecord.role_name === "faculty" ? "orange" : "green"} className="m-0 capitalize">
+                {courseDetailRecord.role_name}
+              </Tag>
+              <span className="text-xs font-normal text-gray-500">
+                {courseDetailRecord.role_name === "faculty"
+                  ? `Teaching Subjects (${courseDetailRecord.teaches?.length || 0})`
+                  : `Enrolled Courses (${courseDetailRecord.course_details?.length || 0})`}
+              </span>
+            </div>
+          )
+        }
+      >
+        {courseDetailRecord && (
+          <div className="max-h-[360px] overflow-y-auto space-y-2 pt-2">
+            {courseDetailRecord.role_name === "faculty"
+              ? (courseDetailRecord.teaches || []).map((t, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between px-3 py-2 rounded-lg border border-gray-100 bg-gray-50/70 text-sm"
+                  >
+                    <div>
+                      <span className="font-semibold text-orange-700">{t.course_name}</span>
+                      <span className="mx-1.5 text-gray-400">—</span>
+                      <span className="text-gray-800 font-medium">{t.subject_name}</span>
+                    </div>
+                  </div>
+                ))
+              : (courseDetailRecord.course_details || []).map((c, idx) => {
+                  const courseName = c.course?.name || c.course;
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-100 bg-gray-50/70"
+                    >
+                      <span className="text-sm font-semibold text-gray-800">{courseName}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {c.is_one_to_one && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                            1 on 1
+                          </span>
+                        )}
+                        {c.is_group && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Group
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+          </div>
+        )}
       </Modal>
 
     </div>

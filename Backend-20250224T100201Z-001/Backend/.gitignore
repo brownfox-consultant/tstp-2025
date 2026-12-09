@@ -8,8 +8,9 @@
 venv/
 env/
 .venv/
+tstpvenv/
 
-# Ignore Django migration files
+# Django settings (temporarily un-ignored for live sync review)
 sTest/settings.py
 
 # Ignore logs folder completely
@@ -32,3 +33,17 @@ ssl/
 .DS_Store
 .vscode/
 .idea/
+
+# Uploaded / generated private media & proofs
+private_media/
+
+# Pytest & standalone test files (not needed on live server)
+.pytest_cache/
+pytest.ini
+**/test_*.py
+availability/tests.py
+calendarsync/tests.py
+liveclass/tests.py
+tutoring/tests.pyE
+
+README.MD

@@ -1,10 +1,8 @@
 # Dependencies
 node_modules/
-src/app/constants/apiConstants.js
 
-
-# Ignore API constants (contains base URL / secrets)
-src/app/constants/apiConstants.js
+# API constants (temporarily un-ignored for live sync review)
+# src/app/constants/apiConstants.js
 
 # Build output
 dist/
@@ -23,7 +21,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Local env files
+# Local env files (temporarily un-ignored for live sync review)
 .env
 .env.local
 .env.development.local
@@ -45,3 +43,6 @@ Thumbs.db
 
 # TinyMCE library files (should be installed via package manager)
 public/assets/libs/tinymce/
+
+# Local sample media (not used in production)
+public/sat_lecture_10min.mp3

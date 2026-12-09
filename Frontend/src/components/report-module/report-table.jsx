@@ -27,16 +27,10 @@ const buildOptions = (data, field) =>
   }));
 
 function ReportTable({ sectionData, testSubmissionId }) {
-  if (!sectionData) {
-    console.warn("ReportTable: sectionData is undefined");
-    return null;
-  }
-
   const pathname = usePathname();
   const role = pathname.split("/")[2];
   const { questions_data = [], section_id, test_id, course_subject_id, test_type } =
     sectionData || {};
-
 
   const [showModal, setShowModal] = useState(null);
   const [currentQuestionId, setCurrentQuestionId] = useState(null);
@@ -46,43 +40,47 @@ function ReportTable({ sectionData, testSubmissionId }) {
   const [commentOpen, setCommentOpen] = useState(false);
 
   // Fetch details of the selected question
+  const fetchQuestionDetails = async (questionId) => {
+    if (!questionId) return;
 
+    const params = {};
 
-  
-const fetchQuestionDetails = async (questionId) => {
-  if (!questionId) return;
+    if (sectionData?.test_type === "FULL_LENGTH_TEST") {
+      params.test_submission_id = testSubmissionId;
+    } else {
+      params.practice_test_result_id = testSubmissionId;
+    }
 
-  const params = {};
+    try {
+      const res = await getQuestionDetails(questionId, params);
 
-  if (sectionData.test_type === "FULL_LENGTH_TEST") {
-    params.test_submission_id = testSubmissionId;
-  } else {
-    params.practice_test_result_id = testSubmissionId;
+      setModalData({
+        ...res.data.detail,
+        doubt_created: Boolean(res.data.doubt_created),
+        doubt: res.data.doubt ?? null,
+        doubt_id:
+          res.data.doubt_id ??
+          res.data.doubt?.id ??
+          res.data.doubt?.pk ??
+          res.data.doubt?.doubt_id ??
+          res.data.detail?.doubt_id ??
+          null,
+      });
+    } catch (error) {
+      console.error("Failed to fetch question details:", error);
+    }
+  };
+
+  useEffect(() => {
+    if (currentQuestionId) {
+      fetchQuestionDetails(currentQuestionId);
+    }
+  }, [currentQuestionId, testSubmissionId, sectionData?.test_type]);
+
+  if (!sectionData) {
+    console.warn("ReportTable: sectionData is undefined");
+    return null;
   }
-
-  try {
-    const res = await getQuestionDetails(questionId, params);
-
-    setModalData({
-      ...res.data.detail,
-      doubt_created: Boolean(res.data.doubt_created),
-      doubt: res.data.doubt ?? null,
-      doubt_id:
-        res.data.doubt_id ??
-        res.data.doubt?.id ??
-        res.data.doubt?.pk ??
-        res.data.doubt?.doubt_id ??
-        res.data.detail?.doubt_id ??
-        null,
-    });
-  } catch (error) {
-    console.error("Failed to fetch question details:", error);
-  }
-};
-
-useEffect(() => {
-  fetchQuestionDetails(currentQuestionId);
-}, [currentQuestionId, testSubmissionId, sectionData.test_type]);
 
 
   

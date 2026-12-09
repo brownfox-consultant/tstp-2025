@@ -52,6 +52,8 @@ class CourseEnrollment(models.Model):
         (PAID, 'Paid')
     ]
     subscription_type = models.CharField(max_length=10, choices=SUBSCRIPTION_TYPE_CHOICES, default=FREE)
+    is_one_to_one = models.BooleanField(default=False)
+    is_group = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ['student', 'course']
@@ -402,3 +404,19 @@ class DeletedQuestion(models.Model):
 
     def __str__(self):
         return f"Deleted Question #{self.original_question_id}"
+
+
+class FacultyCourseSubject(models.Model):
+    faculty = models.ForeignKey(User, on_delete=models.CASCADE, related_name='teaching_assignments')
+    course_subject = models.ForeignKey(CourseSubjects, on_delete=models.CASCADE, related_name='faculty_assignments')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('faculty', 'course_subject')
+        indexes = [
+            models.Index(fields=['course_subject']),
+        ]
+
+    def __str__(self):
+        return f"{self.faculty.name} - {self.course_subject}"
+

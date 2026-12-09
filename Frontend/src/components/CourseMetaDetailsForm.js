@@ -1,5 +1,5 @@
 import { CloseOutlined } from "@ant-design/icons";
-import { Card, Col, DatePicker, Divider, Form, Radio, Row, Button } from "antd";
+import { Card, Col, DatePicker, Divider, Form, Radio, Row, Button, Checkbox } from "antd";
 import { useForm } from "antd/es/form/Form";
 import dayjs from "dayjs";
 import React, { useState } from "react";
@@ -169,6 +169,26 @@ function CourseMetaDetailsForm({
 }}
             />
           </Form.Item>
+        </Col>
+
+        <Col xs={24}>
+          <div className="flex items-center gap-6 mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-lg">
+            <span className="text-xs font-semibold text-gray-700">Allowed Tutoring Sessions:</span>
+            <Form.Item
+              name={[name, "is_one_to_one"]}
+              valuePropName="checked"
+              style={{ marginBottom: 0 }}
+            >
+              <Checkbox className="text-xs font-medium text-gray-700">1 on 1 Session</Checkbox>
+            </Form.Item>
+            <Form.Item
+              name={[name, "is_group"]}
+              valuePropName="checked"
+              style={{ marginBottom: 0 }}
+            >
+              <Checkbox className="text-xs font-medium text-gray-700">Group Session</Checkbox>
+            </Form.Item>
+          </div>
         </Col>
       </Row>
     </div>

@@ -1,10 +1,12 @@
 "use client";
 
-import { Layout, theme as ThemeAntd, Tooltip } from "antd";
+import { Layout, theme as ThemeAntd, Tooltip, notification, Button, Badge } from "antd";
 import React, { Suspense } from "react";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
+import dayjs from "dayjs";
 import { logoutService } from "../../../services/authService";
+import { getFacultyPayouts } from "@/app/services/payoutService";
 import { useGlobalContext } from "@/context/store";
 import logo from "../../../../../public/logo_with_tagline.png";
 import justlogo from "../../../../../public/tstp-just-logo.png";
@@ -28,16 +30,58 @@ import {
   MenuUnfoldOutlined,
   CloseOutlined,
   BarChartOutlined,
+  CalendarOutlined,
+  ScheduleOutlined,
+  DollarCircleOutlined,
+  ClockCircleOutlined,
+  TeamOutlined,
+  RightOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
 
-const FacultyMenuItems = [
+const facultyItemsTop = [
   {
     key: "dashboard",
     icon: <DashboardOutlined />,
     label: "Dashboard",
   },
+  {
+    key: "calendar",
+    icon: <CalendarOutlined />,
+    label: "Calendar",
+  },
+  {
+    key: "sessions",
+    icon: <ScheduleOutlined />,
+    label: "Sessions",
+  },
+  {
+    key: "payouts",
+    icon: <DollarCircleOutlined />,
+    label: "Payouts",
+  },
+];
+
+const facultyAvailabilityGroup = {
+  groupKey: "availability",
+  icon: <ClockCircleOutlined />,
+  label: "Availability",
+  children: [
+    {
+      key: "availability",
+      icon: <ClockCircleOutlined />,
+      label: "My Availability",
+    },
+    {
+      key: "student-availability",
+      icon: <TeamOutlined />,
+      label: "Student Availability",
+    },
+  ],
+};
+
+const facultyItemsBottom = [
   {
     key: "students",
     icon: <UserOutlined />,
@@ -87,9 +131,145 @@ const FacultyMenuItems = [
   },
 ];
 
+// ─── SubMenu Group Component ───────────────────────────────────────────────
+function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
+  const isGroupActive = group.children.some((c) => c.key === tab || (c.aliasKeys && c.aliasKeys.includes(tab)));
+  const [open, setOpen] = useState(isGroupActive);
+
+  // Auto-expand if a child is active on mount / tab change
+  useEffect(() => {
+    if (isGroupActive) setOpen(true);
+  }, [isGroupActive]);
+
+  const toggleOpen = (e) => {
+    e.stopPropagation();
+    setOpen((prev) => !prev);
+  };
+
+  // Collapsed mode: show only icon with tooltip
+  if (collapsed && !isMobile) {
+    return (
+      <Tooltip title={group.label} placement="right" mouseEnterDelay={0.1}>
+        <div
+          className={`
+            flex items-center justify-center h-11 mb-1 rounded-lg cursor-pointer
+            transition-all duration-200 ease-in-out
+            ${isGroupActive ? "bg-primary-light-color text-primary-color" : "text-gray-700 hover:bg-gray-100"}
+          `}
+          onClick={toggleOpen}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(e); } }}
+        >
+          <span className="flex items-center justify-center w-12 h-12 text-lg">
+            {group.icon}
+          </span>
+        </div>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <div className="mb-1">
+      {/* Group Header */}
+      <div
+        onClick={toggleOpen}
+        className={`
+          flex items-center h-11 rounded-lg cursor-pointer
+          transition-all duration-200 ease-in-out select-none
+          ${
+            !open && isGroupActive
+              ? "bg-primary-light-color text-primary-color font-semibold"
+              : isGroupActive
+              ? "text-primary-color font-semibold hover:bg-orange-50/50"
+              : "text-gray-700 hover:bg-gray-100 font-medium"
+          }
+        `}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(e); } }}
+      >
+        <span className="flex items-center justify-center flex-shrink-0 w-12 h-12 text-lg">
+          {group.icon}
+        </span>
+        <span className="flex-1 text-sm whitespace-nowrap overflow-hidden opacity-100 transition-all duration-300">
+          {group.label}
+        </span>
+        {/* Chevron */}
+        <span
+          className="mr-3 text-xs text-gray-400 transition-transform duration-200 flex items-center"
+          style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)" }}
+        >
+          <RightOutlined style={{ fontSize: 11 }} />
+        </span>
+      </div>
+
+      {/* Children — accordion expand/collapse */}
+      <div
+        style={{
+          maxHeight: open ? `${group.children.length * 48}px` : "0px",
+          overflow: "hidden",
+          transition: "max-height 0.25s ease-in-out",
+        }}
+        className="ml-5 pl-2.5 my-1 border-l border-gray-200 space-y-1"
+      >
+        {group.children.map((item) => {
+          const isActive = tab === item.key || (item.aliasKeys && item.aliasKeys.includes(tab));
+          return (
+            <div
+              key={item.key}
+              onClick={() => onItemClick(item)}
+              className={`
+                flex items-center h-9 px-2.5 rounded-lg cursor-pointer
+                transition-all duration-150 ease-in-out
+                ${isActive
+                  ? "bg-primary-light-color text-primary-color font-semibold"
+                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-100/70"}
+              `}
+              role="menuitem"
+              tabIndex={0}
+              aria-current={isActive ? "page" : undefined}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onItemClick(item);
+                }
+              }}
+            >
+              <span className="flex items-center justify-center flex-shrink-0 w-6 h-6 text-sm mr-2">
+                {item.icon}
+              </span>
+              <span className="flex-1 text-xs font-medium whitespace-nowrap overflow-hidden">
+                {item.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants
+const FACULTY_SESSION_TOP_KEYS = new Set(["calendar", "sessions", "payouts"]);
+const FACULTY_SESSION_RESTRICTED_TABS = new Set([
+  ...FACULTY_SESSION_TOP_KEYS,
+  "availability",
+  "student-availability",
+]);
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
+
 function DashboardLayout({ children }) {
   const pathname = usePathname();
   const tab = pathname.split("/")[4];
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Session modules access context
+  const {
+    canAccessSessionModules,
+    setCanAccessSessionModules,
+    sessionAccessResolved,
+    setSessionAccessResolved,
+  } = useGlobalContext();
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   const isMobile = useMediaQuery({
     query: "(max-width: 992px)",
@@ -102,6 +282,7 @@ function DashboardLayout({ children }) {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const router = useRouter();
   const [csrfToken, setCsrfToken] = useState(undefined);
+  const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
   
   // Ref to track if logout is in progress to prevent duplicate logout calls
   const isLoggingOut = React.useRef(false);
@@ -123,10 +304,16 @@ function DashboardLayout({ children }) {
     } catch (err) {
       console.error("Logout error:", err);
     } finally {
+      // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Reset session access context on logout
+      setCanAccessSessionModules(false);
+      setSessionAccessResolved(false);
       window.localStorage.clear();
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        window.sessionStorage.clear();
+      }
       router.replace("/tstp");
     }
-  }, [csrfToken, router]);
+  }, [csrfToken, router, setCanAccessSessionModules, setSessionAccessResolved]);
 
   const handleProfileClick = useCallback(() => {
     const newPath = pathname.split("/");
@@ -172,11 +359,123 @@ function DashboardLayout({ children }) {
         setCsrfToken(window.localStorage.getItem("csrfToken"));
         setEmail(window.localStorage.getItem("email"));
         setName(window.localStorage.getItem("name"));
+
+        // Fetch faculty payouts to update approval badge and show login notification once if action required
+        // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Gate faculty payouts API & notifications
+        if (canAccessSessionModules) {
+          const sessionKey = `payout_alert_notified_faculty_${id}`;
+          const alreadyNotified = window.sessionStorage?.getItem(sessionKey);
+          getFacultyPayouts()
+            .then((res) => {
+              const payouts = Array.isArray(res.data) ? res.data : [];
+              const isAfterSixth = dayjs().date() >= 6;
+              const now = dayjs();
+              const prevMonthStr = now.subtract(1, "month").format("YYYY-MM");
+
+              // 1. Payouts in PAID status awaiting faculty review and approval
+              const awaitingApproval = payouts.filter((p) => p.status === "PAID");
+              setPendingApprovalCount(awaitingApproval.length);
+
+              // 2. Previous month payouts unpaid after the 6th
+              const unpaidPrevMonth = payouts.filter(
+                (p) =>
+                  p.month === prevMonthStr &&
+                  (p.status === "READY" || p.status === "PARTIALLY_PAID") &&
+                  parseFloat(p.remaining_amount !== undefined ? p.remaining_amount : p.amount) > 0
+              );
+
+              if (!alreadyNotified) {
+                if (awaitingApproval.length > 0) {
+                  window.sessionStorage?.setItem(sessionKey, "true");
+                  notification.info({
+                    key: "faculty_payout_approval_alert",
+                    message: (
+                      <span className="font-semibold text-emerald-900">
+                        Payment Processed — Your Review & Approval Required
+                      </span>
+                    ),
+                    description: (
+                      <div className="space-y-2 mt-1">
+                        <p className="text-xs text-gray-700 m-0 leading-relaxed">
+                          Admin has disbursed compensation for your payout cycle ({awaitingApproval[0]?.month}). Please review the breakdown and confirm approval.
+                        </p>
+                        <div className="pt-1">
+                          <Button
+                            type="primary"
+                            size="small"
+                            className="text-xs font-semibold bg-[#f59403] hover:bg-[#e08500] border-none rounded-md"
+                            onClick={() => {
+                              notification.destroy("faculty_payout_approval_alert");
+                              router.push(`/tstp/faculty/${id}/payouts`);
+                            }}
+                          >
+                            Review & Approve Payout
+                          </Button>
+                        </div>
+                      </div>
+                    ),
+                    placement: "topRight",
+                    duration: 8,
+                  });
+                } else if (isAfterSixth && unpaidPrevMonth.length > 0) {
+                  window.sessionStorage?.setItem(sessionKey, "true");
+                  notification.warning({
+                    key: "faculty_unpaid_payout_alert",
+                    message: (
+                      <span className="font-semibold text-orange-900">
+                        Action Required: Unpaid Payout from Previous Month
+                      </span>
+                    ),
+                    description: (
+                      <div className="space-y-2 mt-1">
+                        <p className="text-xs text-gray-700 m-0 leading-relaxed">
+                          Your teaching compensation payout for {prevMonthStr} is still marked as Ready to Pay.
+                        </p>
+                        <div className="pt-1">
+                          <Button
+                            type="primary"
+                            size="small"
+                            className="text-xs font-semibold bg-[#f59403] hover:bg-[#e08500] border-none rounded-md"
+                            onClick={() => {
+                              notification.destroy("faculty_unpaid_payout_alert");
+                              router.push(`/tstp/faculty/${id}/payouts`);
+                            }}
+                          >
+                            View Payouts
+                          </Button>
+                        </div>
+                      </div>
+                    ),
+                    placement: "topRight",
+                    duration: 8,
+                  });
+                }
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         router.replace("/tstp");
       }
     }
-  }, [handleLogout, router]);
+  }, [handleLogout, router, id, canAccessSessionModules]);
+
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs & filter sidebar items
+  useEffect(() => {
+    if (
+      sessionAccessResolved &&
+      !canAccessSessionModules &&
+      tab &&
+      FACULTY_SESSION_RESTRICTED_TABS.has(tab)
+    ) {
+      router.replace(`/tstp/faculty/${id}/dashboard`);
+    }
+  }, [sessionAccessResolved, canAccessSessionModules, tab, id, router]);
+
+  const visibleFacultyItemsTop = canAccessSessionModules
+    ? facultyItemsTop
+    : facultyItemsTop.filter((item) => !FACULTY_SESSION_TOP_KEYS.has(item.key));
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   // Sidebar widths
   const sidebarWidth = collapsed ? 67 : 240;
@@ -267,13 +566,14 @@ function DashboardLayout({ children }) {
         </div>
 
         {/* Menu Section */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 ">
-          {FacultyMenuItems.map((item) => {
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-1">
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Use visibleFacultyItemsTop */}
+          {visibleFacultyItemsTop.map((item) => {
             const isActive = tab === item.key;
             const menuItemContent = (
               <div
                 key={item.key}
-               onClick={() => handleMenuClick(item)}
+                onClick={() => handleMenuClick(item)}
                 className={`
                   flex items-center h-11 mb-1 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
@@ -301,13 +601,16 @@ function DashboardLayout({ children }) {
        
                 <span className={`
                   flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
-                  transition-all duration-300 ease-in-out
+                  transition-all duration-300 ease-in-out flex items-center justify-between pr-2
                   ${collapsed && !isMobile 
                     ? 'w-0 opacity-0 ml-0' 
                     : 'opacity-100'
                   }
                 `}>
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.key === "payouts" && pendingApprovalCount > 0 && (
+                    <Badge count={pendingApprovalCount} size="small" style={{ backgroundColor: "#10b981" }} />
+                  )}
                 </span>
               </div>
             );
@@ -316,7 +619,91 @@ function DashboardLayout({ children }) {
               return (
                 <Tooltip
                   key={item.key}
-                  title={item.label}
+                  title={
+                    item.key === "payouts" && pendingApprovalCount > 0
+                      ? `${item.label} (${pendingApprovalCount} to approve)`
+                      : item.label
+                  }
+                  placement="right"
+                  mouseEnterDelay={0.1}
+                >
+                  {menuItemContent}
+                </Tooltip>
+              );
+            }
+
+            return menuItemContent;
+          })}
+
+          {/* Availability Category Group */}
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Show Availability group only when allowed */}
+          {canAccessSessionModules && (
+            <SubMenuGroup
+              key={facultyAvailabilityGroup.groupKey}
+              group={facultyAvailabilityGroup}
+              tab={tab}
+              collapsed={collapsed}
+              isMobile={isMobile}
+              onItemClick={handleMenuClick}
+            />
+          )}
+
+          {facultyItemsBottom.map((item) => {
+            const isActive = tab === item.key;
+            const menuItemContent = (
+              <div
+                key={item.key}
+                onClick={() => handleMenuClick(item)}
+                className={`
+                  flex items-center h-11 mb-1 rounded-lg cursor-pointer
+                  transition-all duration-200 ease-in-out
+                  ${isActive 
+                    ? 'bg-primary-light-color text-primary-color' 
+                    : 'text-gray-700 hover:bg-gray-100'
+                  }
+                `}
+                role="menuitem"
+                tabIndex={0}
+                aria-current={isActive ? 'page' : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleMenuClick(item);
+                  }
+                }}
+              >
+                <span className={`
+                  flex items-center justify-center flex-shrink-0
+                  w-12 h-12 text-lg
+                `}>
+                  {item.icon}
+                </span>
+       
+                <span className={`
+                  flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
+                  transition-all duration-300 ease-in-out flex items-center justify-between pr-2
+                  ${collapsed && !isMobile 
+                    ? 'w-0 opacity-0 ml-0' 
+                    : 'opacity-100'
+                  }
+                `}>
+                  <span>{item.label}</span>
+                  {item.key === "payouts" && pendingApprovalCount > 0 && (
+                    <Badge count={pendingApprovalCount} size="small" style={{ backgroundColor: "#10b981" }} />
+                  )}
+                </span>
+              </div>
+            );
+
+            if (collapsed && !isMobile) {
+              return (
+                <Tooltip
+                  key={item.key}
+                  title={
+                    item.key === "payouts" && pendingApprovalCount > 0
+                      ? `${item.label} (${pendingApprovalCount} to approve)`
+                      : item.label
+                  }
                   placement="right"
                   mouseEnterDelay={0.1}
                 >

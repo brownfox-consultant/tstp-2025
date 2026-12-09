@@ -10,9 +10,13 @@ import {
   validateSession,
   impersonateUser,
 } from "@/app/services/authService";
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Sync backdoor session access to GlobalContext
+import { useGlobalContext } from "@/context/store";
 
 function BackdoorLoginForm() {
   const [form] = useForm();
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Access context setters
+  const { setCanAccessSessionModules, setSessionAccessResolved } = useGlobalContext();
 
   const [buttonLoading, setButtonLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -78,7 +82,8 @@ function BackdoorLoginForm() {
   setButtonLoading(true);
 
   try {
-    const res = await loginService({ email, password });
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Pass is_backdoor: true on Backdoor login
+    const res = await loginService({ email, password, is_backdoor: true });
 
     // 🔐 LOGIN RESPONSE DATA
     const {
@@ -89,6 +94,7 @@ function BackdoorLoginForm() {
       csrf_token,
       subscription_type,
       change_password,
+      can_access_session_modules,
     } = res.data;
 
     // ✅ STORE LOGIN SESSION IN LOCAL STORAGE
@@ -99,6 +105,18 @@ function BackdoorLoginForm() {
     localStorage.setItem("csrfToken", csrf_token);
     localStorage.setItem("subscription_type", subscription_type);
     localStorage.setItem("change_password", change_password);
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Store backdoor session access flag
+    const allowed = Boolean(can_access_session_modules);
+    localStorage.setItem("can_access_session_modules", String(allowed));
+    setCanAccessSessionModules(allowed);
+    setSessionAccessResolved(true);
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
+    if (res.data.is_one_to_one !== undefined) {
+      const is1to1 = String(Boolean(res.data.is_one_to_one));
+      localStorage.setItem("student_is_1to1", is1to1);
+      document.cookie = `student_is_1to1=${is1to1}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+    sessionStorage.setItem("just_logged_in", "true");
 
     // OPTIONAL FLAG
     localStorage.setItem("impersonating", "false");
@@ -134,6 +152,7 @@ function BackdoorLoginForm() {
       csrf_token,
       subscription_type,
       change_password,
+      can_access_session_modules,
     } = res.data;
 
     // 🔐 STORE IMPERSONATED USER
@@ -144,9 +163,21 @@ function BackdoorLoginForm() {
     localStorage.setItem("csrfToken", csrf_token);
     localStorage.setItem("subscription_type", subscription_type);
     localStorage.setItem("impersonating", "true");
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Store impersonated backdoor access flag
+    const allowed = Boolean(can_access_session_modules);
+    localStorage.setItem("can_access_session_modules", String(allowed));
+    setCanAccessSessionModules(allowed);
+    setSessionAccessResolved(true);
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
     localStorage.setItem(
   "change_password",change_password
 );
+    if (res.data.is_one_to_one !== undefined) {
+      const is1to1 = String(Boolean(res.data.is_one_to_one));
+      localStorage.setItem("student_is_1to1", is1to1);
+      document.cookie = `student_is_1to1=${is1to1}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+    sessionStorage.setItem("just_logged_in", "true");
 
     message.success(`Logged in as ${name}`);
 

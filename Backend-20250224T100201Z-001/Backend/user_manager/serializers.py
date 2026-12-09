@@ -18,6 +18,7 @@ class UserSerializer(serializers.ModelSerializer):
     faculty_details = serializers.SerializerMethodField()
     mentor_details = serializers.SerializerMethodField()
     course = serializers.SerializerMethodField()
+    teaches = serializers.SerializerMethodField()
     user_type = serializers.CharField(read_only=True)
 
     class Meta:
@@ -39,6 +40,7 @@ class UserSerializer(serializers.ModelSerializer):
     'parent_details',
     'faculty_details',
     'mentor_details',
+    'teaches',
     'address',
     'dob',
     'blood_group',
@@ -58,6 +60,13 @@ class UserSerializer(serializers.ModelSerializer):
                     "id": enrollment.course.id,
                     "name": enrollment.course.name
                 }
+        return None
+
+    def get_teaches(self, obj):
+        if hasattr(obj, 'role') and obj.role and obj.role.name == 'faculty':
+            from course_manager.serializers import FacultyCourseSubjectSerializer
+            assignments = obj.teaching_assignments.select_related('course_subject__course', 'course_subject__subject').all()
+            return FacultyCourseSubjectSerializer(assignments, many=True).data
         return None
 
     def get_course_details(self, obj):
@@ -130,7 +139,12 @@ class RoleSerializer(serializers.ModelSerializer):
 class UserCreationSerializer(serializers.ModelSerializer):
     id = serializers.CharField(read_only=True, required=False)
     courses = serializers.ListField(
-        child=serializers.CharField(),
+        child=serializers.JSONField(),
+        write_only=True,
+        required=False
+    )
+    teaches = serializers.ListField(
+        child=serializers.JSONField(),
         write_only=True,
         required=False
     )
@@ -145,7 +159,31 @@ class UserCreationSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'email', 'phone_number', 'alternative_number', 'name',
-            'role', 'courses', 'address', 'dob', 'blood_group']
+            'role', 'courses', 'teaches', 'address', 'dob', 'blood_group']
+
+    def validate(self, data):
+        role = data.get('role')
+        role_name = role.name if role else None
+        request = self.context.get('request')
+
+        has_session_types = any(isinstance(c, dict) and 'session_types' in c for c in data.get('courses', []))
+        has_teaches = 'teaches' in data and bool(data['teaches'])
+
+        if has_session_types or has_teaches:
+            if request and hasattr(request, 'user') and request.user.is_authenticated:
+                if not (request.user.role and request.user.role.name == 'admin'):
+                    raise serializers.ValidationError("Only administrators can configure session types or teaching assignments.")
+
+        if has_teaches and role_name != 'faculty':
+            raise serializers.ValidationError({"teaches": "Teaching assignments can only be set for faculty users."})
+
+        if role_name != 'student' and data.get('courses'):
+            raise serializers.ValidationError({"courses": "Courses can only be set for student users."})
+
+        if has_session_types and role_name != 'student':
+            raise serializers.ValidationError({"session_types": "Session types can only be set for student users."})
+
+        return data
 
     # def validate(self, data):
     #     role = data.get('role')
@@ -179,6 +217,7 @@ class UserCreationSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         with transaction.atomic():
             role = validated_data.get('role')
+            teaches_data = validated_data.pop('teaches', [])
             address = validated_data.pop('address', '')
             dob = validated_data.pop('dob', None)
             blood_group = validated_data.pop('blood_group', '')
@@ -214,19 +253,40 @@ class UserCreationSerializer(serializers.ModelSerializer):
                 # father_user = self.create_parent_user(father_data, 'parent') if father_data['email'] else None
                 # mother_user = self.create_parent_user(mother_data, 'parent') if mother_data['email'] else None
 
-                course_names = validated_data.pop('courses', [])
-                for course_name in course_names:
-                    course = Course.objects.get(name=course_name)
-                    CourseEnrollment.objects.create(
+                from course_manager.services import set_session_types
+                courses_data = validated_data.pop('courses', [])
+                for item in courses_data:
+                    if isinstance(item, dict):
+                        course_id_or_name = item.get('course') or item.get('course_name') or item.get('name') or item.get('course_id')
+                        session_types = item.get('session_types', [])
+                    else:
+                        course_id_or_name = item
+                        session_types = []
+
+                    if isinstance(course_id_or_name, int) or (isinstance(course_id_or_name, str) and str(course_id_or_name).isdigit()):
+                        course = Course.objects.get(id=int(course_id_or_name))
+                    else:
+                        course = Course.objects.get(name=str(course_id_or_name))
+
+                    enrollment = CourseEnrollment.objects.create(
                         student=user,
                         course=course,
                         subscription_start_date=datetime.date.today(),
                         subscription_end_date=datetime.date.today() + relativedelta(months=+4),
                         subscription_type=CourseEnrollment.FREE
                     )
+                    if session_types:
+                        is_one_to_one = "ONE_TO_ONE" in session_types
+                        is_group = "GROUP" in session_types
+                        set_session_types(enrollment, is_one_to_one, is_group)
 
                 # StudentMetadata.create_metadata(student=user, father=father_user, mother=mother_user)
                 StudentMetadata.create_metadata(student=user)
+
+            elif role.name == 'faculty':
+                if teaches_data:
+                    from course_manager.services import set_faculty_assignments
+                    set_faculty_assignments(user, teaches_data)
 
             send_password_reset_link(user)
             return user
@@ -237,6 +297,7 @@ class CourseSubscriptionSerializer(serializers.Serializer):
     subscription_start_date = serializers.DateField(required=True)
     subscription_end_date = serializers.DateField(required=True)
     subscription_type = serializers.ChoiceField(choices=[('FREE', 'Free'), ('PAID', 'Paid')])
+    session_types = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=True)
 
 
 class ApproveStudentSubscriptionSerializer(serializers.Serializer):
@@ -302,6 +363,7 @@ class LoginSerializer(serializers.ModelSerializer):
     role_name = serializers.CharField(source='role.name', read_only=True)
     csrf_token = serializers.CharField(read_only=True)
     subscription_type = serializers.SerializerMethodField()
+    is_one_to_one = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -315,6 +377,7 @@ class LoginSerializer(serializers.ModelSerializer):
             'csrf_token',
             'change_password',
             'subscription_type',
+            'is_one_to_one',
         ]
 
     def get_subscription_type(self, obj):
@@ -329,6 +392,11 @@ class LoginSerializer(serializers.ModelSerializer):
             ).exists()
             else "FREE"
         )
+
+    def get_is_one_to_one(self, obj):
+        if not getattr(obj, 'role', None) or obj.role.name.lower() != "student":
+            return False
+        return CourseEnrollment.objects.filter(student=obj, is_one_to_one=True).exists()
 
 
 
@@ -400,16 +468,43 @@ class StudentUpdateSerializer(serializers.Serializer):
 
         # ---------- COURSES ----------
         if 'courses' in validated_data:
-            CourseEnrollment.objects.filter(student=instance).delete()
+            from course_manager.services import set_session_types
+            existing_enrollments = {
+                e.course.name: e for e in CourseEnrollment.objects.filter(student=instance).select_related('course')
+            }
+            new_course_names = {c['course'] for c in validated_data['courses']}
+
+            # Remove enrollments for courses that are no longer in the list
+            for course_name, enrollment in list(existing_enrollments.items()):
+                if course_name not in new_course_names:
+                    enrollment.delete()
+
+            # Update existing or create new enrollments in place
             for enrollment_data in validated_data['courses']:
-                course = Course.objects.get(name=enrollment_data['course'])
-                CourseEnrollment.objects.create(
-                    student=instance,
-                    course=course,
-                    subscription_start_date=enrollment_data['subscription_start_date'],
-                    subscription_end_date=enrollment_data['subscription_end_date'],
-                    subscription_type=enrollment_data['subscription_type']
-                )
+                course_name = enrollment_data['course']
+                course = Course.objects.get(name=course_name)
+                session_types = enrollment_data.get('session_types')
+
+                if course_name in existing_enrollments:
+                    enrollment = existing_enrollments[course_name]
+                    enrollment.subscription_start_date = enrollment_data['subscription_start_date']
+                    enrollment.subscription_end_date = enrollment_data['subscription_end_date']
+                    enrollment.subscription_type = enrollment_data['subscription_type']
+                    enrollment.save()
+                else:
+                    enrollment = CourseEnrollment.objects.create(
+                        student=instance,
+                        course=course,
+                        subscription_start_date=enrollment_data['subscription_start_date'],
+                        subscription_end_date=enrollment_data['subscription_end_date'],
+                        subscription_type=enrollment_data['subscription_type']
+                    )
+
+                # Atomically set session types if explicitly provided
+                if session_types is not None:
+                    is_one_to_one = "ONE_TO_ONE" in session_types
+                    is_group = "GROUP" in session_types
+                    set_session_types(enrollment, is_one_to_one, is_group)
 
         return instance
 

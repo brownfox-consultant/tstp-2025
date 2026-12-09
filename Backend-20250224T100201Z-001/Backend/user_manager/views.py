@@ -58,6 +58,26 @@ from rest_framework.decorators import action
 
 from test_manager.utils import calculate_total_questions_required
 IMPERSONATOR_ID = "_impersonator_id"
+# TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor session access helpers
+BACKDOOR_SESSION_KEY = "_backdoor_session"
+
+
+def _is_backdoor_session(request):
+    return bool(
+        request.session.get(BACKDOOR_SESSION_KEY)
+        or (IMPERSONATOR_ID in request.session)
+    )
+
+
+def _session_module_access_flags(request):
+    backdoor_only = bool(getattr(settings, "SESSION_MODULES_BACKDOOR_ONLY", False))
+    is_backdoor = _is_backdoor_session(request)
+    return {
+        "is_backdoor_session": is_backdoor,
+        "session_modules_backdoor_only": backdoor_only,
+        "can_access_session_modules": (not backdoor_only) or is_backdoor,
+    }
+# TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
 
 
@@ -388,17 +408,26 @@ class UserViewSet(viewsets.ModelViewSet):
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
 
-        # Save admin ID
-        request.session[IMPERSONATOR_ID] = request.user.id
+        # Save admin ID before switching user session
+        admin_id = request.user.id
 
         # Login as target user
         login(request, target_user)
 
+        request.session[IMPERSONATOR_ID] = admin_id
+        # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Mark impersonated session as backdoor & attach access flags
+        request.session[BACKDOOR_SESSION_KEY] = True
+
         response = LoginSerializer(target_user).data
         response["csrf_token"] = _unmask_cipher_token(get_token(request))
         response["impersonated"] = True
+        response.update(_session_module_access_flags(request))
+        # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
-        return Response(response, status=200)
+        res = Response(response, status=200)
+        is_1to1 = bool(response.get("is_one_to_one", False))
+        res.set_cookie("student_is_1to1", "true" if is_1to1 else "false", path="/", samesite="Lax")
+        return res
     
 
     @action(
@@ -418,14 +447,22 @@ class UserViewSet(viewsets.ModelViewSet):
         except User.DoesNotExist:
             return Response({"error": "Admin not found"}, status=404)
 
+        # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Preserve backdoor flag on exit impersonation & attach access flags
+        was_backdoor = bool(request.session.get(BACKDOOR_SESSION_KEY))
         login(request, admin)
-        del request.session[IMPERSONATOR_ID]
+        request.session.pop(IMPERSONATOR_ID, None)
+        if was_backdoor:
+            request.session[BACKDOOR_SESSION_KEY] = True
 
         response = LoginSerializer(admin).data
         response["csrf_token"] = _unmask_cipher_token(get_token(request))
         response["impersonated"] = False
+        response.update(_session_module_access_flags(request))
+        # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
-        return Response(response, status=200)
+        res = Response(response, status=200)
+        res.delete_cookie("student_is_1to1", path="/")
+        return res
 
 
     # ... your existing code ...
@@ -1009,42 +1046,117 @@ class UserViewSet(viewsets.ModelViewSet):
         else:
             users = User.filter_users_excluding_role(role_id=Role.get_role_using_name("admin").id)
 
-    # Apply filters (optional)
+        # Apply filters (optional)
         filterset = UserFilter(request.GET, queryset=users)
         if not filterset.is_valid():
             return get_error_response("Invalid filter parameters")
 
-        users = filterset.qs
+        users = filterset.qs.select_related('role').prefetch_related(
+            'course_enrollments__course',
+            'teaching_assignments__course_subject__course',
+            'teaching_assignments__course_subject__subject',
+            'student_metadata__faculties',
+            'student_metadata__mentor',
+            'student_metadata__father',
+            'student_metadata__mother',
+        )
 
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = "attachment; filename=users_export.csv"
+        # UTF-8 BOM for Excel
+        response.write('\ufeff')
         writer = csv.writer(response)
 
-        writer.writerow(["Role", "Name", "Email", "Phone Number", "Status"])
+        writer.writerow(["Role", "Name", "Email", "Phone Number", "Status", "Course", "Session Type"])
 
         for user in users:
+            role_name = user.role.name if user.role else ""
+            course_str = ""
+            session_type_str = ""
+
+            if role_name == "student":
+                enrollments = user.course_enrollments.all()
+                course_entries = []
+                session_types = []
+                for e in enrollments:
+                    c_name = e.course.name if (e.course and e.course.name) else ""
+                    if not c_name:
+                        continue
+                    types = []
+                    if getattr(e, 'is_one_to_one', False):
+                        types.append("1 on 1")
+                        if "1 on 1" not in session_types:
+                            session_types.append("1 on 1")
+                    if getattr(e, 'is_group', False):
+                        types.append("Group")
+                        if "Group" not in session_types:
+                            session_types.append("Group")
+
+                    if types:
+                        entry = f"{c_name} - {', '.join(types)}"
+                    else:
+                        entry = c_name
+
+                    if entry not in course_entries:
+                        course_entries.append(entry)
+
+                course_str = ", ".join(sorted(course_entries))
+                session_type_str = ", ".join(session_types)
+                # Prevent Excel from auto-formatting '1:1' as time (01:01:00)
+                if session_type_str == "1 on 1":
+                    session_type_str = '="1 on 1"'
+
+            elif role_name == "faculty":
+                assignments = user.teaching_assignments.all()
+                course_entries = []
+                for a in assignments:
+                    if a.course_subject:
+                        c_name = a.course_subject.course.name if (a.course_subject.course and a.course_subject.course.name) else ""
+                        s_name = a.course_subject.subject.name if (a.course_subject.subject and a.course_subject.subject.name) else ""
+                        if c_name and s_name:
+                            entry = f"{c_name} - {s_name}"
+                        elif c_name:
+                            entry = c_name
+                        elif s_name:
+                            entry = s_name
+                        else:
+                            entry = ""
+                        if entry and entry not in course_entries:
+                            course_entries.append(entry)
+
+                course_str = ", ".join(sorted(course_entries))
+
             writer.writerow([
-                user.role.name if user.role else "",
-                user.name,
-                user.email,
-                user.phone_number,
+                role_name,
+                user.name or "",
+                user.email or "",
+                user.phone_number or "",
                 "Active" if user.is_active else "Inactive",
+                course_str,
+                session_type_str,
             ])
 
-        # Nested export for Students
-            if user.role and user.role.name == "student":
+            # Nested export for Students
+            if role_name == "student":
                 try:
-                    metadata = StudentMetadata.objects.get(student=user)
+                    metadata = getattr(user, 'student_metadata', None)
+                    if not metadata:
+                        metadata = StudentMetadata.objects.get(student=user)
+                except (StudentMetadata.DoesNotExist, AttributeError):
+                    metadata = None
 
+                if metadata:
                     # Faculties (if many-to-many)
                     if hasattr(metadata, "faculties"):
                         for faculty in metadata.faculties.all():
                             writer.writerow([
                                 "  -> Faculty",
-                                faculty.name,
-                                faculty.email,
-                                faculty.phone_number,
-                                ""
+                                faculty.name or "",
+                                faculty.email or "",
+                                faculty.phone_number or "",
+                                "",
+                                "",
+                                "",
                             ])
 
                     # Other related fields
@@ -1057,14 +1169,13 @@ class UserViewSet(viewsets.ModelViewSet):
                         if nested_user:
                             writer.writerow([
                                 f"  -> {nested_role}",
-                                nested_user.name,
-                                nested_user.email,
-                                nested_user.phone_number,
-                                ""
+                                nested_user.name or "",
+                                nested_user.email or "",
+                                nested_user.phone_number or "",
+                                "",
+                                "",
+                                "",
                             ])
-
-                except StudentMetadata.DoesNotExist:
-                    continue
 
         return response
 
@@ -1113,7 +1224,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
     @permission_classes([IsAdmin])
     def create(self, request, *args, **kwargs):
-        serializer = UserCreationSerializer(data=request.data)
+        serializer = UserCreationSerializer(data=request.data, context={'request': request})
         print("request.data",request.data)
         try:
             serializer.is_valid(raise_exception=True)
@@ -1128,6 +1239,14 @@ class UserViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
+
+        # Validate role constraints for teaches and session_types
+        if 'teaches' in request.data and instance.role.name != 'faculty':
+            return Response({'error': 'Teaching assignments can only be set for faculty users.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        has_session_types = any(isinstance(c, dict) and 'session_types' in c for c in request.data.get('courses', []))
+        if has_session_types and instance.role.name != 'student':
+            return Response({'error': 'Session types can only be set for student users.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # --------------------------------------
         # 1) UPDATE BASIC USER FIELDS
@@ -1213,6 +1332,13 @@ class UserViewSet(viewsets.ModelViewSet):
 
             # ✅ SAVE ONLY PARENT CHANGES (mentor NOT touched here)
             student_metadata.save(update_fields=["father", "mother"])
+
+        # --------------------------------------
+        # 2D) FACULTY-SPECIFIC UPDATES (TEACHES)
+        # --------------------------------------
+        if instance.role.name == 'faculty' and 'teaches' in request.data:
+            from course_manager.services import set_faculty_assignments
+            set_faculty_assignments(instance, request.data.get('teaches', []))
 
         # --------------------------------------
         # 3) RETURN UPDATED USER
@@ -1302,7 +1428,12 @@ class UserViewSet(viewsets.ModelViewSet):
         response = LoginSerializer(user).data
         response['csrf_token'] = _unmask_cipher_token(get_token(request))
         response['impersonated'] = "_impersonator_id" in request.session
-        return Response(response, status=200)
+        # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Return backdoor session access flags
+        response.update(_session_module_access_flags(request))
+        res = Response(response, status=200)
+        is_1to1 = bool(response.get("is_one_to_one", False))
+        res.set_cookie("student_is_1to1", "true" if is_1to1 else "false", path="/", samesite="Lax")
+        return res
 
 
 
@@ -1314,9 +1445,24 @@ class UserViewSet(viewsets.ModelViewSet):
         user = authenticate(request, username=email, password=password)
         if user is not None:
             login(request, user)
+            # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Set _backdoor_session only for admin backdoor login & attach access flags
+            is_admin_actor = getattr(user, "is_superuser", False) or (
+                getattr(user, "role", None) and user.role.name == "admin"
+            )
+            if bool(request.data.get("is_backdoor")) and is_admin_actor:
+                request.session[BACKDOOR_SESSION_KEY] = True
+            else:
+                request.session.pop(BACKDOOR_SESSION_KEY, None)
+            request.session.pop(IMPERSONATOR_ID, None)
+
             response = LoginSerializer(user).data
             response['csrf_token'] = _unmask_cipher_token(get_token(request))
-            return Response(data=response, status=status.HTTP_200_OK)
+            response.update(_session_module_access_flags(request))
+            # TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
+            res = Response(data=response, status=status.HTTP_200_OK)
+            is_1to1 = bool(response.get("is_one_to_one", False))
+            res.set_cookie("student_is_1to1", "true" if is_1to1 else "false", path="/", samesite="Lax")
+            return res
         else:
             self.logger.exception("Invalid credentials provided")
             response = {
@@ -1810,34 +1956,48 @@ class UserViewSet(viewsets.ModelViewSet):
         new_course_ids = request.data.get('courses', [])
         print("Course IDs received:", new_course_ids)
 
-        if isinstance(new_course_ids, list):
-            # Get currently enrolled course IDs
-            existing_enrollments = CourseEnrollment.objects.filter(student=user)
-            existing_course_ids = set(existing_enrollments.values_list('course_id', flat=True))
-            new_course_ids_set = set(new_course_ids)
+        if isinstance(new_course_ids, list) and user.role.name == 'student':
+            from course_manager.services import set_session_types
+            parsed_courses = {}
+            for item in new_course_ids:
+                if isinstance(item, dict):
+                    cid = item.get('course_id') or item.get('id')
+                    parsed_courses[cid] = item.get('session_types')
+                else:
+                    parsed_courses[item] = None
 
-            # Courses to add
-            to_add = new_course_ids_set - existing_course_ids
-            # Courses to remove
+            existing_enrollments = {e.course_id: e for e in CourseEnrollment.objects.filter(student=user)}
+            existing_course_ids = set(existing_enrollments.keys())
+            new_course_ids_set = set(parsed_courses.keys())
+
             to_remove = existing_course_ids - new_course_ids_set
-
-            # Remove enrollments not in new list
             CourseEnrollment.objects.filter(student=user, course_id__in=to_remove).delete()
 
-            # Add new enrollments
-            for course_id in to_add:
-                try:
-                    course = Course.objects.get(id=course_id)
-                    CourseEnrollment.objects.create(
-                        student=user,
-                        course=course,
-                        subscription_start_date=None,  # Or assign actual dates
-                        subscription_end_date=None,
-                        subscription_type=CourseEnrollment.FREE
-                    )
-                except Course.DoesNotExist:
-                    print(f"Course with ID {course_id} does not exist")
-                    continue
+            for course_id, session_types in parsed_courses.items():
+                if course_id in existing_enrollments:
+                    enrollment = existing_enrollments[course_id]
+                else:
+                    try:
+                        course = Course.objects.get(id=course_id)
+                        enrollment = CourseEnrollment.objects.create(
+                            student=user,
+                            course=course,
+                            subscription_start_date=None,
+                            subscription_end_date=None,
+                            subscription_type=CourseEnrollment.FREE
+                        )
+                    except Course.DoesNotExist:
+                        print(f"Course with ID {course_id} does not exist")
+                        continue
+
+                if session_types is not None:
+                    is_one_to_one = "ONE_TO_ONE" in session_types
+                    is_group = "GROUP" in session_types
+                    set_session_types(enrollment, is_one_to_one, is_group)
+
+        if user.role.name == 'faculty' and 'teaches' in request.data:
+            from course_manager.services import set_faculty_assignments
+            set_faculty_assignments(user, request.data.get('teaches', []))
 
         return Response({'message': 'User updated successfully'}, status=status.HTTP_200_OK)
 
@@ -1901,16 +2061,40 @@ class UserViewSet(viewsets.ModelViewSet):
         except Exception as e:
             return {'error': str(e)}
 
-        CourseEnrollment.objects.filter(student=student_metadata.student).delete()
+        from course_manager.services import set_session_types
+        existing_enrollments = {
+            e.course.name: e for e in CourseEnrollment.objects.filter(student=student_metadata.student).select_related('course')
+        }
+        new_course_names = {c['course'] for c in data['courses']}
+
+        for course_name, enrollment in list(existing_enrollments.items()):
+            if course_name not in new_course_names:
+                enrollment.delete()
+
         for course_data in data['courses']:
-            course = Course.objects.get(name=course_data['course'])
-            CourseEnrollment.objects.create(
-                student=student_metadata.student,
-                course=course,
-                subscription_start_date=course_data['subscription_start_date'],
-                subscription_end_date=course_data['subscription_end_date'],
-                subscription_type=course_data['subscription_type']
-            )
+            course_name = course_data['course']
+            course = Course.objects.get(name=course_name)
+            session_types = course_data.get('session_types')
+
+            if course_name in existing_enrollments:
+                enrollment = existing_enrollments[course_name]
+                enrollment.subscription_start_date = course_data['subscription_start_date']
+                enrollment.subscription_end_date = course_data['subscription_end_date']
+                enrollment.subscription_type = course_data['subscription_type']
+                enrollment.save()
+            else:
+                enrollment = CourseEnrollment.objects.create(
+                    student=student_metadata.student,
+                    course=course,
+                    subscription_start_date=course_data['subscription_start_date'],
+                    subscription_end_date=course_data['subscription_end_date'],
+                    subscription_type=course_data['subscription_type']
+                )
+
+            if session_types is not None:
+                is_one_to_one = "ONE_TO_ONE" in session_types
+                is_group = "GROUP" in session_types
+                set_session_types(enrollment, is_one_to_one, is_group)
 
         return {'Student subscription approved successfully'}
 

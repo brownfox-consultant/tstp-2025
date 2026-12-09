@@ -535,23 +535,32 @@ function EditStudentUserModal({
 
       const formattedCourses = (
         formData?.courses || []
-      ).map((course) => ({
-        ...course,
+      ).map((course) => {
+        const types = [];
+        if (course?.is_one_to_one) types.push("ONE_TO_ONE");
+        if (course?.is_group) types.push("GROUP");
 
-        subscription_start_date:
-          course?.subscription_start_date
-            ? dayjs(
-                course.subscription_start_date
-              ).format("YYYY-MM-DD")
-            : null,
+        return {
+          ...course,
+          is_one_to_one: !!course?.is_one_to_one,
+          is_group: !!course?.is_group,
+          session_types: types,
 
-        subscription_end_date:
-          course?.subscription_end_date
-            ? dayjs(
-                course.subscription_end_date
-              ).format("YYYY-MM-DD")
-            : null,
-      }));
+          subscription_start_date:
+            course?.subscription_start_date
+              ? dayjs(
+                  course.subscription_start_date
+                ).format("YYYY-MM-DD")
+              : null,
+
+          subscription_end_date:
+            course?.subscription_end_date
+              ? dayjs(
+                  course.subscription_end_date
+                ).format("YYYY-MM-DD")
+              : null,
+        };
+      });
 
 
       /* -------------------------------------------------
@@ -791,6 +800,9 @@ function EditStudentUserModal({
               course?.name ||
               course?.id ||
               course,
+
+            is_one_to_one: !!courseDetail?.is_one_to_one,
+            is_group: !!courseDetail?.is_group,
 
             subscription_type:
               subscription_type || "",

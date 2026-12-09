@@ -338,6 +338,7 @@ os.environ.setdefault(
     r"C:\msys64\ucrt64\bin"
 )
 
+# pyrefly: ignore[missing-import]
 from weasyprint import HTML
 
 import os
@@ -354,6 +355,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
+# pyrefly: ignore[missing-import]
 from weasyprint import HTML
 
 from user_manager.models import StudentMetadata
@@ -379,6 +381,7 @@ from io import BytesIO
  
 # WeasyPrint converts the rendered HTML string into the final PDF bytes.
 # pip install weasyprint --break-system-packages   (if not already installed)
+# pyrefly: ignore[missing-import]
 from weasyprint import HTML
 
 import io
@@ -394,6 +397,7 @@ from django.shortcuts import get_object_or_404
 import io
 import zipfile
 
+# pyrefly: ignore[missing-import]
 from pypdf import PdfReader, PdfWriter
  
  
@@ -5545,6 +5549,80 @@ class TestViewSet(viewsets.ModelViewSet):
 
         return selected_questions[:27]
 
+    # =========================================================================
+    # Math Algorithm - 2026-11-04 (Testing Implementation - Easy to Revert)
+    # =========================================================================
+    def get_math_dynamic_questions(
+        self,
+        course_subject_id,
+        result,
+        excluded_question_ids
+    ):
+        """
+        Math Subject Question Range Algorithm - Implemented 2026-11-04
+        Dynamic question selection based on Digital SAT Math blueprint ranges:
+        - Q1-Q8   (8 Qs): Algebra (Range: 7-9)
+        - Q9-Q15  (7 Qs): Advanced Math (Range: 7-9)
+        - Q16-Q19 (4 Qs): Problem-Solving and Data Analysis (Range: 3-5)
+        - Q20-Q22 (3 Qs): Geometry and Trigonometry (Range: 3-5)
+        Total = 22 questions per Math module.
+        """
+        selected_questions = []
+        used_question_ids = set(excluded_question_ids)
+
+        distribution = [
+            # 1. Algebra: Range 7-9 (Assigned: 8, Range in Module: Q1-Q8)
+            {
+                "topic": "Algebra",
+                "topics": ["Algebra"],
+                "count": 8,
+            },
+            # 2. Advanced Math: Range 7-9 (Assigned: 7, Range in Module: Q9-Q15)
+            # Matches both 'Advance Math' and 'Advanced Math' in database
+            {
+                "topic": "Advanced Math",
+                "topics": ["Advance Math", "Advanced Math"],
+                "count": 7,
+            },
+            # 3. Problem-Solving and Data Analysis: Range 3-5 (Assigned: 4, Range in Module: Q16-Q19)
+            {
+                "topic": "Problem-Solving and Data Analysis",
+                "topics": ["Problem-Solving and Data Analysis"],
+                "count": 4,
+            },
+            # 4. Geometry and Trigonometry: Range 3-5 (Assigned: 3, Range in Module: Q20-Q22)
+            {
+                "topic": "Geometry and Trigonometry",
+                "topics": ["Geometry and Trigonometry"],
+                "count": 3,
+            },
+        ]
+
+        for item in distribution:
+            questions = self.get_dynamic_topic_questions(
+                course_subject_id=course_subject_id,
+                result=result,
+                num_questions=item["count"],
+                excluded_question_ids=used_question_ids,
+                allowed_topics=item.get("topics", [item["topic"]]),
+            )
+
+            selected_questions.extend(questions)
+            used_question_ids.update(questions)
+
+            print(
+                f"MATH TOPIC: {item['topic']} | "
+                f"Required: {item['count']} | "
+                f"Selected: {len(questions)}"
+            )
+
+        print(
+            f"MATH FINAL => "
+            f"Total={len(selected_questions)}"
+        )
+
+        return selected_questions[:22]
+
     def select_questions_for_section(
     self,
     course_subject_id,
@@ -5626,6 +5704,47 @@ class TestViewSet(viewsets.ModelViewSet):
                     )
 
                     question_ids = self.get_english_dynamic_questions(
+                        course_subject_id=course_subject_id,
+                        result=result,
+                        excluded_question_ids=excluded_question_ids
+                    )
+
+                # =========================================================================
+                # Math Algorithm - 2026-11-04 (Testing Implementation - Easy to Revert)
+                # =========================================================================
+                elif (
+                    subject_name
+                    and subject_name.strip().lower() == "math"
+                    and test.test_type == Test.EXAM
+                ):
+
+                    # MATH MODULE HAS 22 QUESTIONS
+                    # -----------------------------------------
+                    # Q1-Q8   => Algebra (7-9)
+                    # Q9-Q15  => Advanced Math (7-9)
+                    # Q16-Q19 => Problem-Solving and Data Analysis (3-5)
+                    # Q20-Q22 => Geometry and Trigonometry (3-5)
+
+                    num_questions = 22
+
+                    print(
+                        "MATH SECTION => 22 QUESTIONS"
+                    )
+
+                    print(
+                        "Q1-Q8   => Algebra (7-9)"
+                    )
+                    print(
+                        "Q9-Q15  => Advanced Math (7-9)"
+                    )
+                    print(
+                        "Q16-Q19 => Problem-Solving and Data Analysis (3-5)"
+                    )
+                    print(
+                        "Q20-Q22 => Geometry and Trigonometry (3-5)"
+                    )
+
+                    question_ids = self.get_math_dynamic_questions(
                         course_subject_id=course_subject_id,
                         result=result,
                         excluded_question_ids=excluded_question_ids

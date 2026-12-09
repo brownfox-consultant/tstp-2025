@@ -1,11 +1,16 @@
 "use client";
 
-import { Layout, theme as ThemeAntd, Tooltip } from "antd";
+import { Layout, theme as ThemeAntd, Tooltip, Badge, notification, Button } from "antd";
 import React, { Suspense } from "react";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
+import dayjs from "dayjs";
 import { logoutService } from "../../../services/authService";
+import { getPendingRequestCount } from "@/app/services/tutoringService";
+import { getPendingPayoutsCount } from "@/app/services/payoutService";
+import { ENABLE_REQUEST_MODULE } from "@/app/constants/featureFlags";
 import { useGlobalContext } from "@/context/store";
+
 import logo from "../../../../../public/logo_with_tagline.png";
 import justlogo from "../../../../../public/tstp-just-logo.png";
 import Loading from "./loading";
@@ -18,6 +23,7 @@ import { LinkOutlined } from "@ant-design/icons";
 import {
   DashboardOutlined,
   UserOutlined,
+  TeamOutlined,
   AppstoreOutlined,
   FolderOpenOutlined,
   QuestionOutlined,
@@ -33,16 +39,79 @@ import {
   BarChartOutlined,
   UnorderedListOutlined,
   RightOutlined,
+  CalendarOutlined,
+  ScheduleOutlined,
+  WalletOutlined,
+  DollarCircleOutlined,
+  PullRequestOutlined,
+  RobotOutlined,
+  PlayCircleOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
 
-const flatItems = [
+const flatItemsTop = [
   {
     key: "dashboard",
     icon: <DashboardOutlined />,
     label: "Dashboard",
   },
+  {
+    key: "calendar",
+    icon: <CalendarOutlined />,
+    label: "Calendar",
+  },
+  {
+    key: "sessions",
+    icon: <ScheduleOutlined />,
+    label: "Sessions",
+  },
+  {
+    key: "recordings",
+    icon: <PlayCircleOutlined />,
+    label: "Session Recordings",
+  },
+  {
+    key: "credits",
+    icon: <WalletOutlined />,
+    label: "Credits",
+  },
+  {
+    key: "payouts",
+    icon: <DollarCircleOutlined />,
+    label: "Faculty Payouts",
+  },
+  ...(ENABLE_REQUEST_MODULE
+    ? [
+        {
+          key: "requests",
+          icon: <PullRequestOutlined />,
+          label: "Requests",
+        },
+      ]
+    : []),
+];
+
+const availabilityGroup = {
+  groupKey: "availability",
+  icon: <ClockCircleOutlined />,
+  label: "Availability",
+  children: [
+    {
+      key: "availability",
+      aliasKeys: ["faculty-availability"],
+      icon: <UserOutlined />,
+      label: "Faculty Availability",
+    },
+    {
+      key: "student-availability",
+      icon: <TeamOutlined />,
+      label: "Student Availability",
+    },
+  ],
+};
+
+const flatItemsBottom = [
   {
     key: "report",
     icon: <BarChartOutlined />,
@@ -55,7 +124,6 @@ const flatItems = [
   },
   { key: "courses", icon: <AppstoreOutlined />, label: "Courses" },
   { key: "questions", icon: <QuestionOutlined />, label: "Questions" },
-
   {
     key: "tests",
     icon: <FontSizeOutlined />,
@@ -77,6 +145,11 @@ const AdminMenuGroups = [
     icon: <CommentOutlined />,
     label: "Support",
     children: [
+      {
+        key: "ai-summary",
+        icon: <RobotOutlined />,
+        label: "AI Summary",
+      },
       { key: "suggestions", icon: <FileUnknownOutlined />, label: "Suggestions" },
       { key: "tutorials", icon: <FolderOpenOutlined />, label: "Tutorials" },
       { key: "doubts", icon: <SwapOutlined />, label: "Doubts" },
@@ -97,15 +170,16 @@ const AdminMenuGroups = [
 
 // Helper: which group does a tab belong to?
 function getActiveGroup(tab) {
-  for (const group of AdminMenuGroups) {
-    if (group.children.some((c) => c.key === tab)) return group.groupKey;
+  const allGroups = [availabilityGroup, ...AdminMenuGroups];
+  for (const group of allGroups) {
+    if (group.children.some((c) => c.key === tab || (c.aliasKeys && c.aliasKeys.includes(tab)))) return group.groupKey;
   }
   return null;
 }
 
 // ─── SubMenu Group Component ───────────────────────────────────────────────
 function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
-  const isGroupActive = group.children.some((c) => c.key === tab);
+  const isGroupActive = group.children.some((c) => c.key === tab || (c.aliasKeys && c.aliasKeys.includes(tab)));
   const [open, setOpen] = useState(isGroupActive);
 
   // Auto-expand if a child is active on mount / tab change
@@ -149,7 +223,13 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
         className={`
           flex items-center h-11 rounded-lg cursor-pointer
           transition-all duration-200 ease-in-out select-none
-          ${isGroupActive ? "bg-primary-light-color text-primary-color" : "text-gray-700 hover:bg-gray-100"}
+          ${
+            !open && isGroupActive
+              ? "bg-primary-light-color text-primary-color font-semibold"
+              : isGroupActive
+              ? "text-primary-color font-semibold hover:bg-orange-50/50"
+              : "text-gray-700 hover:bg-gray-100 font-medium"
+          }
         `}
         role="button"
         tabIndex={0}
@@ -158,38 +238,39 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
         <span className="flex items-center justify-center flex-shrink-0 w-12 h-12 text-lg">
           {group.icon}
         </span>
-        <span className="flex-1 text-sm font-medium whitespace-nowrap overflow-hidden opacity-100 transition-all duration-300">
+        <span className="flex-1 text-sm whitespace-nowrap overflow-hidden opacity-100 transition-all duration-300">
           {group.label}
         </span>
         {/* Chevron */}
         <span
-          className="mr-3 text-xs text-gray-400 transition-transform duration-200"
+          className="mr-3 text-xs text-gray-400 transition-transform duration-200 flex items-center"
           style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)" }}
         >
-          <RightOutlined />
+          <RightOutlined style={{ fontSize: 11 }} />
         </span>
       </div>
 
       {/* Children — accordion expand/collapse */}
       <div
         style={{
-          maxHeight: open ? `${group.children.length * 52}px` : "0px",
+          maxHeight: open ? `${group.children.length * 48}px` : "0px",
           overflow: "hidden",
           transition: "max-height 0.25s ease-in-out",
         }}
+        className="ml-5 pl-2.5 my-1 border-l border-gray-200 space-y-1"
       >
         {group.children.map((item) => {
-          const isActive = tab === item.key;
+          const isActive = tab === item.key || (item.aliasKeys && item.aliasKeys.includes(tab));
           return (
             <div
               key={item.key}
               onClick={() => onItemClick(item)}
               className={`
-                flex items-center h-10 mb-0.5 rounded-lg cursor-pointer ml-2
-                transition-all duration-200 ease-in-out
+                flex items-center h-9 px-2.5 rounded-lg cursor-pointer
+                transition-all duration-150 ease-in-out
                 ${isActive
-                  ? "bg-primary-light-color text-primary-color"
-                  : "text-gray-600 hover:bg-gray-100"}
+                  ? "bg-primary-light-color text-primary-color font-semibold"
+                  : "text-gray-600 hover:text-gray-900 hover:bg-gray-100/70"}
               `}
               role="menuitem"
               tabIndex={0}
@@ -201,10 +282,10 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
                 }
               }}
             >
-              <span className="flex items-center justify-center flex-shrink-0 w-10 h-10 text-base">
+              <span className="flex items-center justify-center flex-shrink-0 w-6 h-6 text-sm mr-2">
                 {item.icon}
               </span>
-              <span className="flex-1 text-sm font-medium whitespace-nowrap overflow-hidden">
+              <span className="flex-1 text-xs font-medium whitespace-nowrap overflow-hidden">
                 {item.label}
               </span>
             </div>
@@ -215,10 +296,36 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
   );
 }
 
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants
+const ADMIN_SESSION_TOP_KEYS = new Set([
+  "calendar",
+  "sessions",
+  "recordings",
+  "credits",
+  "payouts",
+  "requests",
+]);
+const ADMIN_SESSION_RESTRICTED_TABS = new Set([
+  ...ADMIN_SESSION_TOP_KEYS,
+  "availability",
+  "faculty-availability",
+  "student-availability",
+  "ai-summary",
+]);
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
+
 // ─── Main Layout ────────────────────────────────────────────────────────────
 function DashboardLayout({ children }) {
   const pathname = usePathname();
   const tab = pathname.split("/")[4];
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Session modules access context
+  const {
+    canAccessSessionModules,
+    setCanAccessSessionModules,
+    sessionAccessResolved,
+    setSessionAccessResolved,
+  } = useGlobalContext();
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   const isMobile = useMediaQuery({
     query: "(max-width: 992px)",
@@ -231,6 +338,9 @@ function DashboardLayout({ children }) {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const router = useRouter();
   const [csrfToken, setCsrfToken] = useState(undefined);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [pendingPayoutsCount, setPendingPayoutsCount] = useState(0);
+
 
   // Ref to track if logout is in progress to prevent duplicate logout calls
   const isLoggingOut = React.useRef(false);
@@ -252,10 +362,16 @@ function DashboardLayout({ children }) {
     } catch (err) {
       console.error("Logout error:", err);
     } finally {
+      // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Reset session access context on logout
+      setCanAccessSessionModules(false);
+      setSessionAccessResolved(false);
       window.localStorage.clear();
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        window.sessionStorage.clear();
+      }
       router.replace("/tstp");
     }
-  }, [csrfToken, router]);
+  }, [csrfToken, router, setCanAccessSessionModules, setSessionAccessResolved]);
 
   const handleProfileClick = useCallback(() => {
     const newPath = pathname.split("/");
@@ -298,11 +414,93 @@ function DashboardLayout({ children }) {
         setCsrfToken(window.localStorage.getItem("csrfToken"));
         setEmail(window.localStorage.getItem("email"));
         setName(window.localStorage.getItem("name"));
+        // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Gate pending request/payout API calls & alerts
+        if (canAccessSessionModules && ENABLE_REQUEST_MODULE) {
+          getPendingRequestCount()
+            .then((res) => {
+              setPendingRequestsCount(res.data?.pending_count || 0);
+            })
+            .catch(() => {});
+        }
+        if (canAccessSessionModules) {
+          getPendingPayoutsCount()
+            .then((res) => {
+              const count = res.data?.pending_count || 0;
+              setPendingPayoutsCount(count);
+
+              // Show alert notification once on login if previous month payouts remain unpaid after the 6th
+              if (typeof window !== "undefined") {
+                const isAfterSixth = dayjs().date() >= 6;
+                const sessionKey = `payout_alert_notified_admin_${id}`;
+                const alreadyNotified = window.sessionStorage?.getItem(sessionKey);
+                if (isAfterSixth && count > 0 && !alreadyNotified) {
+                  window.sessionStorage?.setItem(sessionKey, "true");
+                  notification.warning({
+                    key: "admin_unpaid_payouts_alert",
+                    message: (
+                      <span className="font-semibold text-red-900">
+                        Action Required: Unpaid Payouts from Previous Month
+                      </span>
+                    ),
+                    description: (
+                      <div className="space-y-2 mt-1">
+                        <p className="text-xs text-red-700 m-0 leading-relaxed">
+                          There are {count} payout(s) from last month still marked as Ready to Pay.
+                        </p>
+                        <div className="pt-1">
+                          <Button
+                            type="primary"
+                            size="small"
+                            className="text-xs font-semibold bg-[#f59403] hover:bg-[#e08500] border-none rounded-md"
+                            onClick={() => {
+                              notification.destroy("admin_unpaid_payouts_alert");
+                              router.push(`/tstp/admin/${id}/payouts`);
+                            }}
+                          >
+                            View Payouts
+                          </Button>
+                        </div>
+                      </div>
+                    ),
+                    placement: "topRight",
+                    duration: 8,
+                  });
+                }
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         router.replace("/tstp");
       }
     }
-  }, [handleLogout, router]);
+  }, [handleLogout, router, id, canAccessSessionModules]);
+
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs & filter sidebar items
+  useEffect(() => {
+    if (
+      sessionAccessResolved &&
+      !canAccessSessionModules &&
+      tab &&
+      ADMIN_SESSION_RESTRICTED_TABS.has(tab)
+    ) {
+      router.replace(`/tstp/admin/${id}/dashboard`);
+    }
+  }, [sessionAccessResolved, canAccessSessionModules, tab, id, router]);
+
+  const visibleFlatItemsTop = canAccessSessionModules
+    ? flatItemsTop
+    : flatItemsTop.filter((item) => !ADMIN_SESSION_TOP_KEYS.has(item.key));
+
+  const visibleMenuGroups = canAccessSessionModules
+    ? AdminMenuGroups
+    : AdminMenuGroups.map((group) =>
+        group.groupKey === "support"
+          ? { ...group, children: group.children.filter((c) => c.key !== "ai-summary") }
+          : group
+      );
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
+
 
   // Sidebar widths
   const sidebarWidth = collapsed ? 67 : 240;
@@ -394,8 +592,9 @@ function DashboardLayout({ children }) {
 
         {/* Menu Section — no overflow, no scrollbar */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-1">
-          {/* Flat: Dashboard */}
-          {flatItems.map((item) => {
+          {/* Top Items: Dashboard, Calendar, Sessions, Credits, Requests */}
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Use visibleFlatItemsTop */}
+          {visibleFlatItemsTop.map((item) => {
             const isActive = tab === item.key;
             const menuItemContent = (
               <div
@@ -425,12 +624,94 @@ function DashboardLayout({ children }) {
 
                 <span
                   className={`
-                  flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
+                  flex-1 text-sm font-medium whitespace-nowrap overflow-hidden flex items-center justify-between pr-2
                   transition-all duration-300 ease-in-out
                   ${collapsed && !isMobile ? "w-0 opacity-0 ml-0" : "opacity-100"}
                 `}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.key === "requests" && pendingRequestsCount > 0 && (
+                    <Badge count={pendingRequestsCount} size="small" style={{ backgroundColor: "#0071BC" }} />
+                  )}
+                  {item.key === "payouts" && pendingPayoutsCount > 0 && (
+                    <Badge count={pendingPayoutsCount} size="small" style={{ backgroundColor: "#f7941d" }} />
+                  )}
+                </span>
+              </div>
+            );
+
+            if (collapsed && !isMobile) {
+              return (
+                <Tooltip
+                  key={item.key}
+                  title={
+                    item.key === "requests" && pendingRequestsCount > 0
+                      ? `${item.label} (${pendingRequestsCount})`
+                      : item.key === "payouts" && pendingPayoutsCount > 0
+                      ? `${item.label} (${pendingPayoutsCount})`
+                      : item.label
+                  }
+                  placement="right"
+                  mouseEnterDelay={0.1}
+                >
+                  {menuItemContent}
+                </Tooltip>
+              );
+            }
+
+            return menuItemContent;
+          })}
+
+          {/* Availability Category Group */}
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Show Availability group only when allowed */}
+          {canAccessSessionModules && (
+            <SubMenuGroup
+              key={availabilityGroup.groupKey}
+              group={availabilityGroup}
+              tab={tab}
+              collapsed={collapsed}
+              isMobile={isMobile}
+              onItemClick={handleMenuClick}
+            />
+          )}
+
+          {/* Bottom Items: Students Report, Users, Courses, Questions, Tests, Test List */}
+          {flatItemsBottom.map((item) => {
+            const isActive = tab === item.key;
+            const menuItemContent = (
+              <div
+                key={item.key}
+                onClick={() => handleMenuClick(item)}
+                className={`
+                  flex items-center h-11 mb-1 rounded-lg cursor-pointer
+                  transition-all duration-200 ease-in-out
+                  ${isActive
+                    ? "bg-primary-light-color text-primary-color"
+                    : "text-gray-700 hover:bg-gray-100"
+                  }
+                `}
+                role="menuitem"
+                tabIndex={0}
+                aria-current={isActive ? "page" : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleMenuClick(item);
+                  }
+                }}
+              >
+                <span className="flex items-center justify-center flex-shrink-0 w-12 h-12 text-lg">
+                  {item.icon}
+                </span>
+
+                <span
+                  className={`
+                  flex-1 text-sm font-medium whitespace-nowrap overflow-hidden flex items-center justify-between pr-2
+                  transition-all duration-300 ease-in-out
+                  ${collapsed && !isMobile ? "w-0 opacity-0 ml-0" : "opacity-100"}
+                `}
+                >
+                  <span>{item.label}</span>
                 </span>
               </div>
             );
@@ -451,8 +732,9 @@ function DashboardLayout({ children }) {
             return menuItemContent;
           })}
 
-          {/* Grouped submenu items */}
-          {AdminMenuGroups.map((group) => (
+          {/* Grouped submenu items: Support */}
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Use visibleMenuGroups */}
+          {visibleMenuGroups.map((group) => (
             <SubMenuGroup
               key={group.groupKey}
               group={group}

@@ -1,5 +1,6 @@
-export const BASE_URL =  "http://mathforusa.com"; // "http://localhost:8000"
+export const BASE_URL = "http://localhost:8000"; // "http://localhost:8000"; "http://mathforusa.com";
 
+// export const BASE_URL = "http://192.168.0.165:8000";
 export const LOGIN = `${BASE_URL}/api/user/login/`;
 export const VALIDATE_SESSION = `${BASE_URL}/api/user/session_validate/`;
 export const LOGOUT = `${BASE_URL}/api/user/logout/`;

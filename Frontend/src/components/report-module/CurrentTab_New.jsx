@@ -49,9 +49,6 @@ function CurrentTab_New({ selectedSubject, data, testSubmissionId , improvementD
   // modal state
   console.log("Current Subject:", currentSubject);
   console.log("Data:", data);
-  useEffect(() => {
-    setSelectedSection(0);
-  }, [selectedSubject]);
 
   const openReview = (questionObj, section) => {
     setReviewInfo({

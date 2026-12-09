@@ -15,6 +15,7 @@ import LogoutIcon from "@/components/icons/logout-icon";
 import UserProfileIcon from "@/components/icons/user-profile-icon";
 import FullLengthTestIcon from "@/components/icons/full-length-test-icon";
 import FileTextOutlined from "@/components/icons/full-length-test-icon";
+import SessionReminderNotifications from "@/components/notifications/SessionReminderNotifications";
 import { LinkOutlined } from "@ant-design/icons";
 
 import {
@@ -27,15 +28,39 @@ import {
   MenuUnfoldOutlined,
   CloseOutlined,
   CheckSquareOutlined,
+  CalendarOutlined,
+  ScheduleOutlined,
+  ClockCircleOutlined,
+  WalletOutlined,
+  PlayCircleOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
+
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Backdoor-only student sidebar keys
+const STUDENT_SESSION_MENU_KEYS = new Set([
+  "calendar",
+  "sessions",
+  "credits",
+  "recordings",
+  "availability",
+]);
 
 function DashboardLayout({ children }) {
   const pathname = usePathname();
   const pathParts = pathname.split("/").filter(Boolean);
   const tab = pathParts.slice(3).join("/");
-  const { collapsed, setCollapsed, subscriptionType, userId } = useGlobalContext();
+  const {
+    collapsed,
+    setCollapsed,
+    subscriptionType,
+    userId,
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Session modules access context
+    canAccessSessionModules,
+    setCanAccessSessionModules,
+    sessionAccessResolved,
+    setSessionAccessResolved,
+  } = useGlobalContext();
   const isFreeUser = subscriptionType === "FREE";
 
   const StudentMenuItems = [
@@ -43,6 +68,36 @@ function DashboardLayout({ children }) {
       key: "dashboard",
       icon: <DashboardOutlined />,
       label: "Dashboard",
+      disabled: false,
+    },
+    {
+      key: "calendar",
+      icon: <CalendarOutlined />,
+      label: "Calendar",
+      disabled: false,
+    },
+    {
+      key: "sessions",
+      icon: <ScheduleOutlined />,
+      label: "Sessions",
+      disabled: false,
+    },
+    {
+      key: "credits",
+      icon: <WalletOutlined />,
+      label: "Credits",
+      disabled: false,
+    },
+    {
+      key: "recordings",
+      icon: <PlayCircleOutlined />,
+      label: "Session Recordings",
+      disabled: false,
+    },
+    {
+      key: "availability",
+      icon: <ClockCircleOutlined />,
+      label: "Availability",
       disabled: false,
     },
     {
@@ -132,10 +187,16 @@ function DashboardLayout({ children }) {
     } catch (err) {
       console.error("Logout error:", err);
     } finally {
+      // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Reset session access context on logout
+      setCanAccessSessionModules(false);
+      setSessionAccessResolved(false);
       window.localStorage.clear();
+      if (typeof window !== "undefined") {
+        window.sessionStorage.clear();
+      }
       router.replace("/tstp");
     }
-  }, [csrfToken, router]);
+  }, [csrfToken, router, setCanAccessSessionModules, setSessionAccessResolved]);
 
   const handleProfileClick = useCallback(() => {
     const newPath = pathname.split("/");
@@ -205,9 +266,27 @@ function DashboardLayout({ children }) {
 
       if (isFreeUser && isRestrictedRoute) {
          router.replace(`/tstp/student/${id}/dashboard`);
+         return;
+      }
+
+      // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs & filter sidebar items
+      const isRestrictedSessionRoute =
+        sessionAccessResolved &&
+        !canAccessSessionModules &&
+        tab &&
+        Array.from(STUDENT_SESSION_MENU_KEYS).some(
+          (k) => tab === k || tab.startsWith(`${k}/`)
+        );
+      if (isRestrictedSessionRoute) {
+        router.replace(`/tstp/student/${id}/dashboard`);
       }
     }
-  }, [handleLogout, router, tab, isFreeUser, id, userId]);
+  }, [handleLogout, router, tab, isFreeUser, id, userId, canAccessSessionModules, sessionAccessResolved]);
+
+  const visibleStudentMenuItems = canAccessSessionModules
+    ? StudentMenuItems
+    : StudentMenuItems.filter((item) => !STUDENT_SESSION_MENU_KEYS.has(item.key));
+  // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   // Sidebar widths
   const sidebarWidth = collapsed ? 67 : 240;
@@ -293,7 +372,8 @@ function DashboardLayout({ children }) {
 
         {/* Menu Section */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 ">
-          {StudentMenuItems.map((item) => {
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Use visibleStudentMenuItems */}
+          {visibleStudentMenuItems.map((item) => {
             const isActive = tab === item.key;
             const menuItemContent = (
               <div
@@ -490,6 +570,8 @@ function DashboardLayout({ children }) {
             overflowY: "auto",
           }}
         >
+          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Show reminder notifications only when allowed */}
+          {canAccessSessionModules && <SessionReminderNotifications studentId={id} />}
           <Suspense fallback={<Loading />}>{children}</Suspense>
         </Content>
       </Layout>

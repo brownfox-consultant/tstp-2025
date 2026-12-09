@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { Form, Modal, Select, Input, Button, DatePicker, Row, Col } from "antd";
 import { useForm } from "antd/es/form/Form";
 import { editUser, getRoles, getUsersByRole } from "@/app/services/authService";
+import { getCoursesInsideAuth, getSubjectsByCourse } from "@/app/services/courseService";
 import { useGlobalContext } from "@/context/store";
 import { useCountryCode } from "@/hooks/useCountryCode";
 
@@ -26,6 +27,13 @@ function EditUserModal({ recordData, updated, setUpdated, customTrigger }) {
     formatPhoneNumber,
   } = useCountryCode("+91", recordData?.phone_number);
 
+  const [courseOptions, setCourseOptions] = useState([]);
+  const [facultyTeaches, setFacultyTeaches] = useState([]);
+  const [teachingCourse, setTeachingCourse] = useState(null);
+  const [teachingSubject, setTeachingSubject] = useState(null);
+  const [teachingSubjectsList, setTeachingSubjectsList] = useState([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(false);
+
   const showModal = () => {
     setIsModalOpen(true);
   };
@@ -37,7 +45,29 @@ function EditUserModal({ recordData, updated, setUpdated, customTrigger }) {
   };
 
   useEffect(() => {
-    if (isModalOpen && recordData.role_name == "student") {
+    if (!isModalOpen) return;
+
+    setIsSubmitDisabled(false);
+
+    if (recordData.role_name === "faculty") {
+      setFacultyTeaches(
+        (recordData.teaches || []).map((t) => ({
+          course_id: t.course_id,
+          course_name: t.course_name,
+          subject_id: t.subject_id,
+          subject_name: t.subject_name,
+          course_subject_id: t.course_subject_id,
+        }))
+      );
+
+      getCoursesInsideAuth()
+        .then((res) => {
+          setCourseOptions(res?.data || []);
+        })
+        .catch(console.error);
+    }
+
+    if (recordData.role_name == "student") {
       getUsersByRole({
         role: roles.find(({ name }) => name == "faculty").id,
       }).then((res) => {
@@ -66,6 +96,51 @@ function EditUserModal({ recordData, updated, setUpdated, customTrigger }) {
     }
   }, [isModalOpen]);
 
+  const handleTeachingCourseChange = (courseId) => {
+    setTeachingCourse(courseId);
+    setTeachingSubject(null);
+    if (courseId) {
+      setLoadingSubjects(true);
+      getSubjectsByCourse(courseId)
+        .then((res) => {
+          setTeachingSubjectsList(res?.data || []);
+        })
+        .catch(console.error)
+        .finally(() => setLoadingSubjects(false));
+    } else {
+      setTeachingSubjectsList([]);
+    }
+  };
+
+  const handleAddTeaching = () => {
+    if (!teachingCourse || !teachingSubject) return;
+    const exists = facultyTeaches.some(
+      (item) => item.course_id === teachingCourse && item.subject_id === teachingSubject
+    );
+    if (exists) return;
+
+    const courseObj = courseOptions.find((c) => c.id === teachingCourse);
+    const subjectObj = teachingSubjectsList.find((s) => s.id === teachingSubject);
+
+    setFacultyTeaches([
+      ...facultyTeaches,
+      {
+        course_id: teachingCourse,
+        course_name: courseObj?.name || "",
+        subject_id: teachingSubject,
+        subject_name: subjectObj?.name || "",
+        course_subject_id: subjectObj?.course_subject_id,
+      },
+    ]);
+    setTeachingSubject(null);
+    setIsSubmitDisabled(false);
+  };
+
+  const handleRemoveTeaching = (index) => {
+    setFacultyTeaches(facultyTeaches.filter((_, i) => i !== index));
+    setIsSubmitDisabled(false);
+  };
+
   function handleSubmit(formData) {
     setLoading(true);
 
@@ -74,6 +149,13 @@ function EditUserModal({ recordData, updated, setUpdated, customTrigger }) {
       ...formData,
       phone_number: `${selectedCountryCode}${formData.phone_number}`
     };
+
+    if (recordData.role_name === "faculty") {
+      payload.teaches = facultyTeaches.map((t) => ({
+        course_id: t.course_id,
+        subject_id: t.subject_id,
+      }));
+    }
 
     editUser(recordData.id, payload)
       .then((res) => {
@@ -163,7 +245,7 @@ function EditUserModal({ recordData, updated, setUpdated, customTrigger }) {
         <EditOutlined onClick={showModal} className="mr-2 cursor-pointer text-gray-600 hover:text-blue-600 transition-colors duration-300" />
       )}
       <Modal
-        width={480}
+        width={560}
         title={<div className=" text-2xl font-semibold">Edit User</div>}
         open={isModalOpen}
         // onOk={handleOk}
@@ -279,6 +361,107 @@ function EditUserModal({ recordData, updated, setUpdated, customTrigger }) {
               </Form.Item>
             </Col>
           </Row>
+
+          {recordData.role_name === "faculty" && (
+            <div className="mb-5 p-3.5 bg-gray-50 border border-gray-200 rounded-xl">
+              <div className="mb-2.5">
+                <div className="text-sm font-semibold text-gray-800">
+                  Courses &amp; Subjects they teach
+                </div>
+                <div className="text-xs text-gray-500">
+                  Faculty without a mapping cannot be selected for sessions.
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                <div className="md:col-span-5">
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Course
+                  </label>
+                  <Select
+                    showSearch
+                    value={teachingCourse}
+                    onChange={handleTeachingCourseChange}
+                    options={courseOptions.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    }))}
+                    placeholder="Select Course"
+                    className="w-full"
+                    filterOption={(input, option) =>
+                      (option?.label || "").toLowerCase().includes(input.toLowerCase())
+                    }
+                    allowClear
+                  />
+                </div>
+
+                <div className="md:col-span-5">
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Subject
+                  </label>
+                  <Select
+                    showSearch
+                    value={teachingSubject}
+                    onChange={(val) => setTeachingSubject(val)}
+                    options={teachingSubjectsList.map((s) => ({
+                      value: s.id,
+                      label: s.name,
+                    }))}
+                    placeholder={
+                      !teachingCourse
+                        ? "Select course first"
+                        : loadingSubjects
+                          ? "Loading..."
+                          : "Select Subject"
+                    }
+                    disabled={!teachingCourse || loadingSubjects}
+                    className="w-full"
+                    filterOption={(input, option) =>
+                      (option?.label || "").toLowerCase().includes(input.toLowerCase())
+                    }
+                    allowClear
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <Button
+                    type="primary"
+                    disabled={!teachingCourse || !teachingSubject}
+                    onClick={handleAddTeaching}
+                    className="w-full"
+                  >
+                    Add
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {facultyTeaches.length === 0 ? (
+                  <div className="text-xs text-gray-400 italic py-1">
+                    No courses or subjects mapped yet.
+                  </div>
+                ) : (
+                  facultyTeaches.map((item, index) => (
+                    <span
+                      key={`${item.course_id}-${item.subject_id}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-[#0071BC] border border-blue-200"
+                    >
+                      <span>
+                        <strong className="text-gray-900">{item.course_name}</strong> - {item.subject_name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTeaching(index)}
+                        className="hover:text-red-500 font-bold ml-1 text-sm leading-none focus:outline-none cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
 
           <Row className="" gutter={[8, 16]}>
             <Col span={12}>

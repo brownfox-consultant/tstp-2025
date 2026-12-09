@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from sTest.aws_client import AwsStorageClient
-from .models import Course, Question, CourseSubjects, CourseEnrollment, Subject, Material, SubTopic, Topic
+from .models import Course, Question, CourseSubjects, CourseEnrollment, Subject, Material, SubTopic, Topic, FacultyCourseSubject
 import json
 from .utils import build_question_availability_map
 
@@ -396,10 +396,31 @@ class QuestionListSerializer(serializers.ModelSerializer):
 
 class CourseEnrollmentSerializer(serializers.ModelSerializer):
     course = CourseWithSubjectsSerializerForUserDetails()
+    session_types = serializers.SerializerMethodField()
 
     class Meta:
         model = CourseEnrollment
-        fields = ['course', 'subscription_start_date', 'subscription_end_date', 'subscription_type']
+        fields = ['course', 'subscription_start_date', 'subscription_end_date', 'subscription_type', 'session_types', 'is_one_to_one', 'is_group']
+
+    def get_session_types(self, obj):
+        types = []
+        if getattr(obj, 'is_one_to_one', False):
+            types.append("ONE_TO_ONE")
+        if getattr(obj, 'is_group', False):
+            types.append("GROUP")
+        return types
+
+
+class FacultyCourseSubjectSerializer(serializers.ModelSerializer):
+    course_id = serializers.IntegerField(source='course_subject.course.id', read_only=True)
+    course_name = serializers.CharField(source='course_subject.course.name', read_only=True)
+    subject_id = serializers.IntegerField(source='course_subject.subject.id', read_only=True)
+    subject_name = serializers.CharField(source='course_subject.subject.name', read_only=True)
+    course_subject_id = serializers.IntegerField(source='course_subject.id', read_only=True)
+
+    class Meta:
+        model = FacultyCourseSubject
+        fields = ['course_id', 'course_name', 'subject_id', 'subject_name', 'course_subject_id', 'created_at']
 
 
 class SectionSerializer(serializers.Serializer):

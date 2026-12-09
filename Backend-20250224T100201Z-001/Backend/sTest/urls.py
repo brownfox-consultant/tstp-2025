@@ -12,6 +12,11 @@ urlpatterns = [
     path('api/', include("test_manager.urls")),
     path('api/', include("system_manager.urls")),
     path('api/', include("notification_manager.urls")),
+    path('api/', include("tutoring.urls")),
+    path('api/availability/', include("availability.urls")),
+    path('api/liveclass/', include("liveclass.urls")),
+    path('api/', include('calendarsync.urls')),
+    path('api/payouts/', include('payouts.urls')),
 ]
 
 if settings.DEBUG:

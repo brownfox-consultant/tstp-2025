@@ -5,11 +5,9 @@
 **/.venv/
 
 
-# Django settings
-Backend-20250224T100201Z-001/Backend/sTest/settings.py
-
-# Ignore API constants
-src/app/constants/apiConstants.js
+# Group 1 temporarily un-ignored for live sync review:
+# Backend-20250224T100201Z-001/Backend/sTest/settings.py
+# src/app/constants/apiConstants.js
 
 # Python cache
 **/__pycache__/
@@ -23,7 +21,7 @@ dist/
 build/
 out/
 
-# Environment files
+# Environment files (temporarily un-ignored for live sync review)
 .env
 .env.local
 .env.*.local
@@ -34,8 +32,19 @@ out/
 .DS_Store
 Thumbs.db
 
-# Logs
+Logs
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+document
+db
+
+# Local scratch & test caches
+scratch/
+**/.pytest_cache/
+
+README.MD
+
+.env

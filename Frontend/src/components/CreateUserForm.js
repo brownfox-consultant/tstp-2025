@@ -1,5 +1,5 @@
 import { createUser, getRoles } from "@/app/services/authService";
-import { getCoursesInsideAuth } from "@/app/services/courseService";
+import { getCoursesInsideAuth, getSubjectsByCourse } from "@/app/services/courseService";
 import {
   UserOutlined,
   MailOutlined,
@@ -105,6 +105,12 @@ function CreateUserForm() {
   const [courseOptions, setCourseOptions] = useState([]);
   const [selectedBloodGroup, setSelectedBloodGroup] = useState(null);
   const [selectedCourses, setSelectedCourses] = useState([]);
+  const [studentSessionTypes, setStudentSessionTypes] = useState({});
+  const [facultyTeaches, setFacultyTeaches] = useState([]);
+  const [teachingCourse, setTeachingCourse] = useState(null);
+  const [teachingSubject, setTeachingSubject] = useState(null);
+  const [teachingSubjectsList, setTeachingSubjectsList] = useState([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isSubmitDisabled, setIsSubmitDisabled] = useState(true);
   const {
@@ -135,6 +141,65 @@ function CreateUserForm() {
     setRoleState(selected);
     setRoleName(selected?.name);
     form.setFieldValue("role", selected?.value);
+    setSelectedCourses([]);
+    setStudentSessionTypes({});
+    setFacultyTeaches([]);
+    setTeachingCourse(null);
+    setTeachingSubject(null);
+    setTeachingSubjectsList([]);
+  };
+
+  const handleSessionTypeToggle = (courseName, type) => {
+    setStudentSessionTypes((prev) => {
+      const current = prev[courseName] || { is_one_to_one: false, is_group: false };
+      return {
+        ...prev,
+        [courseName]: {
+          ...current,
+          [type]: !current[type],
+        },
+      };
+    });
+  };
+
+  const handleTeachingCourseChange = (selected) => {
+    setTeachingCourse(selected);
+    setTeachingSubject(null);
+    if (selected?.value) {
+      setLoadingSubjects(true);
+      getSubjectsByCourse(selected.value)
+        .then((res) => {
+          setTeachingSubjectsList(res?.data || []);
+        })
+        .catch(console.error)
+        .finally(() => setLoadingSubjects(false));
+    } else {
+      setTeachingSubjectsList([]);
+    }
+  };
+
+  const handleAddTeaching = () => {
+    if (!teachingCourse || !teachingSubject) return;
+    const exists = facultyTeaches.some(
+      (item) => item.course_id === teachingCourse.value && item.subject_id === teachingSubject.value
+    );
+    if (exists) return;
+
+    setFacultyTeaches([
+      ...facultyTeaches,
+      {
+        course_id: teachingCourse.value,
+        course_name: teachingCourse.label,
+        subject_id: teachingSubject.value,
+        subject_name: teachingSubject.label,
+        course_subject_id: teachingSubject.course_subject_id,
+      },
+    ]);
+    setTeachingSubject(null);
+  };
+
+  const handleRemoveTeaching = (index) => {
+    setFacultyTeaches(facultyTeaches.filter((_, i) => i !== index));
   };
 
   const handleSubmit = (formData) => {
@@ -147,6 +212,32 @@ function CreateUserForm() {
     if (formData.alternative_number) {
       formData.alternative_number = `${altCountryCode}${formData.alternative_number}`;
     }
+
+    if (roleName === "student") {
+      const formattedCourses = selectedCourses.map((c) => {
+        const courseName = c.value || c;
+        const types = [];
+        if (studentSessionTypes[courseName]?.is_one_to_one) types.push("ONE_TO_ONE");
+        if (studentSessionTypes[courseName]?.is_group) types.push("GROUP");
+        return {
+          course: courseName,
+          session_types: types,
+        };
+      });
+      formData.courses = formattedCourses;
+    } else {
+      delete formData.courses;
+    }
+
+    if (roleName === "faculty") {
+      formData.teaches = facultyTeaches.map((t) => ({
+        course_id: t.course_id,
+        subject_id: t.subject_id,
+      }));
+    } else {
+      delete formData.teaches;
+    }
+
     setLoading(true);
 
     createUser(formData)
@@ -591,37 +682,206 @@ function CreateUserForm() {
 
               {/* Course - Only for students */}
               {roleName === "student" && (
-                <Form.Item
-                  label={
-                    <span className="font-medium text-gray-700">Course</span>
-                  }
-                  name="courses"
-                  rules={[{ required: true, message: "Please select course" }]}
-                >
-                  <div>
-                    <Select
-                      isMulti
-                      value={selectedCourses}
-                      onChange={(selected) => {
-                        setSelectedCourses(selected || []);
-                        form.setFieldValue(
-                          "courses",
-                          selected?.map((s) => s.value) || [],
-                        );
-                      }}
-                      options={courseOptions.map(({ id, name }) => ({
-                        value: name,
-                        label: name,
-                      }))}
-                      placeholder="Select Course"
-                      components={{ DropdownIndicator }}
-                      styles={customSelectStyles}
-                      menuPortalTarget={document.body}
-                      menuPosition="fixed"
-                      isClearable
-                    />
+                <>
+                  <Form.Item
+                    label={
+                      <span className="font-medium text-gray-700">Course</span>
+                    }
+                    name="courses"
+                    rules={[{ required: true, message: "Please select course" }]}
+                  >
+                    <div>
+                      <Select
+                        isMulti
+                        value={selectedCourses}
+                        onChange={(selected) => {
+                          const list = selected || [];
+                          setSelectedCourses(list);
+                          form.setFieldValue(
+                            "courses",
+                            list.map((s) => s.value),
+                          );
+                          const selectedNames = new Set(list.map((s) => s.value));
+                          setStudentSessionTypes((prev) => {
+                            const updated = {};
+                            for (const [cName, val] of Object.entries(prev)) {
+                              if (selectedNames.has(cName)) {
+                                updated[cName] = val;
+                              }
+                            }
+                            return updated;
+                          });
+                        }}
+                        options={courseOptions.map(({ id, name }) => ({
+                          value: name,
+                          label: name,
+                        }))}
+                        placeholder="Select Course"
+                        components={{ DropdownIndicator }}
+                        styles={customSelectStyles}
+                        menuPortalTarget={document.body}
+                        menuPosition="fixed"
+                        isClearable
+                      />
+                    </div>
+                  </Form.Item>
+
+                  {selectedCourses.length > 0 && (
+                    <div className="col-span-full mt-1 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+                      <div className="text-sm font-semibold text-gray-800 mb-1">
+                        Allowed Tutoring Sessions per Course
+                      </div>
+                      <div className="text-xs text-gray-500 mb-3">
+                        Select which tutoring session formats this student is permitted to attend for each enrolled course.
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {selectedCourses.map((course) => {
+                          const cName = course.value || course;
+                          const cLabel = course.label || course;
+                          const isOneToOne = !!studentSessionTypes[cName]?.is_one_to_one;
+                          const isGroup = !!studentSessionTypes[cName]?.is_group;
+
+                          return (
+                            <div
+                              key={cName}
+                              className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg shadow-xs hover:border-[#0071BC] transition-colors"
+                            >
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-[#0071BC] border border-blue-100">
+                                {cLabel}
+                              </span>
+                              <div className="flex items-center gap-4">
+                                <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={isOneToOne}
+                                    onChange={() => handleSessionTypeToggle(cName, "is_one_to_one")}
+                                    className="w-4 h-4 text-[#0071BC] rounded border-gray-300 focus:ring-[#0071BC] cursor-pointer"
+                                  />
+                                  <span className="font-medium text-xs">1 on 1</span>
+                                </label>
+                                <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={isGroup}
+                                    onChange={() => handleSessionTypeToggle(cName, "is_group")}
+                                    className="w-4 h-4 text-[#0071BC] rounded border-gray-300 focus:ring-[#0071BC] cursor-pointer"
+                                  />
+                                  <span className="font-medium text-xs">Group</span>
+                                </label>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Faculty - Courses & Subjects they teach */}
+              {roleName === "faculty" && (
+                <div className="col-span-full mt-2 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+                  <div className="mb-3">
+                    <div className="text-base font-semibold text-gray-800">
+                      Courses &amp; Subjects they teach
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      Faculty without a mapping cannot be selected for sessions.
+                    </div>
                   </div>
-                </Form.Item>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div className="md:col-span-5">
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Select Course
+                      </label>
+                      <Select
+                        value={teachingCourse}
+                        onChange={handleTeachingCourseChange}
+                        options={courseOptions.map(({ id, name }) => ({
+                          value: id,
+                          label: name,
+                        }))}
+                        placeholder="Select Course"
+                        components={{ DropdownIndicator }}
+                        styles={customSelectStyles}
+                        menuPortalTarget={document.body}
+                        menuPosition="fixed"
+                        isClearable
+                      />
+                    </div>
+
+                    <div className="md:col-span-5">
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Select Subject
+                      </label>
+                      <Select
+                        value={teachingSubject}
+                        onChange={(val) => setTeachingSubject(val)}
+                        options={teachingSubjectsList.map((subj) => ({
+                          value: subj.id,
+                          label: subj.name,
+                          course_subject_id: subj.course_subject_id,
+                        }))}
+                        placeholder={
+                          !teachingCourse
+                            ? "Choose course first"
+                            : loadingSubjects
+                              ? "Loading subjects..."
+                              : "Select Subject"
+                        }
+                        isDisabled={!teachingCourse || loadingSubjects}
+                        components={{ DropdownIndicator }}
+                        styles={customSelectStyles}
+                        menuPortalTarget={document.body}
+                        menuPosition="fixed"
+                        isClearable
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <button
+                        type="button"
+                        disabled={!teachingCourse || !teachingSubject}
+                        onClick={handleAddTeaching}
+                        className={`w-full h-11 rounded-lg font-medium text-sm flex items-center justify-center transition-all ${
+                          !teachingCourse || !teachingSubject
+                            ? "bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200"
+                            : "bg-[#0071BC] text-white hover:bg-[#005a96] shadow-sm cursor-pointer"
+                        }`}
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Display mapped chips */}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {facultyTeaches.length === 0 ? (
+                      <div className="text-xs text-gray-400 italic py-2">
+                        No courses or subjects mapped yet.
+                      </div>
+                    ) : (
+                      facultyTeaches.map((item, index) => (
+                        <span
+                          key={`${item.course_id}-${item.subject_id}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-blue-50 text-[#0071BC] border border-blue-200 shadow-xs"
+                        >
+                          <span>
+                            <strong className="text-gray-900">{item.course_name}</strong> - {item.subject_name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTeaching(index)}
+                            className="hover:text-red-500 font-bold ml-1 text-sm leading-none focus:outline-none cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           </div>

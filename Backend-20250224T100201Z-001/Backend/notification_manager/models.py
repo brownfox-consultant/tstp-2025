@@ -16,6 +16,16 @@ class Notification(models.Model):
     FEEDBACK_PROVIDED_NOTIFICATION = "FEEDBACK_PROVIDED_NOTIFICATION"
     DOUBT_RAISED_NOTIFICATION = "DOUBT_RAISED_NOTIFICATION"
     DOUBT_SCHEDULED_NOTIFICATION = "DOUBT_SCHEDULED_NOTIFICATION"
+
+    SESSION_BOOKED_ONE_TO_ONE = "SESSION_BOOKED_ONE_TO_ONE"
+    SESSION_GROUP_SCHEDULED = "SESSION_GROUP_SCHEDULED"
+    SESSION_UPDATED = "SESSION_UPDATED"
+    SESSION_CANCELLED = "SESSION_CANCELLED"
+    GROUP_PARTICIPANT_ADDED = "GROUP_PARTICIPANT_ADDED"
+    GROUP_PARTICIPANT_REMOVED = "GROUP_PARTICIPANT_REMOVED"
+    SESSION_REQUEST_RAISED = "SESSION_REQUEST_RAISED"
+    SESSION_REQUEST_DECIDED = "SESSION_REQUEST_DECIDED"
+
     NOTIFICATION_NAME = [
         (REGISTRATION_OTP_NOTIFICATION, 'Registration OTP Notification'),
         (REGISTRATION_NOTIFICATION, 'Registration Notification'),
@@ -27,7 +37,15 @@ class Notification(models.Model):
         (SUGGESTION_RAISED_NOTIFICATION, 'Suggestion Raised Notification'),
         (FEEDBACK_PROVIDED_NOTIFICATION, 'Feedback Provided Notification'),
         (DOUBT_RAISED_NOTIFICATION, 'Doubt Raised Notification'),
-         (DOUBT_SCHEDULED_NOTIFICATION, 'Doubt Scheduled Notification'),
+        (DOUBT_SCHEDULED_NOTIFICATION, 'Doubt Scheduled Notification'),
+        (SESSION_BOOKED_ONE_TO_ONE, 'Session Booked One to One Notification'),
+        (SESSION_GROUP_SCHEDULED, 'Session Group Scheduled Notification'),
+        (SESSION_UPDATED, 'Session Updated Notification'),
+        (SESSION_CANCELLED, 'Session Cancelled Notification'),
+        (GROUP_PARTICIPANT_ADDED, 'Group Participant Added Notification'),
+        (GROUP_PARTICIPANT_REMOVED, 'Group Participant Removed Notification'),
+        (SESSION_REQUEST_RAISED, 'Session Request Raised Notification'),
+        (SESSION_REQUEST_DECIDED, 'Session Request Decided Notification'),
     ]
     name = models.CharField(max_length=50, null=False, choices=NOTIFICATION_NAME, unique=True)
 
@@ -41,6 +59,7 @@ class Notification(models.Model):
     FEEDBACK = "FEEDBACK"
     DOUBT = "DOUBT"
     ASSIGNMENT = "ASSIGNMENT"
+    SESSION = "SESSION"
 
     CATEGORY_CHOICES = [
         (REGISTRATION, 'Registration'),
@@ -53,6 +72,7 @@ class Notification(models.Model):
         (FEEDBACK, 'Feedback'),
         (TEST, 'Test'),
         (FORGOT_PASSWORD, 'Forgot Password'),
+        (SESSION, 'Session'),
     ]
     category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default=TEST)
 
@@ -122,3 +142,47 @@ class UserNotification(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class EmailDeliveryLog(models.Model):
+    SESSION = "SESSION"
+    SESSION_REQUEST = "SESSION_REQUEST"
+    REFERENCE_TYPE_CHOICES = [
+        (SESSION, "Session"),
+        (SESSION_REQUEST, "Session Request"),
+    ]
+
+    PENDING = "PENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+    STATUS_CHOICES = [
+        (PENDING, "Pending"),
+        (SENT, "Sent"),
+        (FAILED, "Failed"),
+        (SKIPPED, "Skipped"),
+    ]
+
+    event_type = models.CharField(max_length=50)
+    reference_type = models.CharField(max_length=30, choices=REFERENCE_TYPE_CHOICES)
+    reference_id = models.BigIntegerField()
+    recipient = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="session_email_logs")
+    recipient_email = models.EmailField()
+    idempotency_key = models.CharField(max_length=64, unique=True)
+    subject = models.CharField(max_length=255)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=PENDING)
+    skip_reason = models.CharField(max_length=50, blank=True, default="")
+    attempts = models.SmallIntegerField(default=0)
+    last_error = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["reference_type", "reference_id"], name="edl_ref_idx"),
+            models.Index(fields=["status", "created_at"], name="edl_status_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"[{self.status}] {self.event_type} -> {self.recipient_email}"
+

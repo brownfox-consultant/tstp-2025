@@ -16,8 +16,18 @@ import Cookies from 'js-cookie';
 
 function LoginForm({ handleNext }) {
   const [form] = useForm();
-  const { userName, userId, setRole, setUserId, setUserName, setTestRunning, setSubscriptionType } =
-    useGlobalContext();
+  const {
+    userName,
+    userId,
+    setRole,
+    setUserId,
+    setUserName,
+    setTestRunning,
+    setSubscriptionType,
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Sync normal login session access flags
+    setCanAccessSessionModules,
+    setSessionAccessResolved,
+  } = useGlobalContext();
   const router = useRouter();
   const [buttonLoading, setButtonLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
@@ -42,6 +52,17 @@ function LoginForm({ handleNext }) {
     window.localStorage.setItem("change_password", change_password);
     window.localStorage.setItem("csrfToken", csrf_token);
     window.localStorage.setItem("subscription_type", subscription_type);
+    if (data.is_one_to_one !== undefined) {
+      const is1to1 = String(Boolean(data.is_one_to_one));
+      window.localStorage.setItem("student_is_1to1", is1to1);
+      document.cookie = `student_is_1to1=${is1to1}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Normal login disables gated session menus when flag active
+    const allowed = Boolean(data?.can_access_session_modules);
+    window.localStorage.setItem("can_access_session_modules", String(allowed));
+    setCanAccessSessionModules(allowed);
+    setSessionAccessResolved(true);
+    // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
     setSubscriptionType(subscription_type);
   }
 
@@ -92,7 +113,9 @@ function LoginForm({ handleNext }) {
       .then((res) => {
         const { role_name, id, subscription_type } = res.data;
 
-        // console.log("rn, id", role_name, id);
+        if (typeof window !== "undefined") {
+          window.sessionStorage.setItem("just_logged_in", "true");
+        }
         setUserDataToLocalStorage(res.data);
         // console.log("res.data",res.data)
         const cookies = Cookies.get();
