@@ -14,7 +14,7 @@ import timezone from "dayjs/plugin/timezone";
 import { getSubjectTopics } from "@/app/services/authService";
 import EditQuestionForm from "./EditQuestionForm";
 import { Button, Modal } from "antd";
-import { EditOutlined, CloseOutlined, DeleteOutlined } from "@ant-design/icons";
+import { EditOutlined, CloseOutlined, DeleteOutlined, CommentOutlined } from "@ant-design/icons";
 import EditQuestionModal from "./EditQuestionModal";
 
 dayjs.extend(utc);
@@ -135,6 +135,18 @@ const handleDelete = async (id) => {
       sorter: true,
       sortDirections: ['ascend', 'descend'],
       render: (text) => <>{text}</>,
+    },
+    {
+      key: "new_comment_count",
+      dataIndex: "new_comment_count",
+      title: "Comments",
+      width: 110,
+      align: "center",
+      render: (count) => count > 0 ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-1 text-xs font-semibold text-orange-700" title={`${count} new comment${count === 1 ? '' : 's'}`}>
+          <CommentOutlined /> {count} new
+        </span>
+      ) : <span className="text-gray-400">—</span>,
     },
     {
       key: "status",
@@ -271,6 +283,18 @@ const handleDelete = async (id) => {
       width: 400,
       sorter: true,
       sorter: { multiple: 1 },
+    },
+    {
+      key: "new_comment_count",
+      dataIndex: "new_comment_count",
+      title: "Replies",
+      width: 110,
+      align: "center",
+      render: (count) => count > 0 ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-700" title={`${count} new admin repl${count === 1 ? 'y' : 'ies'}`}>
+          <CommentOutlined /> {count} new
+        </span>
+      ) : <span className="text-gray-400">—</span>,
     },
     {
       key: "status",
@@ -633,7 +657,7 @@ const handleDelete = async (id) => {
           rowClassName={(record, index) =>
             index % 2 === 0 ? "even-row" : "odd-row"
           }
-          className="tablestyles mt-4"
+           className="border-gray-200 border rounded report-table-custom [&_.ant-table-thead>tr>th]:!py-1.5 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1.5 [&_.ant-table-tbody>tr.ant-table-measure-row>td]:!p-0 [&_.ant-table-tbody>tr.ant-table-measure-row]:!h-0 [&_.ant-table-tbody>tr.report-row-white>td]:!bg-white [&_.ant-table-tbody>tr.report-row-orange>td]:!bg-[#FFF8EB] [&_.ant-table-tbody>tr.report-row-white:hover>td]:!bg-[#F9FAFB] [&_.ant-table-tbody>tr.report-row-orange:hover>td]:!bg-[#FFEED4]"
           scroll={{ x: "max-content", y: 480 }}
           onChange={handleTableChange}
         ></Table>

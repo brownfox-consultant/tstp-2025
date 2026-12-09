@@ -34,6 +34,7 @@ from rest_framework.permissions import (
 )
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from django.db.models import Avg, Count, Max, Min
 
 # ==========================
 # Filters & Pagination
@@ -2345,7 +2346,13 @@ class TestViewSet(viewsets.ModelViewSet):
             if course_id and subject_id:
                 topics = topics.filter(course_subject__course_id=course_id, course_subject__subject_id=subject_id)
 
-            data = topics.values("id", "name", "course_subject_id")
+            data = topics.values(
+                "id",
+                "name",
+                "course_subject_id",
+                "course_subject__course__name",
+                "course_subject__subject__name",
+            )
             return Response(list(data))
         except Exception as e:
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -3945,10 +3952,13 @@ class TestViewSet(viewsets.ModelViewSet):
                 NotificationTemplate.REFERENCE_ID: test_submission.id
             }
 
-            send_notification.delay(
-                notification_name=Notification.TEST_ASSIGNED_NOTIFICATION,
-                params=notification_params,
-                user_id=student.id
+            transaction.on_commit(
+                lambda params=notification_params.copy(), user_id=student.id: send_notification.delay(
+                    notification_name=Notification.TEST_ASSIGNED_NOTIFICATION,
+                    params=params,
+                    user_id=user_id,
+                ),
+                robust=True,
             )
 
         return Response(
@@ -5407,8 +5417,7 @@ class TestViewSet(viewsets.ModelViewSet):
                 self.get_previous_fallback_questions(
                     result.test_submission.student,
                     course_subject_id,
-                    excluded_ids=set(selected_questions)
-                    | set(excluded_question_ids),
+                    excluded_ids=set(selected_questions),
                     allowed_topics=allowed_topics
                 )
             )
@@ -5568,7 +5577,7 @@ class TestViewSet(viewsets.ModelViewSet):
         Total = 22 questions per Math module.
         """
         selected_questions = []
-        used_question_ids = set(excluded_question_ids)
+        used_question_ids = set(excluded_question_ids or [])
 
         distribution = [
             # 1. Algebra: Range 7-9 (Assigned: 8, Range in Module: Q1-Q8)
@@ -5607,6 +5616,8 @@ class TestViewSet(viewsets.ModelViewSet):
                 allowed_topics=item.get("topics", [item["topic"]]),
             )
 
+            questions = list(dict.fromkeys(questions))
+
             selected_questions.extend(questions)
             used_question_ids.update(questions)
 
@@ -5622,21 +5633,20 @@ class TestViewSet(viewsets.ModelViewSet):
         )
 
         return selected_questions[:22]
-
     def select_questions_for_section(
-    self,
-    course_subject_id,
-    section,
-    section_id,
-    sub_section,
-    test,
-    test_submission,
-    excluded_question_ids
+        self,
+        course_subject_id,
+        section,
+        section_id,
+        sub_section,
+        test,
+        test_submission,
+        excluded_question_ids
     ):
         question_ids = []
 
         if test.format_type == Test.LINEAR:
-            question_ids = sub_section.get('questions', [])
+            question_ids = sub_section.get("questions", [])
 
         elif test.format_type == Test.DYNAMIC:
 
@@ -5645,63 +5655,22 @@ class TestViewSet(viewsets.ModelViewSet):
             ) if test_submission else None
 
             if result:
-
-                # Default
-                num_questions = sub_section.get('no_of_questions', 0)
+                num_questions = sub_section.get("no_of_questions", 0)
 
                 subject_name = (
                     section.course_subject.subject.name
                     if section and section.course_subject
                     else ""
-                )
-
-                sub_section_name = (
-                    sub_section.get("name", "").strip().lower()
-                    if sub_section
-                    else ""
-                )
+                ).strip().lower()
 
                 print(
                     f"Subject name: {subject_name}, "
                     f"Test type: {test.test_type}"
                 )
 
-                print(
-                    f"Section name: "
-                    f"{section.name if section else None}"
-                )
-
-                print(
-                    f"Sub-section name: {sub_section_name}"
-                )
-
-                # =====================================================
-                # ENGLISH FULL LENGTH TEST
-                # =====================================================
-                if (
-                    subject_name
-                    and subject_name.strip().lower() == "english"
-                    and test.test_type == Test.EXAM
-                ):
-
-                    # BOTH SEC A AND SEC B HAVE 27 QUESTIONS
-                    # -----------------------------------------
-                    # Q1-Q16  -> Group 1
-                    # Q17-Q27 -> Group 2
-
+                # ENGLISH FULL-LENGTH TEST
+                if subject_name == "english" and test.test_type == Test.EXAM:
                     num_questions = 27
-
-                    print(
-                        "ENGLISH SECTION => 27 QUESTIONS"
-                    )
-
-                    print(
-                        "Q1-Q16  => Craft & Structure + Information and Ideas"
-                    )
-
-                    print(
-                        "Q17-Q27 => Standard English Conventions + Expression of Ideas"
-                    )
 
                     question_ids = self.get_english_dynamic_questions(
                         course_subject_id=course_subject_id,
@@ -5750,22 +5719,17 @@ class TestViewSet(viewsets.ModelViewSet):
                         excluded_question_ids=excluded_question_ids
                     )
 
+                # OTHER SUBJECTS / TESTS
                 else:
-
-                    # =================================================
-                    # OTHER SUBJECTS
-                    # =================================================
                     question_ids = self.get_dynamic_section_questions(
-                        course_subject_id,
-                        result,
-                        num_questions,
-                        excluded_question_ids,
+                        course_subject_id=course_subject_id,
+                        result=result,
+                        num_questions=num_questions,
+                        excluded_question_ids=excluded_question_ids,
                         allowed_topics=None
                     )
 
-                # -----------------------------------------------------
                 # UPDATE SECTION STATS
-                # -----------------------------------------------------
                 section_stats, created = SectionStats.objects.get_or_create(
                     result=result,
                     course_subject_id=course_subject_id,
@@ -5780,11 +5744,10 @@ class TestViewSet(viewsets.ModelViewSet):
 
                 if not created:
                     section_stats.total_questions = len(question_ids)
-                    section_stats.save(
-                        update_fields=["total_questions"]
-                    )
+                    section_stats.save(update_fields=["total_questions"])
 
         return question_ids
+
 
     def get_first_section_questions(self, course_subject_id, num_questions, excluded_question_ids):
         questions = Question.objects.filter(
@@ -5958,8 +5921,7 @@ class TestViewSet(viewsets.ModelViewSet):
         previous_question_ids = self.get_previous_fallback_questions(
             result.test_submission.student,
             course_subject_id,
-            excluded_ids=set(selected_questions)
-            | set(excluded_question_ids),
+            excluded_ids=set(selected_questions),
             allowed_topics=allowed_topics,
             allowed_subtopics=allowed_subtopics,
         )
@@ -6109,9 +6071,9 @@ class TestViewSet(viewsets.ModelViewSet):
             )
         
         if allowed_subtopics:
-                    question_queryset = question_queryset.filter(
-                        sub_topic__name__in=allowed_subtopics
-                    )
+            fallback_queryset = fallback_queryset.filter(
+                sub_topic__name__in=allowed_subtopics
+            )
 
         active_ids = set(
             fallback_queryset.values_list("id", flat=True)
@@ -6192,9 +6154,9 @@ class TestViewSet(viewsets.ModelViewSet):
             )
 
         if allowed_subtopics:
-                    question_queryset = question_queryset.filter(
-                        sub_topic__name__in=allowed_subtopics
-                    )
+            previous_queryset = previous_queryset.filter(
+                sub_topic__name__in=allowed_subtopics
+            )
 
         return list(
             previous_queryset.values_list(
@@ -6419,16 +6381,126 @@ class TestViewSet(viewsets.ModelViewSet):
             else:
                 return Response({"error": "Invalid custom date range."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Filter practice tests and full-length tests within the date range
+        
+        # Filter completed practice tests within the date range
         practice_test_results = PracticeTestResult.objects.filter(
             practice_test__student=student,
+            status="COMPLETED",
             created_at__range=(start_date, end_date)
         )
+
+        # Filter completed full-length tests within the date range
         full_length_test_results = Result.objects.filter(
             test_submission__student=student,
             test_submission__status=TestSubmission.COMPLETED,
             created_at__range=(start_date, end_date)
         )
+
+        # Practice tests: highest and lowest correct-answer counts
+        practice_score_stats = practice_test_results.aggregate(
+            highest_score=Max("correct_answer_count"),
+            lowest_score=Min("correct_answer_count"),
+        )
+
+        # Full-length tests: SAT-scaled scores
+        # IMPORTANT: Replace this with your existing SAT score calculation.
+        # Result does not have a sat_score field in the model you shared.
+        
+        # Calculate SAT-scaled scores for completed Full Length Tests.
+        # Reuse the same scoring logic as get_details().
+
+        full_length_sat_scores = []
+
+        for result in full_length_test_results.select_related(
+            "test_submission__test"
+        ):
+            test_submission = result.test_submission
+            test = test_submission.test
+            selected_question_ids = test_submission.selected_question_ids or {}
+
+            total_sat_score = 0
+
+            sections = Section.objects.filter(
+                test=test
+            ).select_related(
+                "course_subject__subject"
+            ).order_by("order")
+
+            # Group sections by course subject, matching get_details().
+            subjects_map = {}
+
+            for section in sections:
+                subj_id = section.course_subject_id
+
+                if subj_id not in subjects_map:
+                    subjects_map[subj_id] = {
+                        "course_subject": section.course_subject,
+                        "sections": [],
+                    }
+
+                subjects_map[subj_id]["sections"].append(section)
+
+            for subj_id, subject_info in subjects_map.items():
+                course_subject = subject_info["course_subject"]
+
+                section_1_score = 0
+                section_2_score = 0
+
+                for section in subject_info["sections"]:
+                    for sub_section in section.sub_sections or []:
+                        section_id = sub_section.get("id")
+
+                        section_key = f"{subj_id}_{section_id}"
+
+                        if section_key in selected_question_ids:
+                            question_ids = selected_question_ids[section_key]
+                        elif str(section_id) in selected_question_ids:
+                            question_ids = selected_question_ids[str(section_id)]
+                        else:
+                            question_ids = sub_section.get("questions", [])
+
+                        if not question_ids:
+                            continue
+
+                        correct_count = QuestionAnswer.objects.filter(
+                            result=result,
+                            course_subject_id=subj_id,
+                            section_id=section_id,
+                            question_id__in=question_ids,
+                            is_correct=True,
+                        ).count()
+
+                        # Match the section scoring logic in get_details().
+                        if section_id == 1:
+                            section_1_score = correct_count
+                        else:
+                            section_2_score = correct_count
+
+                # Use the existing SAT raw-to-scaled score mapping.
+                score_record = CombinedScore.objects.filter(
+                    section1_correct=section_1_score,
+                    section2_correct=section_2_score,
+                    subject_name=course_subject.subject.name,
+                ).first()
+
+                if score_record:
+                    total_sat_score += score_record.total_score
+
+            full_length_sat_scores.append(total_sat_score)
+
+        # Get highest and lowest SAT scores.
+        full_length_score_stats = {
+            "highest_score": (
+                max(full_length_sat_scores)
+                if full_length_sat_scores else None
+            ),
+            "lowest_score": (
+                min(full_length_sat_scores)
+                if full_length_sat_scores else None
+            ),
+        }
+
+
 
         # Calculate stats for practice tests
         practice_test_count = practice_test_results.count()
@@ -6505,24 +6577,31 @@ class TestViewSet(viewsets.ModelViewSet):
             overall_change = 0
 
         # Construct the response data
+        
+        # Construct the response data
         response_data = {
             "full_length_tests": {
                 "count": full_length_test_count,
                 "average_percentage": round(full_length_avg_percentage, 2),
-                "change_percentage": round(full_length_change, 2)
+                "change_percentage": round(full_length_change, 2),
+                "highest_score": full_length_score_stats["highest_score"],
+                "lowest_score": full_length_score_stats["lowest_score"],
             },
             "practice_tests": {
                 "count": practice_test_count,
                 "average_percentage": round(practice_test_avg_percentage, 2),
-                "change_percentage": round(practice_change, 2)
+                "change_percentage": round(practice_change, 2),
+                "highest_score": practice_score_stats["highest_score"],
+                "lowest_score": practice_score_stats["lowest_score"],
             },
             "overall_average_percentage": {
                 "average_percentage": round(combined_avg_percentage, 2),
-                "change_percentage": round(overall_change, 2)
-            }
+                "change_percentage": round(overall_change, 2),
+            },
         }
 
         return Response(response_data, status=status.HTTP_200_OK)
+
 
     @action(
     detail=False,

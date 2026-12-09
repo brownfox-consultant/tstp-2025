@@ -27,6 +27,7 @@ import {
   AppstoreOutlined,
   FolderOpenOutlined,
   QuestionOutlined,
+  RobotOutlined,
   FileUnknownOutlined,
   FontSizeOutlined,
   SwapOutlined,
@@ -124,16 +125,27 @@ const flatItemsBottom = [
   },
   { key: "courses", icon: <AppstoreOutlined />, label: "Courses" },
   { key: "questions", icon: <QuestionOutlined />, label: "Questions" },
+  // {
+  //   key: "ai-generated-questions",
+  //   icon: <RobotOutlined />,
+  //   label: "AI-generated questions",
+  // },
   {
     key: "tests",
     icon: <FontSizeOutlined />,
     label: "Full Length Tests",
   },
+  //  {
+  //   key: "SectionalTest",
+  //   icon: <FileUnknownOutlined />,
+  //   label: "Sectional Test",
+  // },
   {
     key: "test-list",
     icon: <UnorderedListOutlined />,
     label: "Test List",
   },
+ 
 ];
 
 // Grouped submenu items
