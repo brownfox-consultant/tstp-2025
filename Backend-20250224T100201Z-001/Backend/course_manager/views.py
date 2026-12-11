@@ -675,11 +675,11 @@ class QuestionViewSet(viewsets.ModelViewSet):
         permission_classes=[IsAdminOrContentDeveloper],
     )
     def generate_ai_questions(self, request):
-        """Generate a batch of draft questions using the server-configured DeepSeek API key."""
-        api_key = 'sk-811f20b7ae514c6eb7353549165c0246'
+        """Generate a batch of draft questions using the server-configured OpenAI API key."""
+        api_key = getattr(settings, "OPENAI_API_KEY", None)
         if not api_key:
             return Response(
-                {"detail": "AI question generation is not configured. Set DEEPSEEK_API_KEY on the backend."},
+                {"detail": "AI question generation is not configured. Set OPENAI_API_KEY on the backend."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
@@ -789,7 +789,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
             "For other types, passage must be an empty string. Keep explanations concise."
         )
         payload = {
-            "model": os.environ.get("DEEPSEEK_QUESTION_MODEL", "deepseek-chat"),
+            "model": os.environ.get("OPENAI_QUESTION_MODEL", "gpt-4o-mini"),
             "messages": [
                 {
                     "role": "system",
@@ -802,13 +802,13 @@ class QuestionViewSet(viewsets.ModelViewSet):
                 {"role": "user", "content": prompt},
             ],
             "response_format": {"type": "json_object"},
-            "max_tokens": min(16000, count * 500 + 1000),
+            "max_completion_tokens": min(16000, count * 500 + 1000),
             "stream": False,
         }
 
         try:
             api_request = urllib.request.Request(
-                "https://api.deepseek.com/chat/completions",
+                "https://api.openai.com/v1/chat/completions",
                 data=json.dumps(payload).encode("utf-8"),
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 method="POST",
@@ -823,23 +823,35 @@ class QuestionViewSet(viewsets.ModelViewSet):
             provider_error = provider_body.get("error", {})
             if not isinstance(provider_error, dict):
                 provider_error = {}
-            provider_code = provider_error.get("status") or provider_error.get("code") or "unknown_error"
+            provider_code = provider_error.get("code") or "unknown_error"
+            provider_type = provider_error.get("type") or ""
             provider_message = provider_error.get("message") or "No error message was returned by the provider."
             self.logger.error(
-                "DeepSeek question generation failed: status=%s code=%s",
+                "OpenAI question generation failed: status=%s code=%s",
                 exc.code,
                 provider_code,
             )
-            if exc.code in (401, 403) or "api key" in provider_message.lower():
-                detail = "DeepSeek rejected the backend API key. Check DEEPSEEK_API_KEY and restart the backend."
-            elif exc.code == 429 or "quota" in provider_message.lower() or "rate limit" in provider_message.lower():
-                detail = "DeepSeek API quota or rate limit reached. Check the DeepSeek account limits and try again."
+            if exc.code in (401, 403):
+                detail = "OpenAI rejected access. Check the API key and project permissions."
+            elif provider_code == "credit_balance_exhausted":
+                detail = "OpenAI prepaid credits are exhausted. Add credits to the API account."
+            elif provider_code in {
+                "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+                "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded",
+            }:
+                detail = f"OpenAI limit reached ({provider_code}). Check the corresponding organization, project, or API key limits."
+            elif exc.code == 402 or provider_code == "insufficient_quota" or provider_type == "insufficient_quota":
+                detail = "OpenAI API quota is exhausted. Check the API account billing, credits, and limits."
+            elif provider_type == "rate_limit_error" or provider_code in {"rate_limit_exceeded", "slow_down"}:
+                detail = "OpenAI rate limit reached. Wait briefly and try again."
+            elif exc.code == 429:
+                detail = f"OpenAI returned HTTP 429 ({provider_code}). Check the API account limits or wait and try again."
             else:
-                detail = f"DeepSeek returned HTTP {exc.code} ({provider_code}): {provider_message[:300]}"
+                detail = f"OpenAI returned HTTP {exc.code} ({provider_code}): {provider_message[:300]}"
             return Response({"detail": detail}, status=status.HTTP_502_BAD_GATEWAY)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            self.logger.error("DeepSeek question generation request failed: %s", exc)
-            return Response({"detail": "The DeepSeek API is temporarily unavailable. Please try again."}, status=status.HTTP_502_BAD_GATEWAY)
+            self.logger.error("OpenAI question generation request failed: %s", exc)
+            return Response({"detail": "The OpenAI API is temporarily unavailable. Please try again."}, status=status.HTTP_502_BAD_GATEWAY)
 
         choices = ai_response.get("choices", [])
         output_text = (

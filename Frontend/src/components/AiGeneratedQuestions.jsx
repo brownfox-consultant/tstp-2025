@@ -36,6 +36,19 @@ export default function AiGeneratedQuestions() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (!subjectId) return;
+    let active = true;
+    getSubjectTopics(subjectId)
+      .then((response) => {
+        if (active) setTopics(response?.data || []);
+      })
+      .catch(() => {
+        if (active) setError("Could not load topics for this subject.");
+      });
+    return () => { active = false; };
+  }, [subjectId]);
+
   const selectedCourse = courses.find((item) => item.name === course);
   const subjectOptions = (selectedCourse?.subjects || []).map((item) => option(item.name));
 
@@ -46,11 +59,6 @@ export default function AiGeneratedQuestions() {
   const selectSubject = (value) => {
     const selected = selectedCourse?.subjects?.find((item) => item.name === value);
     setSubject(value); setTopic(undefined); setSubjectId(selected?.course_subject_id || null); setTopics([]);
-    if (selected?.course_subject_id) {
-      getSubjectTopics(selected.course_subject_id)
-        .then((response) => setTopics(response?.data || []))
-        .catch(() => setError("Could not load topics for this subject."));
-    }
   };
 
   const addFiles = async (event) => {
@@ -96,7 +104,8 @@ export default function AiGeneratedQuestions() {
         withCredentials: true,
         headers: { "X-CSRFToken": window.localStorage.getItem("csrfToken") },
       });
-      setQuestions((response.data?.questions || []).map((question, index) => ({ ...question, id: `${Date.now()}-${index}` })));
+      const destination = { subjectId, course, subject, topic };
+      setQuestions((response.data?.questions || []).map((question, index) => ({ ...question, id: `${Date.now()}-${index}`, destination })));
     } catch (err) {
       setError(err?.response?.data?.detail || "Could not generate questions. Please try again.");
     } finally {
@@ -114,7 +123,7 @@ export default function AiGeneratedQuestions() {
     const payload = {
       description: item.question, options, question_type: item.question_type, question_subtype: item.question_subtype,
       reading_comprehension_passage: item.passage || null, explanation: item.explanation || "",
-      questions_data: [{ course_subject: subjectId, topic, difficulty: "MODERATE", test_type: "SELF_PRACTICE_TEST", is_active: true, show_calculator: false }],
+      questions_data: [{ course_subject: item.destination.subjectId, topic: item.destination.topic, difficulty: "MODERATE", test_type: "SELF_PRACTICE_TEST", is_active: true, show_calculator: false }],
     };
     setTransferring((current) => ({ ...current, [item.id]: true }));
     try {
@@ -157,12 +166,13 @@ export default function AiGeneratedQuestions() {
             ))}
           </div>
           <p className="mt-2 text-xs text-gray-500">Text and Markdown files are read to provide source material for generation.</p>
+          <p className="mt-1 text-xs text-gray-500">Your prompt and uploaded text are sent to OpenAI to generate questions. Do not include sensitive information.</p>
 
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <Select showSearch optionFilterProp="label" placeholder="Course" value={course} options={courses.map((item) => option(item.name))} onChange={selectCourse} loading={loading} />
-            <Select showSearch optionFilterProp="label" placeholder="Subject" value={subject} options={subjectOptions} onChange={selectSubject} disabled={!course} />
-            <Select showSearch optionFilterProp="label" placeholder="Topic" value={topic} options={topics.map((item) => option(item.name))} onChange={setTopic} disabled={!subject} />
-            <Select value={count} options={[1, 5, 10, 15, 20, 25, 30].map((value) => option(value, `${value} questions`))} onChange={setCount} />
+            <Select aria-label="Course" showSearch optionFilterProp="label" placeholder="Course" value={course} options={courses.map((item) => option(item.name))} onChange={selectCourse} loading={loading} disabled={generating} />
+            <Select aria-label="Subject" showSearch optionFilterProp="label" placeholder="Subject" value={subject} options={subjectOptions} onChange={selectSubject} disabled={!course || generating} />
+            <Select aria-label="Topic" showSearch optionFilterProp="label" placeholder="Topic" value={topic} options={topics.map((item) => option(item.name))} onChange={setTopic} disabled={!subject || generating} />
+            <Select aria-label="Number of questions" value={count} options={[1, 5, 10, 15, 20, 25, 30].map((value) => option(value, `${value} ${value === 1 ? "question" : "questions"}`))} onChange={setCount} disabled={generating} />
           </div>
           <div className="mt-5 flex justify-end">
             <Button type="primary" htmlType="submit" size="large" icon={<SendOutlined />} loading={generating}>Generate questions</Button>
@@ -174,7 +184,7 @@ export default function AiGeneratedQuestions() {
       {generating && <div className="py-8 text-center"><Spin size="large" /><p className="mt-3 text-gray-600">Creating draft questions…</p></div>}
       {!generating && questions.length > 0 && (
         <section aria-live="polite" className="space-y-4">
-          <div><h2 className="text-xl font-semibold text-gray-900">Draft questions <Tag color="blue">{questions.length}</Tag></h2><p className="mt-1 text-sm text-gray-600">Check each question after reviewing it. Only checked questions can be transferred to the bank.</p></div>
+          <div><h2 className="text-xl font-semibold text-gray-900">Draft questions <Tag color="blue">{questions.length}</Tag></h2><p className="mt-1 text-sm text-gray-600">Check each question after reviewing it. Only checked questions can be transferred to the bank.</p><p className="mt-1 text-sm text-gray-600">Destination: {questions[0].destination.course} / {questions[0].destination.subject} / {questions[0].destination.topic}</p></div>
           {questions.map((item, index) => (
             <Card key={item.id} className="rounded-xl shadow-sm">
               <div className="mb-3 flex items-center justify-between"><Tag>Question {index + 1}</Tag><Tag>{item.question_type} · {item.question_subtype}</Tag></div>
