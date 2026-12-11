@@ -187,7 +187,7 @@ function StatCard({
       onClick={handleViewAll}
       className={`relative bg-white rounded-xl p-4 md:p-5 border transition-all duration-300 ${
         isMuted
-          ? "border-gray-100 opacity-60 bg-gray-50/50 cursor-default"
+          ? "border-gray-200 bg-gray-50/50 cursor-default"
           : "border-gray-100 shadow-sm hover:shadow-md cursor-pointer hover:-translate-y-0.5 hover:border-gray-200"
       }`}
     >
@@ -198,7 +198,7 @@ function StatCard({
       )}
 
       <div className="flex justify-between items-start mb-2 gap-2">
-        <p className={`text-xs font-semibold uppercase tracking-wider ${isMuted ? "text-gray-400" : "text-gray-500"}`}>
+        <p className={`text-xs font-semibold uppercase tracking-wider ${isMuted ? "text-gray-600" : "text-gray-700"}`}>
           {title}
         </p>
         {!isMuted && (
@@ -210,7 +210,7 @@ function StatCard({
 
       <div className="flex items-end justify-between mt-3">
         <div>
-          <div className={`text-3xl font-extrabold tracking-tight ${isMuted ? "text-gray-400" : "text-gray-900"}`}>
+          <div className={`text-3xl font-extrabold tracking-tight ${isMuted ? "text-gray-700" : "text-gray-900"}`}>
             {value}
           </div>
         </div>

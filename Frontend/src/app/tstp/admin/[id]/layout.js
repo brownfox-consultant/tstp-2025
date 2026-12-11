@@ -209,7 +209,7 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
       <Tooltip title={group.label} placement="right" mouseEnterDelay={0.1}>
         <div
           className={`
-            flex items-center justify-center h-11 mb-1 rounded-lg cursor-pointer
+            flex items-center justify-center h-9 mb-0.5 rounded-lg cursor-pointer
             transition-all duration-200 ease-in-out
             ${isGroupActive ? "bg-primary-light-color text-primary-color" : "text-gray-700 hover:bg-gray-100"}
           `}
@@ -218,7 +218,7 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(e); } }}
         >
-          <span className="flex items-center justify-center w-12 h-12 text-lg">
+          <span className="flex items-center justify-center w-10 h-9 text-lg">
             {group.icon}
           </span>
         </div>
@@ -227,12 +227,12 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
   }
 
   return (
-    <div className="mb-1">
+    <div className="mb-0.5">
       {/* Group Header */}
       <div
         onClick={toggleOpen}
         className={`
-          flex items-center h-11 rounded-lg cursor-pointer
+          flex items-center h-9 rounded-lg cursor-pointer
           transition-all duration-200 ease-in-out select-none
           ${
             !open && isGroupActive
@@ -246,7 +246,7 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(e); } }}
       >
-        <span className="flex items-center justify-center flex-shrink-0 w-12 h-12 text-lg">
+        <span className="flex items-center justify-center flex-shrink-0 w-10 h-9 text-lg">
           {group.icon}
         </span>
         <span className="flex-1 text-sm whitespace-nowrap overflow-hidden opacity-100 transition-all duration-300">
@@ -268,7 +268,7 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
           overflow: "hidden",
           transition: "max-height 0.25s ease-in-out",
         }}
-        className="ml-5 pl-2.5 my-1 border-l border-gray-200 space-y-1"
+        className="ml-5 pl-2.5 my-0.5 border-l border-gray-200 space-y-0.5"
       >
         {group.children.map((item) => {
           const isActive = tab === item.key || (item.aliasKeys && item.aliasKeys.includes(tab));
@@ -277,7 +277,7 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
               key={item.key}
               onClick={() => onItemClick(item)}
               className={`
-                flex items-center h-9 px-2.5 rounded-lg cursor-pointer
+                flex items-center h-8 px-2.5 rounded-lg cursor-pointer
                 transition-all duration-150 ease-in-out
                 ${isActive
                   ? "bg-primary-light-color text-primary-color font-semibold"
@@ -612,7 +612,7 @@ function DashboardLayout({ children }) {
                 key={item.key}
                 onClick={() => handleMenuClick(item)}
                 className={`
-                  flex items-center h-11 mb-1 rounded-lg cursor-pointer
+                  flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
                   ${isActive
                     ? "bg-primary-light-color text-primary-color"
@@ -629,7 +629,7 @@ function DashboardLayout({ children }) {
                   }
                 }}
               >
-                <span className="flex items-center justify-center flex-shrink-0 w-12 h-12 text-lg">
+                <span className="flex items-center justify-center flex-shrink-0 w-10 h-9 text-lg">
                   {item.icon}
                 </span>
 
@@ -694,7 +694,7 @@ function DashboardLayout({ children }) {
                 key={item.key}
                 onClick={() => handleMenuClick(item)}
                 className={`
-                  flex items-center h-11 mb-1 rounded-lg cursor-pointer
+                  flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
                   ${isActive
                     ? "bg-primary-light-color text-primary-color"
@@ -711,7 +711,7 @@ function DashboardLayout({ children }) {
                   }
                 }}
               >
-                <span className="flex items-center justify-center flex-shrink-0 w-12 h-12 text-lg">
+                <span className="flex items-center justify-center flex-shrink-0 w-10 h-9 text-lg">
                   {item.icon}
                 </span>
 
