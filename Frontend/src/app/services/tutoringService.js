@@ -1,7 +1,11 @@
 import axios from "axios";
 import {
   TUTORING_CREDITS_ME,
+  TUTORING_CREDITS_ME_SUMMARY,
+  TUTORING_CREDITS_ME_CYCLES,
   TUTORING_CREDITS_STUDENTS,
+  TUTORING_CREDITS_STUDENT_SUMMARY,
+  TUTORING_CREDITS_STUDENT_CYCLES,
   TUTORING_CREDITS_ADJUST,
   TUTORING_BOOKABLE_OPTIONS,
   TUTORING_SESSIONS,
@@ -31,9 +35,27 @@ const getCsrfHeaders = () => {
   return token ? { "X-CSRFToken": token } : {};
 };
 
-export const getMyCredits = (page = 1, pageSize = 10) => {
+export const getMyCredits = (pageOrParams = 1, pageSize = 10) => {
+  const params =
+    typeof pageOrParams === "object" && pageOrParams !== null
+      ? pageOrParams
+      : { page: pageOrParams, page_size: pageSize };
   return axios.get(TUTORING_CREDITS_ME, {
-    params: { page, page_size: pageSize },
+    params,
+    withCredentials: true,
+  });
+};
+
+export const getMyCreditSummary = (params = {}) => {
+  return axios.get(TUTORING_CREDITS_ME_SUMMARY, {
+    params,
+    withCredentials: true,
+  });
+};
+
+export const getMyCreditCycles = (params = {}) => {
+  return axios.get(TUTORING_CREDITS_ME_CYCLES, {
+    params,
     withCredentials: true,
   });
 };
@@ -41,6 +63,20 @@ export const getMyCredits = (page = 1, pageSize = 10) => {
 export const getStudentsCredits = (search = "", page = 1, pageSize = 10) => {
   return axios.get(TUTORING_CREDITS_STUDENTS, {
     params: { search, page, page_size: pageSize },
+    withCredentials: true,
+  });
+};
+
+export const getStudentCreditSummary = (studentId, period = "CURRENT_CYCLE") => {
+  return axios.get(TUTORING_CREDITS_STUDENT_SUMMARY(studentId), {
+    params: { period },
+    withCredentials: true,
+  });
+};
+
+export const getStudentCreditCycles = (studentId, page = 1, pageSize = 10) => {
+  return axios.get(TUTORING_CREDITS_STUDENT_CYCLES(studentId), {
+    params: { page, page_size: pageSize },
     withCredentials: true,
   });
 };

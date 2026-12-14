@@ -1,21 +1,22 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
   Empty,
   Input,
-  Progress,
   Select,
   Spin,
   Table,
   Tag,
+  Tooltip,
 } from "antd";
 import {
   ArrowLeftOutlined,
   BookOutlined,
   ClockCircleOutlined,
+  EyeOutlined,
   HistoryOutlined,
   SearchOutlined,
   TeamOutlined,
@@ -24,10 +25,14 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { getMyCredits } from "@/app/services/tutoringService";
+import CreditUtilizationSection, { formatIndianMinutes } from "@/components/CreditUtilizationSection";
 
-export default function CreditLedgerView() {
+export default function CreditLedgerView({ subtitle = "View tutoring credit balance and credit ledger." }) {
   const router = useRouter();
   const [dashboardData, setDashboardData] = useState(null);
+  const [childrenList, setChildrenList] = useState([]);
+  const [selectedChildId, setSelectedChildId] = useState(null);
+  const [childSearch, setChildSearch] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [historyType, setHistoryType] = useState("ALL");
@@ -38,7 +43,7 @@ export default function CreditLedgerView() {
   });
 
   const loadStudentDashboard = useCallback(
-    async (page = 1, searchStr = historySearch, typeStr = historyType) => {
+    async (page = 1, searchStr = historySearch, typeStr = historyType, childId = selectedChildId) => {
       setHistoryLoading(true);
       try {
         const params = {
@@ -51,12 +56,19 @@ export default function CreditLedgerView() {
         if (typeStr && typeStr !== "ALL") {
           params.type = typeStr;
         }
+        if (childId) {
+          params.student_id = childId;
+        }
         const res = await getMyCredits(params);
-        setDashboardData(res.data || null);
+        const data = res.data || null;
+        setDashboardData(data);
+        if (Array.isArray(data?.children)) {
+          setChildrenList(data.children);
+        }
         setHistoryPagination((prev) => ({
           ...prev,
           current: page,
-          total: res.data?.count || 0,
+          total: data?.count || 0,
         }));
       } catch (err) {
         console.error("Failed to load credit history:", err);
@@ -65,12 +77,12 @@ export default function CreditLedgerView() {
         setHistoryLoading(false);
       }
     },
-    [historySearch, historyType, historyPagination.pageSize]
+    [historySearch, historyType, historyPagination.pageSize, selectedChildId]
   );
 
   useEffect(() => {
-    loadStudentDashboard(1, historySearch, historyType);
-  }, [loadStudentDashboard, historySearch, historyType]);
+    loadStudentDashboard(1, historySearch, historyType, selectedChildId);
+  }, [loadStudentDashboard, historySearch, historyType, selectedChildId]);
 
   const handleHistorySearchChange = (e) => {
     setHistorySearch(e.target.value);
@@ -79,6 +91,105 @@ export default function CreditLedgerView() {
   const handleHistoryTypeChange = (val) => {
     setHistoryType(val);
   };
+
+  const handleViewChild = (childRecord) => {
+    if (!childRecord?.id) return;
+    setHistorySearch("");
+    setHistoryType("ALL");
+    setSelectedChildId(childRecord.id);
+  };
+
+  const handleBackToChildrenList = () => {
+    setSelectedChildId(null);
+    setHistorySearch("");
+    setHistoryType("ALL");
+  };
+
+  const isMultiChildParentList = childrenList.length > 1 && !selectedChildId;
+
+  const filteredChildren = useMemo(() => {
+    const q = childSearch.trim().toLowerCase();
+    if (!q) return childrenList;
+    return childrenList.filter(
+      (c) =>
+        (c.name || "").toLowerCase().includes(q) ||
+        (c.email || "").toLowerCase().includes(q) ||
+        (c.phone_number || "").toLowerCase().includes(q) ||
+        String(c.balance ?? "").includes(q)
+    );
+  }, [childrenList, childSearch]);
+
+  const childColumns = [
+    {
+      title: "Student Name",
+      dataIndex: "name",
+      key: "name",
+      sorter: (a, b) => (a.name || "").localeCompare(b.name || ""),
+      render: (name, r) => (
+        <div className="cursor-pointer group" onClick={() => handleViewChild(r)}>
+          <div className="font-semibold text-gray-800 group-hover:text-[#F59403] transition-colors">
+            {name || "—"}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: "Email",
+      dataIndex: "email",
+      key: "email",
+      sorter: (a, b) => (a.email || "").localeCompare(b.email || ""),
+      render: (email) => <span className="text-gray-700 font-medium">{email || "—"}</span>,
+    },
+    {
+      title: "Phone Number",
+      dataIndex: "phone_number",
+      key: "phone_number",
+      sorter: (a, b) => (a.phone_number || "").localeCompare(b.phone_number || ""),
+      render: (phone) => <span className="text-gray-700 font-medium">{phone || "—"}</span>,
+    },
+    {
+      title: "Courses",
+      dataIndex: "courses",
+      key: "courses",
+      render: (courses) =>
+        Array.isArray(courses) && courses.length > 0 ? (
+          <span className="text-xs font-medium text-gray-700">{courses.join(", ")}</span>
+        ) : (
+          <span className="text-xs text-gray-400">—</span>
+        ),
+    },
+    {
+      title: "Credit Balance",
+      dataIndex: "balance",
+      key: "balance",
+      sorter: (a, b) => (a.balance || 0) - (b.balance || 0),
+      render: (bal) => (
+        <span
+          className={`font-bold ${
+            bal >= 60 ? "text-emerald-600" : bal > 0 ? "text-[#F59403]" : "text-rose-600"
+          }`}
+        >
+          {formatIndianMinutes(bal)}
+        </span>
+      ),
+    },
+    {
+      title: "Actions",
+      key: "actions",
+      width: 110,
+      align: "center",
+      render: (_, r) => (
+        <Tooltip title="View Credit Summary">
+          <Button
+            size="small"
+            icon={<EyeOutlined />}
+            onClick={() => handleViewChild(r)}
+            className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+          />
+        </Tooltip>
+      ),
+    },
+  ];
 
   // Exact Columns from Admin Dashboard Credit History Table
   const dashboardHistoryColumns = [
@@ -211,30 +322,67 @@ export default function CreditLedgerView() {
     },
   ];
 
-  const stats = dashboardData?.stats || {
-    total_allocated: 0,
-    total_consumed: 0,
-    remaining_balance: dashboardData?.balance || 0,
-    utilization_rate: 0,
-  };
   const currentStudent = dashboardData?.student || {};
-  const remainingPercent = Math.max(0, Math.round((100 - (stats.utilization_rate || 0)) * 10) / 10);
+  const activeStudentId = selectedChildId || currentStudent.id || null;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
       {/* Header with Back button matching Admin Student Credits */}
       <div className="flex items-center gap-2 mb-4 justify-between">
-        <div className="text-xl font-bold text-gray-800">Student Credits</div>
-        <div
-          onClick={() => router.back()}
-          className="cursor-pointer bg-white px-3 py-1.5 rounded-lg shadow-sm border border-gray-200 hover:bg-gray-50 transition-colors flex items-center text-sm font-medium text-gray-700"
-        >
-          <ArrowLeftOutlined className="text-gray-600 text-sm me-2" />
-          Back
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-800 flex items-center gap-2 m-0">
+            <WalletOutlined className="text-[#F59403]" />
+            {isMultiChildParentList ? "Student Credits" : "Student Credits"}
+          </h1>
+          {isMultiChildParentList && subtitle && (
+            <p className="text-sm text-gray-500 mt-1 mb-0">{subtitle}</p>
+          )}
         </div>
+        {!isMultiChildParentList && (
+          <div
+            onClick={() => (childrenList.length > 1 ? handleBackToChildrenList() : router.back())}
+            className="cursor-pointer bg-white px-3 py-1.5 rounded-lg shadow-sm border border-gray-200 hover:bg-gray-50 transition-colors flex items-center text-sm font-medium text-gray-700"
+          >
+            <ArrowLeftOutlined className="text-gray-600 text-sm me-2" />
+            Back
+          </div>
+        )}
       </div>
 
-      {historyLoading && !dashboardData ? (
+      {isMultiChildParentList ? (
+        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-base font-bold text-gray-800">
+              Linked Students ({childrenList.length})
+            </div>
+            <Input
+              prefix={<SearchOutlined className="text-gray-400" />}
+              placeholder="Search by student name, email, phone, credit balance..."
+              value={childSearch}
+              onChange={(e) => setChildSearch(e.target.value)}
+              allowClear
+              className="w-full sm:w-80 rounded-xl"
+            />
+          </div>
+
+          <Table
+            columns={childColumns}
+            dataSource={filteredChildren}
+            rowKey="id"
+            loading={historyLoading}
+            size="small"
+            pagination={filteredChildren.length > 15 ? { pageSize: 15, showSizeChanger: false } : false}
+            locale={{
+              emptyText: (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description="No linked students found."
+                />
+              ),
+            }}
+          />
+        </div>
+      ) : historyLoading && !dashboardData ? (
         <div className="py-20 flex justify-center items-center">
           <Spin size="large" tip="Loading student credits dashboard..." />
         </div>
@@ -242,7 +390,6 @@ export default function CreditLedgerView() {
         <>
           {/* Student Profile & Current Credit Balance Banner Card */}
           <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-5">
-            {/* Top Row: Student Avatar + Name on left, Remaining Balance Card on right */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
                 <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-2xl font-bold text-[#F59403] shadow-inner shrink-0">
@@ -269,13 +416,12 @@ export default function CreditLedgerView() {
                     Remaining
                   </div>
                   <div className="text-2xl font-extrabold text-[#F59403] leading-tight">
-                    {dashboardData?.balance ?? stats.remaining_balance ?? 0} min
+                    {formatIndianMinutes(dashboardData?.balance ?? dashboardData?.stats?.remaining_balance ?? 0)}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Bottom Row: Full-width aligned Courses & Session Type details */}
             {(() => {
               const rawCourses = currentStudent.courses || currentStudent.enrolled_courses;
               const coursesList =
@@ -290,7 +436,6 @@ export default function CreditLedgerView() {
 
               return (
                 <div className="pt-4 border-t border-gray-100 grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                  {/* Enrolled Courses (spans 8 cols on desktop) */}
                   <div className="md:col-span-8 flex items-start gap-3">
                     <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 text-[#F59403] flex items-center justify-center text-sm shrink-0 mt-0.5">
                       <BookOutlined />
@@ -316,7 +461,6 @@ export default function CreditLedgerView() {
                     </div>
                   </div>
 
-                  {/* Session Type (spans 4 cols on desktop with subtle vertical divider) */}
                   <div className="md:col-span-4 md:border-l md:border-gray-100 md:pl-6 flex items-start gap-3">
                     <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center text-sm shrink-0 mt-0.5">
                       <TeamOutlined />
@@ -335,44 +479,14 @@ export default function CreditLedgerView() {
             })()}
           </div>
 
-          {/* Credit Utilization Progress Bar Card */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm sm:text-base font-semibold">
-              <span className="text-gray-800">Credit Utilization</span>
-              <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap text-xs sm:text-sm font-normal">
-                <span className="text-gray-600">
-                  <span className="text-gray-500">Consumed:</span>{" "}
-                  <strong className="text-gray-800 font-semibold">{stats.total_consumed} min</strong>
-                </span>
-                <span className="text-gray-300 font-light">/</span>
-                <span className="text-gray-600">
-                  <span className="text-gray-500">Total:</span>{" "}
-                  <strong className="text-gray-800 font-semibold">{stats.total_allocated} min</strong>
-                </span>
-                <span className="text-gray-300">•</span>
-                <span className="text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md text-xs font-semibold">
-                  Remaining:{" "}
-                  {stats.remaining_balance ??
-                    (stats.total_allocated || 0) - (stats.total_consumed || 0)}{" "}
-                  min
-                </span>
-              </div>
-            </div>
-            <Progress
-              percent={stats.utilization_rate}
-              strokeColor="#F59403"
-              trailColor="#F1F5F9"
-              showInfo={false}
-              strokeWidth={12}
-              className="m-0"
-            />
-            <div className="flex items-center justify-between text-xs sm:text-sm font-medium text-gray-500 pt-1">
-              <span>{stats.utilization_rate}% used</span>
-              <span>{remainingPercent}% remaining</span>
-            </div>
-          </div>
+          {/* Credit Utilization & Previous Cycles */}
+          <CreditUtilizationSection
+            mode="me"
+            studentId={activeStudentId}
+            initialSummary={dashboardData?.summary || dashboardData?.stats}
+          />
 
-          {/* Credit History Table Section (Filter integrated into Search box) */}
+          {/* Credit History Table Section */}
           <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-2">
@@ -381,7 +495,6 @@ export default function CreditLedgerView() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                {/* Combined Search & Filter Box: no dropdown wrapping below */}
                 <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm focus-within:border-[#F59403] h-10 flex-1 sm:flex-initial">
                   <div className="flex items-center flex-1 px-3">
                     <SearchOutlined className="text-gray-400 mr-2 text-xs" />
@@ -426,7 +539,7 @@ export default function CreditLedgerView() {
                 pageSize: historyPagination.pageSize,
                 showSizeChanger: false,
                 position: ["bottomRight"],
-                onChange: (p) => loadStudentDashboard(p, historySearch, historyType),
+                onChange: (p) => loadStudentDashboard(p, historySearch, historyType, selectedChildId),
                 showTotal: (total, range) => {
                   let inputValue = "";
                   const maxPages = Math.ceil(total / historyPagination.pageSize) || 1;
@@ -434,7 +547,7 @@ export default function CreditLedgerView() {
                   const handleGoToPage = () => {
                     const page = Number(inputValue);
                     if (page >= 1 && page <= maxPages) {
-                      loadStudentDashboard(page, historySearch, historyType);
+                      loadStudentDashboard(page, historySearch, historyType, selectedChildId);
                     }
                   };
 

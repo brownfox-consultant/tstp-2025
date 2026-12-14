@@ -1,9 +1,13 @@
 from django.urls import path
 from .views import (
     StudentMyCreditsView,
+    MyCreditSummaryView,
+    MyCreditCyclesView,
     AdminStudentsCreditsView,
     AdminStudentsCreditsBulkExportView,
     AdminStudentLedgerView,
+    StudentCreditSummaryView,
+    StudentCreditCyclesView,
     AdminAdjustCreditsView,
     StudentBookableOptionsView,
     SessionListCreateView,
@@ -46,9 +50,13 @@ from .views import (
 urlpatterns = [
     # Credits
     path('tutoring/credits/me/', StudentMyCreditsView.as_view(), name='tutoring-credits-me'),
+    path('tutoring/credits/me/summary/', MyCreditSummaryView.as_view(), name='tutoring-credits-me-summary'),
+    path('tutoring/credits/me/cycles/', MyCreditCyclesView.as_view(), name='tutoring-credits-me-cycles'),
     path('tutoring/credits/students/', AdminStudentsCreditsView.as_view(), name='tutoring-credits-students'),
     path('tutoring/credits/students/export/', AdminStudentsCreditsBulkExportView.as_view(), name='tutoring-credits-students-export'),
     path('tutoring/credits/students/<int:student_id>/ledger/', AdminStudentLedgerView.as_view(), name='tutoring-credits-student-ledger'),
+    path('tutoring/credits/students/<int:student_id>/summary/', StudentCreditSummaryView.as_view(), name='tutoring-credits-student-summary'),
+    path('tutoring/credits/students/<int:student_id>/cycles/', StudentCreditCyclesView.as_view(), name='tutoring-credits-student-cycles'),
     path('tutoring/credits/adjust/', AdminAdjustCreditsView.as_view(), name='tutoring-credits-adjust'),
 
     # Refunds (Student requests & Admin review/approval/tutor-payout tracking)

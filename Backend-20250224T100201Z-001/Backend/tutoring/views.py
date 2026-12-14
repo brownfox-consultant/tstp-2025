@@ -60,6 +60,12 @@ from .services import (
     create_session_refund_request,
     decide_session_refund_request,
 )
+from .credit_summary import (
+    PERIOD_CURRENT_CYCLE,
+    VALID_PERIODS,
+    get_student_credit_summary,
+    get_previous_credit_cycles,
+)
 
 
 
@@ -103,19 +109,100 @@ def service_error_response(e, default_status=status.HTTP_400_BAD_REQUEST):
     }, status=default_status)
 
 
+def _get_parent_children(parent_user):
+    children_ids = list(
+        StudentMetadata.objects.filter(
+            Q(father=parent_user) | Q(mother=parent_user)
+        ).values_list('student_id', flat=True)
+    )
+    if not children_ids:
+        return []
+    return list(User.objects.filter(id__in=children_ids, is_active=True).order_by('name', 'id'))
+
+
+def _build_children_credit_list(children_users):
+    if not children_users:
+        return []
+    cids = [c.id for c in children_users]
+    bal_rows = (
+        CreditLedger.objects.filter(student_id__in=cids)
+        .values('student_id')
+        .annotate(total=Sum('amount'))
+    )
+    bal_map = {r['student_id']: (r['total'] or 0) for r in bal_rows}
+
+    courses_map = defaultdict(list)
+    session_type_flags = defaultdict(lambda: {'one_to_one': False, 'group': False})
+    for enr in CourseEnrollment.objects.filter(student_id__in=cids).select_related('course'):
+        if enr.course and enr.course.name and enr.course.name not in courses_map[enr.student_id]:
+            courses_map[enr.student_id].append(enr.course.name)
+        if getattr(enr, 'is_one_to_one', False):
+            session_type_flags[enr.student_id]['one_to_one'] = True
+        if getattr(enr, 'is_group', False):
+            session_type_flags[enr.student_id]['group'] = True
+
+    meta_map = {
+        m.student_id: m
+        for m in StudentMetadata.objects.filter(student_id__in=cids)
+    }
+
+    result = []
+    for c in children_users:
+        meta = meta_map.get(c.id)
+        is_1to1 = (getattr(meta, 'is_one_to_one', False) if meta else False) or session_type_flags[c.id]['one_to_one']
+        is_grp = (getattr(meta, 'is_group', False) if meta else False) or session_type_flags[c.id]['group']
+        if is_1to1 and is_grp:
+            st_label = "1 on 1 & Group Session"
+        elif is_grp and not is_1to1:
+            st_label = "Group Session"
+        else:
+            st_label = "1 on 1 Session"
+        result.append({
+            'id': c.id,
+            'name': c.name or c.email,
+            'email': c.email or '',
+            'phone_number': c.phone_number or '',
+            'balance': bal_map.get(c.id, 0),
+            'courses': courses_map.get(c.id, []),
+            'session_type': st_label,
+        })
+    return result
+
+
+def _can_view_student_credits(user, target_student):
+    if is_admin_user(user) or is_faculty_user(user):
+        return True
+    if is_student_user(user) and user.id == target_student.id:
+        return is_one_to_one_student(user) or CreditLedger.objects.filter(student=user).exists()
+    if is_parent_user(user):
+        return StudentMetadata.objects.filter(
+            student=target_student
+        ).filter(Q(father=user) | Q(mother=user)).exists()
+    return False
+
+
 class StudentMyCreditsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        children_payload = []
         if is_parent_user(request.user):
-            children_ids = list(
-                StudentMetadata.objects.filter(
-                    Q(father=request.user) | Q(mother=request.user)
-                ).values_list('student_id', flat=True)
-            )
-            target_students = list(User.objects.filter(id__in=children_ids))
-            primary_student = target_students[0] if target_students else None
-            base_qs = CreditLedger.objects.filter(student_id__in=children_ids)
+            target_students = _get_parent_children(request.user)
+            children_payload = _build_children_credit_list(target_students)
+            requested_sid = request.query_params.get('student_id')
+            if requested_sid is not None and str(requested_sid).strip() != '':
+                try:
+                    sid_int = int(requested_sid)
+                except (ValueError, TypeError):
+                    return Response({"detail": "Invalid student_id."}, status=status.HTTP_400_BAD_REQUEST)
+                primary_student = next((s for s in target_students if s.id == sid_int), None)
+                if not primary_student:
+                    return Response(
+                        {"error_code": "FORBIDDEN", "detail": "You do not have access to this student's credits."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            else:
+                primary_student = target_students[0] if len(target_students) == 1 else None
         else:
             if not is_one_to_one_student(request.user):
                 res = Response({
@@ -125,15 +212,43 @@ class StudentMyCreditsView(APIView):
                 }, status=status.HTTP_403_FORBIDDEN)
                 res.set_cookie('student_is_1to1', 'false', path='/', samesite='Lax')
                 return res
-            target_students = [request.user]
             primary_student = request.user
-            base_qs = CreditLedger.objects.filter(student=request.user)
 
-        balance = sum(get_balance(s) for s in target_students)
-        all_entries = list(base_qs.order_by('created_at', 'id'))
-        total_allocated = sum(e.amount for e in all_entries if e.amount > 0)
-        total_consumed = sum(abs(e.amount) for e in all_entries if e.amount < 0 and e.entry_type == CreditLedger.SESSION_CHARGE)
-        utilization_rate = round((total_consumed / total_allocated * 100), 1) if total_allocated > 0 else 0
+        if primary_student:
+            all_entries = list(CreditLedger.objects.filter(student=primary_student).order_by('created_at', 'id'))
+            balance = get_balance(primary_student)
+            stats_summary = get_student_credit_summary(
+                primary_student,
+                period=PERIOD_CURRENT_CYCLE,
+                preloaded_entries=all_entries,
+            )
+            base_qs = CreditLedger.objects.filter(student=primary_student)
+        else:
+            all_entries = []
+            balance = sum(c['balance'] for c in children_payload)
+            stats_summary = {
+                'opening': 0,
+                'added': 0,
+                'adjustments': 0,
+                'used': 0,
+                'refunded': 0,
+                'total': 0,
+                'net_used': 0,
+                'consumed': 0,
+                'remaining': balance,
+                'used_pct': 0.0,
+                'remaining_pct': 0.0,
+                'period': PERIOD_CURRENT_CYCLE,
+                'effective_period': PERIOD_CURRENT_CYCLE,
+                'period_label': 'All children',
+                'start_date': None,
+                'previous_cycles_count': 0,
+                'total_allocated': 0,
+                'total_consumed': 0,
+                'remaining_balance': balance,
+                'utilization_rate': 0.0,
+            }
+            base_qs = CreditLedger.objects.none()
 
         cum_bal = 0
         balance_map = {}
@@ -187,12 +302,10 @@ class StudentMyCreditsView(APIView):
 
         paginated_res = paginator.get_paginated_response(serializer.data)
         paginated_res.data['balance'] = balance
-        paginated_res.data['stats'] = {
-            'total_allocated': total_allocated,
-            'total_consumed': total_consumed,
-            'remaining_balance': balance,
-            'utilization_rate': utilization_rate,
-        }
+        paginated_res.data['stats'] = stats_summary
+        paginated_res.data['summary'] = stats_summary
+        if is_parent_user(request.user):
+            paginated_res.data['children'] = children_payload
         paginated_res.data['student'] = {
             'id': primary_student.id if primary_student else None,
             'name': (primary_student.name or primary_student.email) if primary_student else "Student",
@@ -541,9 +654,11 @@ class AdminStudentLedgerView(APIView):
         # Base ledger entries for student in chronological order for accurate running balance
         all_entries = list(CreditLedger.objects.filter(student=student).order_by('created_at', 'id'))
 
-        total_allocated = sum(e.amount for e in all_entries if e.amount > 0)
-        total_consumed = sum(abs(e.amount) for e in all_entries if e.amount < 0 and e.entry_type == CreditLedger.SESSION_CHARGE)
-        utilization_rate = round((total_consumed / total_allocated * 100), 1) if total_allocated > 0 else 0
+        stats_summary = get_student_credit_summary(
+            student,
+            period=PERIOD_CURRENT_CYCLE,
+            preloaded_entries=all_entries,
+        )
 
         # Calculate exact cumulative running balance map
         cum_bal = 0
@@ -840,12 +955,8 @@ class AdminStudentLedgerView(APIView):
             joined_at = student.date_joined.strftime('%d %b %Y')
 
         paginated_res.data['balance'] = balance
-        paginated_res.data['stats'] = {
-            'total_allocated': total_allocated,
-            'total_consumed': total_consumed,
-            'remaining_balance': balance,
-            'utilization_rate': utilization_rate,
-        }
+        paginated_res.data['stats'] = stats_summary
+        paginated_res.data['summary'] = stats_summary
         paginated_res.data['student'] = {
             'id': student.id,
             'student_id': f"STU-{student.id:04d}",
@@ -860,6 +971,139 @@ class AdminStudentLedgerView(APIView):
             'is_active': getattr(student, 'is_active', True),
         }
         return paginated_res
+
+
+class StudentCreditSummaryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, student_id):
+        try:
+            student = User.objects.get(id=student_id)
+        except User.DoesNotExist:
+            return Response({"detail": "Student not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not _can_view_student_credits(request.user, student):
+            return Response(
+                {"error_code": "FORBIDDEN", "detail": "You do not have permission to view this credit summary."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        period = (request.query_params.get('period') or PERIOD_CURRENT_CYCLE).strip().upper()
+        if period not in VALID_PERIODS:
+            return Response(
+                {"error_code": "INVALID_PERIOD", "detail": f"Invalid period '{period}'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        summary = get_student_credit_summary(student, period=period)
+        summary['student_id'] = student.id
+        summary['student_name'] = student.name or student.email
+        return Response(summary, status=status.HTTP_200_OK)
+
+
+class StudentCreditCyclesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, student_id):
+        try:
+            student = User.objects.get(id=student_id)
+        except User.DoesNotExist:
+            return Response({"detail": "Student not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not _can_view_student_credits(request.user, student):
+            return Response(
+                {"error_code": "FORBIDDEN", "detail": "You do not have permission to view these credit cycles."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        cycles = get_previous_credit_cycles(student)
+        paginator = CustomPageNumberPagination()
+        page = paginator.paginate_queryset(cycles, request)
+        return paginator.get_paginated_response(page)
+
+
+class MyCreditSummaryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _resolve_target_student(self, request):
+        if is_parent_user(request.user):
+            children = _get_parent_children(request.user)
+            if not children:
+                return None, None
+            requested_sid = request.query_params.get('student_id')
+            if requested_sid is not None and str(requested_sid).strip() != '':
+                try:
+                    sid_int = int(requested_sid)
+                except (ValueError, TypeError):
+                    return None, Response({"detail": "Invalid student_id."}, status=status.HTTP_400_BAD_REQUEST)
+                target = next((c for c in children if c.id == sid_int), None)
+                if not target:
+                    return None, Response(
+                        {"error_code": "FORBIDDEN", "detail": "You do not have access to this student's credits."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                return target, None
+            return children[0], None
+
+        if not (is_one_to_one_student(request.user) or CreditLedger.objects.filter(student=request.user).exists()):
+            return None, Response(
+                {"error_code": NOT_ONE_TO_ONE, "detail": "Credits apply to 1 on 1 students only."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return request.user, None
+
+    def get(self, request):
+        target, err_res = self._resolve_target_student(request)
+        if err_res is not None:
+            return err_res
+
+        period = (request.query_params.get('period') or PERIOD_CURRENT_CYCLE).strip().upper()
+        if period not in VALID_PERIODS:
+            return Response(
+                {"error_code": "INVALID_PERIOD", "detail": f"Invalid period '{period}'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if target is None:
+            return Response({
+                'opening': 0,
+                'added': 0,
+                'adjustments': 0,
+                'used': 0,
+                'refunded': 0,
+                'total': 0,
+                'net_used': 0,
+                'consumed': 0,
+                'remaining': 0,
+                'used_pct': 0.0,
+                'remaining_pct': 0.0,
+                'period': period,
+                'effective_period': period,
+                'period_label': 'All time',
+                'start_date': None,
+                'previous_cycles_count': 0,
+                'total_allocated': 0,
+                'total_consumed': 0,
+                'remaining_balance': 0,
+                'utilization_rate': 0.0,
+            }, status=status.HTTP_200_OK)
+
+        summary = get_student_credit_summary(target, period=period)
+        summary['student_id'] = target.id
+        summary['student_name'] = target.name or target.email
+        return Response(summary, status=status.HTTP_200_OK)
+
+
+class MyCreditCyclesView(MyCreditSummaryView):
+    def get(self, request):
+        target, err_res = self._resolve_target_student(request)
+        if err_res is not None:
+            return err_res
+
+        cycles = get_previous_credit_cycles(target) if target else []
+        paginator = CustomPageNumberPagination()
+        page = paginator.paginate_queryset(cycles, request)
+        return paginator.get_paginated_response(page)
 
 
 class AdminAdjustCreditsView(APIView):

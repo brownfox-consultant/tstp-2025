@@ -86,7 +86,11 @@ export const FACULTY_SLOTS_AVAILABLE_URL = `${BASE_URL}/api/faculty-slots/availa
 // Tutoring APIs
 export const TUTORING_BASE_URL = `${BASE_URL}/api/tutoring/`;
 export const TUTORING_CREDITS_ME = `${BASE_URL}/api/tutoring/credits/me/`;
+export const TUTORING_CREDITS_ME_SUMMARY = `${BASE_URL}/api/tutoring/credits/me/summary/`;
+export const TUTORING_CREDITS_ME_CYCLES = `${BASE_URL}/api/tutoring/credits/me/cycles/`;
 export const TUTORING_CREDITS_STUDENTS = `${BASE_URL}/api/tutoring/credits/students/`;
+export const TUTORING_CREDITS_STUDENT_SUMMARY = (studentId) => `${BASE_URL}/api/tutoring/credits/students/${studentId}/summary/`;
+export const TUTORING_CREDITS_STUDENT_CYCLES = (studentId) => `${BASE_URL}/api/tutoring/credits/students/${studentId}/cycles/`;
 export const TUTORING_CREDITS_ADJUST = `${BASE_URL}/api/tutoring/credits/adjust/`;
 export const TUTORING_BOOKABLE_OPTIONS = `${BASE_URL}/api/tutoring/bookable-options/`;
 export const TUTORING_SESSIONS = `${BASE_URL}/api/tutoring/sessions/`;

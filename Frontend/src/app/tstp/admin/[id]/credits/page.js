@@ -56,6 +56,7 @@ import {
   getRefundRequests,
   decideRefundRequest,
 } from "@/app/services/tutoringService";
+import CreditUtilizationSection, { formatIndianMinutes } from "@/components/CreditUtilizationSection";
 
 const MAX_CREDIT_AMOUNT = 60000;
 
@@ -93,6 +94,7 @@ export default function AdminCreditsPage() {
   const [historySearch, setHistorySearch] = useState("");
   const [historyType, setHistoryType] = useState("ALL");
   const [historyPagination, setHistoryPagination] = useState({ current: 1, pageSize: 15, total: 0 });
+  const [summaryRefreshTick, setSummaryRefreshTick] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportingStudentId, setExportingStudentId] = useState(null);
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
@@ -772,6 +774,7 @@ export default function AdminCreditsPage() {
           historyType,
           false
         );
+        setSummaryRefreshTick((t) => t + 1);
       }
 
       // Refresh students table and dropdown data
@@ -1565,7 +1568,7 @@ export default function AdminCreditsPage() {
                         Remaining
                       </div>
                       <div className="text-2xl font-extrabold text-[#F59403] leading-tight">
-                        {dashboardData?.balance ?? currentStudent.balance ?? 0} min
+                        {formatIndianMinutes(dashboardData?.balance ?? currentStudent.balance ?? 0)}
                       </div>
                     </div>
                   </div>
@@ -1629,39 +1632,13 @@ export default function AdminCreditsPage() {
                 })()}
               </div>
 
-              {/* Credit Utilization Progress Bar Card */}
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm sm:text-base font-semibold">
-                  <span className="text-gray-800">Credit Utilization</span>
-                  <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap text-xs sm:text-sm font-normal">
-                    <span className="text-gray-600">
-                      <span className="text-gray-500">Consumed:</span>{" "}
-                      <strong className="text-gray-800 font-semibold">{stats.total_consumed} min</strong>
-                    </span>
-                    <span className="text-gray-300 font-light">/</span>
-                    <span className="text-gray-600">
-                      <span className="text-gray-500">Total:</span>{" "}
-                      <strong className="text-gray-800 font-semibold">{stats.total_allocated} min</strong>
-                    </span>
-                    <span className="text-gray-300">•</span>
-                    <span className="text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md text-xs font-semibold">
-                      Remaining: {stats.remaining_balance ?? ((stats.total_allocated || 0) - (stats.total_consumed || 0))} min
-                    </span>
-                  </div>
-                </div>
-                <Progress
-                  percent={stats.utilization_rate}
-                  strokeColor="#F59403"
-                  trailColor="#F1F5F9"
-                  showInfo={false}
-                  strokeWidth={12}
-                  className="m-0"
-                />
-                <div className="flex items-center justify-between text-xs sm:text-sm font-medium text-gray-500 pt-1">
-                  <span>{stats.utilization_rate}% used</span>
-                  <span>{remainingPercent}% remaining</span>
-                </div>
-              </div>
+              {/* Credit Utilization & Previous Cycles */}
+              <CreditUtilizationSection
+                mode="admin"
+                studentId={currentStudent?.id || activeStudent?.id}
+                initialSummary={dashboardData?.summary || dashboardData?.stats}
+                refreshTrigger={summaryRefreshTick}
+              />
 
               {/* Action Buttons with Theme Color */}
               <div className="flex flex-wrap items-center gap-3">

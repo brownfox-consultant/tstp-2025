@@ -23,6 +23,11 @@ from .constants import (
     ONE_TO_ONE_DURATION_CHOICES,
 )
 from .models import CreditLedger, Session, SessionParticipant, SessionRequest, SessionRefundRequest
+from .credit_summary import (
+    summarize_credits,
+    get_student_credit_summary,
+    get_previous_credit_cycles,
+)
 
 
 class TutoringServiceException(Exception):
