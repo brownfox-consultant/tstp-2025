@@ -301,7 +301,7 @@ export default function ParentSessionsPage() {
           activeKey={mainTab}
           onChange={setMainTab}
           size="middle"
-          className="px-4 py-2"
+          className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
           items={[
             {
               key: "overview",

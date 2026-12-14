@@ -496,7 +496,7 @@ export default function CalendarComponent({
         <Button
           icon={<GoogleGIcon size={16} />}
           onClick={() => setGcalDrawerOpen(true)}
-          className="rounded-xl text-xs sm:text-sm font-semibold border-gray-300 bg-white hover:border-[#0071BC] hover:text-[#0071BC] flex items-center gap-2 px-3.5 py-2 shadow-xs transition self-start sm:self-auto"
+          className="rounded-md text-xs sm:text-sm font-semibold border-gray-300 bg-white hover:border-[#0071BC] hover:text-[#0071BC] flex items-center gap-2 p-4 shadow-xs transition self-start sm:self-auto"
         >
           <span>Google Calendar Sync</span>
           {gcalStatus?.connected && (
@@ -538,7 +538,7 @@ export default function CalendarComponent({
       )}
 
       {/* Main Calendar Card */}
-      <div className="wise-calendar-container bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden p-4 sm:p-6 space-y-4">
+      <div className="wise-calendar-container bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden p-4 space-y-3">
         {/* Header Controls (matching Reference Screenshot 1) */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-gray-100">
           {/* Left: Month Title & Navigation */}

@@ -55,7 +55,7 @@ export default function FacultyAvailabilityPage() {
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           <WeeklyScheduleEditor />
         </div>
       ),
@@ -69,7 +69,7 @@ export default function FacultyAvailabilityPage() {
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           <LeavesManager />
         </div>
       ),
@@ -83,7 +83,7 @@ export default function FacultyAvailabilityPage() {
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           <SessionConflicts role="faculty" />
         </div>
       ),
@@ -91,8 +91,8 @@ export default function FacultyAvailabilityPage() {
   ];
 
   return (
-    <div style={{ padding: "8px 12px 32px 12px" }}>
-      <div style={{ marginBottom: 20 }}>
+    <div>
+      <div>
         <Title level={2} style={{ margin: 0, fontWeight: 700, fontSize: 26 }}>
           My Availability
         </Title>

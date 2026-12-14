@@ -43,7 +43,7 @@ function BackdoorLoginPage() {
       
       <div className="w-full lg:w-1/2 lg:flex-1 flex items-center justify-center p-4 lg:p-12 lg:h-screen">
         
-      <div className="w-full max-w-md lg:max-w-lg bg-white rounded-lg lg:rounded-3xl shadow-2xl p-6 sm:p-8 lg:p-10 relative overflow-hidden">
+      <div className="w-full max-w-md lg:max-w-lg bg-white rounded-lg lg:rounded-xl shadow-md p-6 lg:p-8 relative overflow-hidden">
           
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-orange-400 via-amber-400 to-orange-400" />
           

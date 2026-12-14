@@ -1660,7 +1660,7 @@ export default function AdminCreditsPage() {
               </div>
 
               {/* Credit History Table Section (Filter integrated into Search box) */}
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+              <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-2">
                     <HistoryOutlined className="text-[#F59403] text-lg" />

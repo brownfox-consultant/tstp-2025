@@ -226,7 +226,7 @@ export default function CreditUtilizationSection({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-4">
         <Spin spinning={summaryLoading}>
           <div className="space-y-3.5">
             {/* Header + Uniform 3 Metrics (Total -> Consumed -> Remaining) */}
@@ -350,7 +350,7 @@ export default function CreditUtilizationSection({
       <Collapse
         activeKey={cyclesExpanded ? ["previous-cycles"] : []}
         onChange={(keys) => setCyclesExpanded(keys.includes("previous-cycles"))}
-        className="bg-white rounded-2xl border border-gray-100 shadow-sm [&_.ant-collapse-item]:!border-none"
+        className="bg-white rounded-xl border border-gray-200 shadow-sm [&_.ant-collapse-item]:!border-none"
         items={[
           {
             key: "previous-cycles",

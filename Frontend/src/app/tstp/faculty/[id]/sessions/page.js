@@ -1050,7 +1050,7 @@ export default function FacultySessionsPage() {
     <div className="max-w-7xl mx-auto space-y-4">
       {viewMode === "LIST" ? (
         /* ================= ALL SESSIONS LIST VIEW ================= */
-        <div className="space-y-6">
+        <div className="space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
@@ -1064,7 +1064,7 @@ export default function FacultySessionsPage() {
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => setScheduleModalVisible(true)}
-              className="bg-[#f59403] hover:bg-[#e08500] text-white rounded-xl h-10 px-5 font-medium shadow-sm transition border-none"
+              className="bg-[#f59403] hover:bg-[#e08500] text-white rounded-md h-10 px-5 font-medium shadow-sm transition border-none"
             >
               Session Schedule
             </Button>
@@ -1101,12 +1101,12 @@ export default function FacultySessionsPage() {
             onReset={handleReset}
           />
 
-          <Card className="rounded-2xl shadow-sm border border-gray-100 p-0 overflow-hidden">
+          <Card className="rounded-lg shadow-sm border border-gray-100 p-0 overflow-hidden">
             <Tabs
               activeKey={mainTab}
               onChange={setMainTab}
               size="middle"
-              className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
+              className="[&_.ant-tabs-tab]:!pt-0"
               items={[
                 {
                   key: "overview",

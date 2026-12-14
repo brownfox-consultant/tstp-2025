@@ -66,12 +66,12 @@ export default function FacultyStudentAvailabilityPage() {
       key: "hours",
       label: (
         <span>
-          <ClockCircleOutlined style={{ marginRight: 6 }} />
+          <ClockCircleOutlined className="mr-1.5" />
           Student Availability
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           {selectedStudentId ? (
             <StudentWeeklyScheduleEditor
               key={`student-schedule-${selectedStudentId}`}
@@ -80,7 +80,7 @@ export default function FacultyStudentAvailabilityPage() {
               canEdit={false}
             />
           ) : (
-            <Card style={{ borderRadius: 8, textAlign: "center", padding: 40 }}>
+            <Card className="rounded-lg text-center p-10">
               <Empty description="No student selected or available." />
             </Card>
           )}
@@ -91,12 +91,12 @@ export default function FacultyStudentAvailabilityPage() {
       key: "leaves",
       label: (
         <span>
-          <CalendarOutlined style={{ marginRight: 6 }} />
+          <CalendarOutlined className="mr-1.5" />
           Leaves
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           {selectedStudentId ? (
             <StudentLeavesManager
               key={`student-leaves-${selectedStudentId}`}
@@ -105,7 +105,7 @@ export default function FacultyStudentAvailabilityPage() {
               canManage={false}
             />
           ) : (
-            <Card style={{ borderRadius: 8, textAlign: "center", padding: 40 }}>
+            <Card className="rounded-lg text-center p-10">
               <Empty description="No student selected or available." />
             </Card>
           )}
@@ -115,9 +115,9 @@ export default function FacultyStudentAvailabilityPage() {
   ];
 
   return (
-    <div style={{ padding: "8px 12px 32px 12px" }}>
-      <div style={{ marginBottom: 20 }}>
-        <Title level={2} style={{ margin: 0, fontWeight: 700, fontSize: 26 }}>
+    <div>
+      <div className="mb-3">
+        <Title level={2} className="!m-0 !font-bold !text-[26px]">
           Student Availability
         </Title>
         <Text type="secondary">
@@ -127,24 +127,13 @@ export default function FacultyStudentAvailabilityPage() {
 
       {/* Student Selector Card - Exactly matching Select Faculty UI */}
       <Card
-        style={{
-          marginBottom: 20,
-          borderRadius: 8,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-        }}
-        bodyStyle={{ padding: "16px 20px" }}
+        className="!mb-0 rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.05)]"
+        styles={{ body: { padding: "16px 20px" } }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 16,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <UserOutlined style={{ fontSize: 18, color: "#1890ff" }} />
-            <Text strong style={{ fontSize: 14 }}>
+        <div className="flex items-center flex-wrap gap-4">
+          <div className="flex items-center gap-2">
+            <UserOutlined className="text-[18px] text-[#1890ff]" />
+            <Text strong className="text-sm">
               Select Student:
             </Text>
           </div>
@@ -158,7 +147,7 @@ export default function FacultyStudentAvailabilityPage() {
               optionFilterProp="children"
               value={selectedStudentId}
               onChange={(val) => setSelectedStudentId(val)}
-              style={{ minWidth: 280, maxWidth: 400 }}
+              className="min-w-[280px] max-w-[400px]"
               filterOption={(input, option) =>
                 (option?.label ?? "").toLowerCase().includes(input.toLowerCase())
               }
@@ -170,7 +159,7 @@ export default function FacultyStudentAvailabilityPage() {
           )}
 
           {selectedStudent && (
-            <Text type="secondary" style={{ fontSize: 13 }}>
+            <Text type="secondary" className="text-[13px]">
               Viewing schedule for <strong>{selectedStudent.name || selectedStudent.email}</strong>
             </Text>
           )}
@@ -182,10 +171,7 @@ export default function FacultyStudentAvailabilityPage() {
         onChange={setActiveTab}
         items={tabItems}
         size="large"
-        tabBarStyle={{
-          marginBottom: 20,
-          borderBottom: "1px solid #f0f0f0",
-        }}
+     
       />
     </div>
   );

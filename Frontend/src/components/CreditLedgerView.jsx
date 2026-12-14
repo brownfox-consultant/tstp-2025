@@ -326,9 +326,9 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
   const activeStudentId = selectedChildId || currentStudent.id || null;
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-3">
       {/* Header with Back button matching Admin Student Credits */}
-      <div className="flex items-center gap-2 mb-4 justify-between">
+      <div className="flex items-center gap-2 justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-gray-800 flex items-center gap-2 m-0">
             <WalletOutlined className="text-[#F59403]" />
@@ -350,7 +350,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
       </div>
 
       {isMultiChildParentList ? (
-        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-base font-bold text-gray-800">
               Linked Students ({childrenList.length})
@@ -389,7 +389,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
       ) : (
         <>
           {/* Student Profile & Current Credit Balance Banner Card */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-5">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
                 <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-2xl font-bold text-[#F59403] shadow-inner shrink-0">
@@ -407,7 +407,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
               </div>
 
               {/* Right Prominent Credit Balance Box */}
-              <div className="bg-gradient-to-br from-amber-50/60 to-orange-50/40 border border-amber-200/80 rounded-2xl p-3.5 sm:px-5 flex items-center gap-3.5 min-w-[210px] shrink-0">
+              <div className="bg-gradient-to-br from-amber-50/60 to-orange-50/40 border border-amber-200/80 rounded-xl p-3.5 sm:px-5 flex items-center gap-3.5 min-w-[210px] shrink-0">
                 <div className="w-11 h-11 rounded-xl bg-[#F59403] text-white flex items-center justify-center text-lg shadow-sm shrink-0">
                   <WalletOutlined />
                 </div>
@@ -487,7 +487,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
           />
 
           {/* Credit History Table Section */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <HistoryOutlined className="text-[#F59403] text-lg" />

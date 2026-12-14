@@ -25,12 +25,12 @@ export default function ParentStudentAvailabilityPage() {
       key: "availability",
       label: (
         <span>
-          <ClockCircleOutlined style={{ marginRight: 6 }} />
+          <ClockCircleOutlined className="mr-1.5" />
           Student Availability
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           <StudentWeeklyScheduleEditor canEdit={false} />
         </div>
       ),
@@ -39,12 +39,12 @@ export default function ParentStudentAvailabilityPage() {
       key: "leaves",
       label: (
         <span>
-          <CalendarOutlined style={{ marginRight: 6 }} />
+          <CalendarOutlined className="mr-1.5" />
           Leaves
         </span>
       ),
       children: (
-        <div style={{ marginTop: 12 }}>
+        <div>
           <StudentLeavesManager canManage={false} />
         </div>
       ),
@@ -52,9 +52,9 @@ export default function ParentStudentAvailabilityPage() {
   ];
 
   return (
-    <div style={{ padding: "8px 12px 32px 12px" }}>
-      <div style={{ marginBottom: 20 }}>
-        <Title level={2} style={{ margin: 0, fontWeight: 700, fontSize: 26 }}>
+    <div>
+      <div>
+        <Title level={2} className="!mb-1 !font-bold !text-[26px]">
           Student Availability
         </Title>
       </div>
@@ -64,8 +64,9 @@ export default function ParentStudentAvailabilityPage() {
         onChange={setActiveTab}
         items={tabItems}
         size="large"
+        className="[&_.ant-tabs-tab]:!py-1.5"
         tabBarStyle={{
-          marginBottom: 20,
+          marginBottom: 18,
           borderBottom: "1px solid #f0f0f0",
         }}
       />
