@@ -531,7 +531,7 @@ export default function AdminRequestsPage() {
   ];
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-4">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -601,7 +601,7 @@ export default function AdminRequestsPage() {
       {activeSection === "REFUNDS" ? (
         /* ================= CREDIT REFUND REQUESTS VIEW ================= */
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-2 flex-wrap">
               {[
                 { key: "PENDING", label: `Pending Review${refundPendingCount > 0 ? ` (${refundPendingCount})` : ""}` },

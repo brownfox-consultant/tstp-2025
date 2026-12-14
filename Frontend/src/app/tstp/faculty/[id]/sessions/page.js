@@ -1047,7 +1047,7 @@ export default function FacultySessionsPage() {
   ];
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       {viewMode === "LIST" ? (
         /* ================= ALL SESSIONS LIST VIEW ================= */
         <div className="space-y-6">
@@ -1106,7 +1106,7 @@ export default function FacultySessionsPage() {
               activeKey={mainTab}
               onChange={setMainTab}
               size="middle"
-              className="px-4 py-2"
+              className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
               items={[
                 {
                   key: "overview",
@@ -1180,7 +1180,7 @@ export default function FacultySessionsPage() {
 
             return (
               <>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
                       <button
                         type="button"

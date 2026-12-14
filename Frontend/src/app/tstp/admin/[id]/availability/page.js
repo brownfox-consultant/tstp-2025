@@ -320,9 +320,9 @@ export default function AdminAvailabilityPage() {
   ];
 
   return (
-    <div style={{ padding: "8px 12px 32px 12px" }}>
-      <div style={{ marginBottom: 20 }}>
-        <Title level={2} style={{ margin: 0, fontWeight: 700, fontSize: 26 }}>
+    <div>
+      <div className="mb-2">
+        <Title level={2} style={{ margin: 0, }}>
           Faculty Availability & Scheduling
         </Title>
         <Text type="secondary">
@@ -334,9 +334,10 @@ export default function AdminAvailabilityPage() {
         activeKey={activeTab}
         onChange={setActiveTab}
         items={tabItems}
-        size="large"
+        size="middle"
+        className="[&_.ant-tabs-tab]:!py-1.5"
         tabBarStyle={{
-          marginBottom: 16,
+          marginBottom: 6,
           borderBottom: "1px solid #f0f0f0",
         }}
       />

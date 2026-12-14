@@ -1297,13 +1297,7 @@ export default function FacultyMyPayoutsPage() {
         <div className="space-y-3">
           {/* Compact Total & Refresh Strip */}
           <div className="flex items-center justify-end gap-2">
-            <Tooltip title="Refresh">
-              <Button
-                icon={<SyncOutlined spin={loading} />}
-                onClick={fetchPayouts}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
+        
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600">
               <span>Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -1339,13 +1333,7 @@ export default function FacultyMyPayoutsPage() {
         <div className="space-y-3">
           {/* Compact Total & Refresh Strip */}
           <div className="flex items-center justify-end gap-2">
-            <Tooltip title="Refresh">
-              <Button
-                icon={<SyncOutlined spin={loading} />}
-                onClick={fetchPayouts}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
+  
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600 shrink-0">
               <span>Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -1503,7 +1491,7 @@ export default function FacultyMyPayoutsPage() {
   ];
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-4">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -1570,7 +1558,7 @@ export default function FacultyMyPayoutsPage() {
           onChange={(key) => setActiveTab(key)}
           items={tabItems}
           size="middle"
-          className="px-4 py-2"
+          className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
         />
       </Card>
 

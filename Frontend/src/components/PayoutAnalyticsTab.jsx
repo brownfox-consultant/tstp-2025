@@ -328,16 +328,6 @@ export default function PayoutAnalyticsTab({
             ...(!isFaculty ? [{ label: "Faculty Rates", value: "rates" }] : []),
           ]}
         />
-        {onRefresh && (
-          <Tooltip title="Refresh">
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={onRefresh}
-              loading={loading}
-              className="rounded-lg h-8 w-8 p-0 flex items-center justify-center shrink-0"
-            />
-          </Tooltip>
-        )}
       </div>
 
       {/* Summary Strip */}

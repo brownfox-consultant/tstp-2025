@@ -198,7 +198,7 @@ export default function PayoutFilterBar({
   ]);
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 px-3.5 py-2.5 shadow-2xs space-y-1.5">
+    <div className="bg-white rounded-lg border border-gray-200 p-4 shadow-2xs space-y-1.5">
       <div className="text-xs font-semibold text-gray-600">
         Search &amp; Controls
       </div>

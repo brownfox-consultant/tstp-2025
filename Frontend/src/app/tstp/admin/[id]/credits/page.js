@@ -1229,10 +1229,10 @@ export default function AdminCreditsPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto ">
       {viewMode === "LIST" ? (
         /* ================= ALL STUDENTS LIST VIEW ================= */
-        <div className="space-y-6">
+        <div className="space-y-2">
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -1297,9 +1297,10 @@ export default function AdminCreditsPage() {
                 fetchRefundRequests(1, refundStatusFilter, refundSearch);
               }
             }}
-            size="large"
+            size="middle"
+            className="[&_.ant-tabs-tab]:!py-1.5"
             tabBarStyle={{
-              marginBottom: 16,
+              marginBottom: 4,
               borderBottom: "1px solid #f0f0f0",
             }}
             items={[
@@ -1423,7 +1424,7 @@ export default function AdminCreditsPage() {
             /* ================= REFUND REQUESTS SECTION ================= */
             <div className="space-y-4">
               {/* Filter Bar with Status Tabs & Search */}
-              <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="bg-white rounded-lg border border-gray-100 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-2 flex-wrap">
                   {[
                     { key: "PENDING", label: `Pending Review${refundPendingCount > 0 ? ` (${refundPendingCount})` : ""}` },
@@ -1518,7 +1519,7 @@ export default function AdminCreditsPage() {
         </div>
       ) : (
         /* ================= STUDENT CREDITS DASHBOARD (Reference UI Layout) ================= */
-        <div className="space-y-6">
+        <div className="space-y-2">
           {/* Header with Back button like existing modules */}
           <div className="flex items-center gap-2 mb-4 justify-between">
             <div className="text-xl font-bold text-gray-800">

@@ -283,7 +283,7 @@ export default function StudentLeavesManager({
                 <Space size={4}>
                   <Button
                     type="text"
-                    icon={<EditOutlined style={{ fontSize: 15, color: "#1677ff" }} />}
+                    icon={<EditOutlined className="text-[15px] text-[#1677ff]" />}
                     size="small"
                     title="Edit leave"
                     onClick={() => handleOpenEditModal(record)}
@@ -299,7 +299,7 @@ export default function StudentLeavesManager({
                     <Button
                       type="text"
                       danger
-                      icon={<DeleteOutlined style={{ fontSize: 15 }} />}
+                      icon={<DeleteOutlined className="text-[15px]" />}
                       size="small"
                       title="Delete leave"
                     />
@@ -322,23 +322,14 @@ export default function StudentLeavesManager({
 
   return (
     <div className="w-full">
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
+      <div className="flex justify-between items-center flex-wrap gap-3 mb-4">
         <Input
           placeholder="Search leaves by reason or date..."
           prefix={<SearchOutlined className="text-gray-400" />}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           allowClear
-          style={{ width: 280, borderRadius: 8 }}
+          className="w-[280px] rounded-lg"
         />
 
         {canManage && (
@@ -346,12 +337,7 @@ export default function StudentLeavesManager({
             type="primary"
             icon={<PlusOutlined />}
             onClick={handleOpenModal}
-            style={{
-              background: "#f59403",
-              borderColor: "#f59403",
-              borderRadius: 6,
-              fontWeight: 500,
-            }}
+            className="bg-[#f59403] border-[#f59403] rounded-md font-medium"
           >
             Add leave
           </Button>
@@ -393,7 +379,7 @@ export default function StudentLeavesManager({
                   min={1}
                   max={maxPages}
                   size="small"
-                  style={{ width: 65 }}
+                  className="w-[65px]"
                   onChange={(e) => (inputValue = e.target.value)}
                   onPressEnter={handleGoToPage}
                 />
@@ -410,11 +396,7 @@ export default function StudentLeavesManager({
           },
         }}
         bordered={false}
-        style={{
-          background: "#fff",
-          borderRadius: 8,
-          border: "1px solid #f0f0f0",
-        }}
+        className="bg-white rounded-lg border border-[#f0f0f0]"
       />
 
       {/* Add / Edit Leave Modal */}
@@ -426,21 +408,17 @@ export default function StudentLeavesManager({
         confirmLoading={submitting}
         okText={editingLeave ? "Update Leave" : "Add Leave"}
         okButtonProps={{
-          style: {
-            background: "#f59403",
-            borderColor: "#f59403",
-            borderRadius: 6,
-          },
+          className: "bg-[#f59403] border-[#f59403] rounded-md",
         }}
-        cancelButtonProps={{ style: { borderRadius: 6 } }}
+        cancelButtonProps={{ className: "rounded-md" }}
         destroyOnClose
         centered
         width={480}
       >
-        <div style={{ padding: "12px 0" }}>
+        <div className="py-3">
           {/* Leave Type Radio */}
-          <div style={{ marginBottom: 16 }}>
-            <Text strong style={{ display: "block", marginBottom: 8 }}>
+          <div className="mb-4">
+            <Text strong className="block mb-2">
               Leave Type
             </Text>
             <Radio.Group
@@ -455,35 +433,35 @@ export default function StudentLeavesManager({
 
           {/* Date Picker depending on Type */}
           {leaveType === "full" ? (
-            <div style={{ marginBottom: 16 }}>
-              <Text strong style={{ display: "block", marginBottom: 8 }}>
+            <div className="mb-4">
+              <Text strong className="block mb-2">
                 Date Range
               </Text>
               <RangePicker
                 value={dateRange}
                 onChange={(val) => setDateRange(val)}
                 disabledDate={(current) => current && current.isBefore(dayjs().startOf("day"))}
-                style={{ width: "100%", borderRadius: 6 }}
+                className="w-full rounded-md"
                 format="D MMM YYYY"
               />
             </div>
           ) : (
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ marginBottom: 12 }}>
-                <Text strong style={{ display: "block", marginBottom: 8 }}>
+            <div className="mb-4">
+              <div className="mb-3">
+                <Text strong className="block mb-2">
                   Date
                 </Text>
                 <DatePicker
                   value={partialDate}
                   onChange={(val) => setPartialDate(val)}
                   disabledDate={(current) => current && current.isBefore(dayjs().startOf("day"))}
-                  style={{ width: "100%", borderRadius: 6 }}
+                  className="w-full rounded-md"
                   format="D MMM YYYY"
                 />
               </div>
-              <div style={{ display: "flex", gap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <Text strong style={{ display: "block", marginBottom: 8 }}>
+              <div className="flex gap-3">
+                <div className="flex-1">
+                  <Text strong className="block mb-2">
                     Start Time
                   </Text>
                   <TimePicker
@@ -492,11 +470,11 @@ export default function StudentLeavesManager({
                     format="h:mm a"
                     minuteStep={15}
                     use12Hours
-                    style={{ width: "100%", borderRadius: 6 }}
+                    className="w-full rounded-md"
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <Text strong style={{ display: "block", marginBottom: 8 }}>
+                <div className="flex-1">
+                  <Text strong className="block mb-2">
                     End Time
                   </Text>
                   <TimePicker
@@ -505,7 +483,7 @@ export default function StudentLeavesManager({
                     format="h:mm a"
                     minuteStep={15}
                     use12Hours
-                    style={{ width: "100%", borderRadius: 6 }}
+                    className="w-full rounded-md"
                   />
                 </div>
               </div>
@@ -514,7 +492,7 @@ export default function StudentLeavesManager({
 
           {/* Reason */}
           <div>
-            <Text strong style={{ display: "block", marginBottom: 8 }}>
+            <Text strong className="block mb-2">
               Reason
             </Text>
             <Input.TextArea
@@ -523,7 +501,7 @@ export default function StudentLeavesManager({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               maxLength={250}
-              style={{ borderRadius: 6 }}
+              className="rounded-md"
             />
           </div>
         </div>

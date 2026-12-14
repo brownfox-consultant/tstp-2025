@@ -311,7 +311,7 @@ function DashboardLayout({ children }) {
                 key={item.key}
                 onClick={() => handleMenuClick(item.key)}
                 className={`
-                  flex items-center h-11 mb-1 rounded-lg cursor-pointer
+                  flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
                   ${isActive 
                     ? 'bg-primary-light-color text-primary-color' 
@@ -330,7 +330,7 @@ function DashboardLayout({ children }) {
               >
                 <span className={`
                   flex items-center justify-center flex-shrink-0
-                  w-12 h-12 text-lg
+                  w-10 h-9 text-lg
                 `}>
                   {item.icon}
                 </span>

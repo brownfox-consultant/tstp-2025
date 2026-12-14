@@ -1852,17 +1852,6 @@ export default function StudentDashboardImprovement() {
 
         <div>
 
-          <div className="mb-2 flex items-center gap-2">
-
-            <span className="h-2 w-2 rounded-full bg-gray-900" />
-
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-
-              Performance Analysis
-
-            </span>
-
-          </div>
 
           <h2 className="text-2xl font-bold tracking-tight text-gray-900">
 

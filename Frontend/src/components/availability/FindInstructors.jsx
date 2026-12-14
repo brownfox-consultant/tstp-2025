@@ -192,8 +192,8 @@ export default function FindInstructors() {
       sorter: (a, b) => (a.faculty_name || "").localeCompare(b.faculty_name || ""),
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 600, fontSize: 14 }}>{r.faculty_name}</div>
-          <div style={{ fontSize: 12, color: "#8c8c8c" }}>{r.faculty_email}</div>
+          <div className="font-semibold text-[14px]">{r.faculty_name}</div>
+          <div className="text-xs text-[#8c8c8c]">{r.faculty_email}</div>
         </div>
       ),
     },
@@ -228,7 +228,7 @@ export default function FindInstructors() {
       key: "status_detail",
       sorter: (a, b) => (a.status_detail || "").localeCompare(b.status_detail || ""),
       render: (detail) => (
-        <span style={{ fontSize: 13, color: "#595959" }}>{detail}</span>
+        <span className="text-[13px] text-[#595959]">{detail}</span>
       ),
     },
     {
@@ -247,15 +247,10 @@ export default function FindInstructors() {
             size="small"
             disabled={!isFree}
             onClick={() => openScheduleModal(r.faculty_id, r.faculty_name, r.first_available_slot)}
-            style={
+            className={
               isFree
-                ? {
-                    background: "#f59403",
-                    borderColor: "#f59403",
-                    color: "#fff",
-                    fontWeight: 500,
-                  }
-                : {}
+                ? "bg-[#f59403] border-[#f59403] text-white font-medium"
+                : undefined
             }
           >
             Schedule Session
@@ -276,52 +271,45 @@ export default function FindInstructors() {
   return (
     <div>
       {/* Search Filter Box */}
-      <Card
-        style={{
-          marginBottom: 20,
-          borderRadius: 8,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-        }}
-        bodyStyle={{ padding: "20px" }}
-      >
-        <div style={{ marginBottom: 16 }}>
-          <Title level={4} style={{ margin: 0, fontWeight: 600 }}>
+      <Card>
+        <div>
+          <Title level={4} className="!m-0 !font-semibold">
             Find Available Faculty
           </Title>
-          <Text type="secondary">
+          <Text type="secondary" className="mb-2.5">
             Find faculty free for a specific date, time window, course, and subject.
           </Text>
         </div>
 
         <Row gutter={[16, 16]}>
           <Col xs={24} sm={12} md={6}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Date <span style={{ color: "red" }}>*</span>
+            <label className="block text-xs font-semibold mb-1">
+              Date <span className="text-[red]">*</span>
             </label>
             <DatePicker
               value={selectedDate}
               onChange={(d) => setSelectedDate(d)}
-              style={{ width: "100%" }}
+              className="w-full"
               disabledDate={(c) => c && c.isBefore(dayjs().startOf("day"))}
             />
           </Col>
 
           <Col xs={24} sm={12} md={4}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Start Time <span style={{ color: "red" }}>*</span>
+            <label className="block text-xs font-semibold mb-1">
+              Start Time <span className="text-[red]">*</span>
             </label>
             <TimePicker
               format="HH:mm"
               minuteStep={15}
               value={startTime}
               onChange={handleStartTimeChange}
-              style={{ width: "100%" }}
+              className="w-full"
             />
           </Col>
 
           <Col xs={24} sm={12} md={4}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              End Time <span style={{ color: "red" }}>*</span>
+            <label className="block text-xs font-semibold mb-1">
+              End Time <span className="text-[red]">*</span>
             </label>
             <TimePicker
               format="HH:mm"
@@ -331,18 +319,18 @@ export default function FindInstructors() {
                 setUserHasCustomTime(true);
                 setEndTime(val);
               }}
-              style={{ width: "100%" }}
+              className="w-full"
             />
           </Col>
 
           <Col xs={24} sm={12} md={4}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+            <label className="block text-xs font-semibold mb-1">
               Duration
             </label>
             <Select
               value={duration}
               onChange={handleDurationChange}
-              style={{ width: "100%" }}
+              className="w-full"
               options={[
                 { value: 15, label: "15 mins" },
                 { value: 30, label: "30 mins" },
@@ -354,8 +342,8 @@ export default function FindInstructors() {
           </Col>
 
           <Col xs={24} sm={12} md={6}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Course <span style={{ color: "red" }}>*</span>
+            <label className="block text-xs font-semibold mb-1">
+              Course <span className="text-[red]">*</span>
             </label>
             <Select
               placeholder="Select Course"
@@ -364,7 +352,7 @@ export default function FindInstructors() {
                 setSelectedCourseId(cId);
                 setSelectedCourseSubjectId(null);
               }}
-              style={{ width: "100%" }}
+              className="w-full"
               options={courses.map((c) => ({
                 value: c.course_id,
                 label: c.course_name,
@@ -373,15 +361,15 @@ export default function FindInstructors() {
           </Col>
 
           <Col xs={24} sm={12} md={6}>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Subject <span style={{ color: "red" }}>*</span>
+            <label className="block text-xs font-semibold mb-1">
+              Subject <span className="text-[red]">*</span>
             </label>
             <Select
               placeholder={selectedCourseId ? "Select Subject" : "Select Course first"}
               value={selectedCourseSubjectId}
               onChange={(csId) => setSelectedCourseSubjectId(csId)}
               disabled={!selectedCourseId}
-              style={{ width: "100%" }}
+              className="w-full"
               options={availableSubjects.map((s) => ({
                 value: s.course_subject_id,
                 label: s.subject_name,
@@ -389,19 +377,13 @@ export default function FindInstructors() {
             />
           </Col>
 
-          <Col xs={24} sm={24} md={18} style={{ display: "flex", alignItems: "flex-end" }}>
+          <Col xs={24} sm={24} md={18} className="flex items-end">
             <Button
               type="primary"
               icon={<SearchOutlined />}
               onClick={handleSearch}
               loading={searching}
-              style={{
-                minWidth: 160,
-                background: "#f59403",
-                borderColor: "#f59403",
-                color: "#fff",
-                fontWeight: 600,
-              }}
+              className="min-w-[160px] bg-[#f59403] border-[#f59403] text-white font-semibold"
             >
               Search Faculty
             </Button>
@@ -412,17 +394,14 @@ export default function FindInstructors() {
       {/* Results Table */}
       {hasSearched && (
         <Card
-          style={{
-            borderRadius: 8,
-            boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-          }}
+          className="rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.05)]"
           bodyStyle={{ padding: "16px 20px" }}
         >
-          <div style={{ marginBottom: 16, display: "flex", justifyContent: "space-between" }}>
-            <Text strong style={{ fontSize: 15 }}>
+          <div className="mb-4 flex justify-between">
+            <Text strong className="text-[15px]">
               Faculty Search Results ({results.length})
             </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
+            <Text type="secondary" className="text-xs">
               Window: {selectedDate?.format("YYYY-MM-DD")}{" "}
               {startTime?.format("HH:mm")} - {endTime?.format("HH:mm")}
             </Text>
@@ -463,7 +442,7 @@ export default function FindInstructors() {
                       min={1}
                       max={maxPages}
                       size="small"
-                      style={{ width: 65 }}
+                      className="w-[65px]"
                       onChange={(e) => (inputValue = e.target.value)}
                       onPressEnter={handleGoToPage}
                     />

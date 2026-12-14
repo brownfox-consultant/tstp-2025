@@ -316,7 +316,7 @@ export default function WeeklyScheduleEditor({ facultyId = null, facultyName = "
 
   if (loading) {
     return (
-      <div style={{ textAlign: "center", padding: "60px 0" }}>
+      <div className="text-center py-[60px]">
         <Spin size="large" />
       </div>
     );
@@ -352,12 +352,11 @@ export default function WeeklyScheduleEditor({ facultyId = null, facultyName = "
     return (
       <div
         key={d.weekday}
-        className={`rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between border transition-all ${
+        className={`rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between border transition-all min-h-[125px] ${
           isWorking
             ? "bg-white border-amber-200/90 shadow-2xs hover:border-[#f59403] hover:shadow-xs"
             : "bg-gray-50/70 border-gray-200/70"
         }`}
-        style={{ minHeight: 125 }}
       >
         {/* Day Header */}
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 gap-2">
@@ -415,19 +414,11 @@ export default function WeeklyScheduleEditor({ facultyId = null, facultyName = "
   };
 
   return (
-    <Card
-      style={{
-        width: "100%",
-        borderRadius: 16,
-        boxShadow: "0 1px 3px rgba(0, 0, 0, 0.05)",
-        border: "1px solid #e5e7eb",
-      }}
-      bodyStyle={{ padding: "clamp(12px, 2.5vw, 24px)" }}
-    >
+    <Card className="w-full !rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.05)] !border !border-gray-200">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-4 border-b border-gray-100">
         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-          <Title level={4} style={{ margin: 0, fontWeight: 700 }} className="!text-base sm:!text-lg">
+          <Title level={4} className="!m-0 !font-bold !text-base sm:!text-lg">
             {facultyName ? `${facultyName}'s Schedule` : "Weekly Schedule"}
           </Title>
           <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 rounded-full inline-flex items-center">
@@ -440,26 +431,20 @@ export default function WeeklyScheduleEditor({ facultyId = null, facultyName = "
             type="primary"
             icon={<EditOutlined />}
             onClick={handleStartEdit}
-            style={{
-              background: "#f59403",
-              borderColor: "#f59403",
-              borderRadius: 8,
-              fontWeight: 600,
-            }}
-            className="self-start sm:self-auto"
+            className="self-start sm:self-auto !bg-[#f59403] !border-[#f59403] !rounded-lg !font-semibold"
           >
             Edit
           </Button>
         ) : (
           <Space className="w-full sm:w-auto justify-end">
-            <Button onClick={handleCancelEdit} disabled={saving} size="middle" style={{ borderRadius: 8 }}>
+            <Button onClick={handleCancelEdit} disabled={saving} size="middle" className="!rounded-lg">
               Cancel
             </Button>
             <Button
               type="primary"
               onClick={handleSave}
               loading={saving}
-              style={{ background: "#f59403", borderColor: "#f59403", borderRadius: 8, fontWeight: 600 }}
+              className="!bg-[#f59403] !border-[#f59403] !rounded-lg !font-semibold"
               size="middle"
             >
               Save Schedule
@@ -535,9 +520,7 @@ export default function WeeklyScheduleEditor({ facultyId = null, facultyName = "
                         checked={dayInfo.enabled}
                         onChange={(checked) => toggleDay(d.weekday, checked)}
                         size="small"
-                        style={{
-                          backgroundColor: dayInfo.enabled ? "#f59403" : "#d9d9d9",
-                        }}
+                        className={dayInfo.enabled ? "!bg-[#f59403]" : "!bg-[#d9d9d9]"}
                       />
                       <span
                         className={`text-xs font-bold ${
@@ -620,14 +603,14 @@ export default function WeeklyScheduleEditor({ facultyId = null, facultyName = "
 
           {/* Bottom Save Schedule Bar for easier access */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100 mt-2">
-            <Button onClick={handleCancelEdit} disabled={saving} size="middle" style={{ borderRadius: 8 }}>
+            <Button onClick={handleCancelEdit} disabled={saving} size="middle" className="!rounded-lg">
               Cancel
             </Button>
             <Button
               type="primary"
               onClick={handleSave}
               loading={saving}
-              style={{ background: "#f59403", borderColor: "#f59403", borderRadius: 8, fontWeight: 600 }}
+              className="!bg-[#f59403] !border-[#f59403] !rounded-lg !font-semibold"
               size="middle"
             >
               Save Schedule

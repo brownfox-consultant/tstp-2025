@@ -252,9 +252,9 @@ export default function StudentAvailabilitySlotViewer({
           {collapsible && (
             <span className="text-gray-400 hover:text-gray-700 transition-transform duration-200 mr-0.5 flex-shrink-0">
               {collapsed ? (
-                <RightOutlined style={{ fontSize: 10 }} />
+                <RightOutlined className="text-[10px]" />
               ) : (
-                <DownOutlined style={{ fontSize: 10 }} />
+                <DownOutlined className="text-[10px]" />
               )}
             </span>
           )}
@@ -309,7 +309,7 @@ export default function StudentAvailabilitySlotViewer({
               className="text-gray-400 hover:text-red-500 text-xs px-1 py-0.5 rounded ml-1 transition"
               title="Remove student"
             >
-              <CloseOutlined style={{ fontSize: 11 }} />
+              <CloseOutlined className="text-[11px]" />
             </button>
           )}
         </div>

@@ -221,7 +221,7 @@ export default function CreditLedgerView() {
   const remainingPercent = Math.max(0, Math.round((100 - (stats.utilization_rate || 0)) * 10) / 10);
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* Header with Back button matching Admin Student Credits */}
       <div className="flex items-center gap-2 mb-4 justify-between">
         <div className="text-xl font-bold text-gray-800">Student Credits</div>

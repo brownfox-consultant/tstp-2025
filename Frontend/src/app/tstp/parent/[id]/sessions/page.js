@@ -255,7 +255,7 @@ export default function ParentSessionsPage() {
   ];
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
           <CalendarOutlined className="text-[#0071BC]" /> Tutoring Sessions

@@ -136,7 +136,7 @@ export default function HolidaysManager() {
           <Button
             type="text"
             danger
-            icon={<DeleteOutlined style={{ fontSize: 16 }} />}
+            icon={<DeleteOutlined className="text-base" />}
             size="small"
           />
         </Popconfirm>
@@ -153,17 +153,8 @@ export default function HolidaysManager() {
     : holidays;
 
   return (
-    <div style={{ maxWidth: 840 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
+    <div >
+      <div className="flex justify-between items-center flex-wrap gap-3 mb-4">
         <Input
           placeholder="Search holiday by name or date..."
           prefix={<SearchOutlined className="text-gray-400" />}
@@ -173,19 +164,14 @@ export default function HolidaysManager() {
             setCurrentPage(1);
           }}
           allowClear
-          style={{ width: 280, borderRadius: 8 }}
+          className="!w-[280px] rounded-lg"
         />
 
         <Button
           type="primary"
           icon={<PlusOutlined />}
           onClick={handleOpenModal}
-          style={{
-            background: "#f59403",
-            borderColor: "#f59403",
-            borderRadius: 6,
-            fontWeight: 500,
-          }}
+          className="bg-[#f59403] hover:bg-[#e08500] border-[#f59403] rounded-md font-medium"
         >
           Add Holiday
         </Button>
@@ -226,7 +212,7 @@ export default function HolidaysManager() {
                   min={1}
                   max={maxPages}
                   size="small"
-                  style={{ width: 65 }}
+                  className="!w-[65px]"
                   onChange={(e) => (inputValue = e.target.value)}
                   onPressEnter={handleGoToPage}
                 />
@@ -243,11 +229,7 @@ export default function HolidaysManager() {
           },
         }}
         bordered={false}
-        style={{
-          background: "#fff",
-          borderRadius: 8,
-          border: "1px solid #f0f0f0",
-        }}
+        className="bg-white rounded-lg border border-[#f0f0f0]"
       />
 
       <Modal
@@ -257,22 +239,22 @@ export default function HolidaysManager() {
         onOk={handleSubmit}
         confirmLoading={submitting}
         okText="Add Holiday"
-        okButtonProps={{ style: { background: "#f59403", borderColor: "#f59403" } }}
+        okButtonProps={{ className: "bg-[#f59403] hover:bg-[#e08500] border-[#f59403]" }}
         destroyOnClose
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, paddingTop: 10 }}>
+        <div className="flex flex-col gap-4 pt-2.5">
           <div>
-            <Text strong style={{ display: "block", marginBottom: 6 }}>
+            <Text strong className="block mb-1.5">
               Holiday Date
             </Text>
             <DatePicker
               value={holidayDate}
               onChange={(d) => setHolidayDate(d)}
-              style={{ width: "100%" }}
+              className="w-full"
             />
           </div>
           <div>
-            <Text strong style={{ display: "block", marginBottom: 6 }}>
+            <Text strong className="block mb-1.5">
               Holiday Name
             </Text>
             <Input

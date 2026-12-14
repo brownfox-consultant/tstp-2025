@@ -32,8 +32,6 @@ import {
 import {
   DollarCircleOutlined,
   SearchOutlined,
-  SyncOutlined,
-  ReloadOutlined,
   EyeOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
@@ -1923,15 +1921,8 @@ export default function AdminFacultyPayoutsPage() {
       ),
       children: (
         <div className="space-y-3">
-          {/* Compact Total & Refresh Strip */}
+          {/* Compact Total Strip */}
           <div className="flex items-center justify-end gap-2">
-            <Tooltip title="Refresh">
-              <Button
-                icon={<SyncOutlined spin={payableLoading} />}
-                onClick={fetchPayablePayouts}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600">
               <span className="font-medium text-gray-700">Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -1981,15 +1972,8 @@ export default function AdminFacultyPayoutsPage() {
       ),
       children: (
         <div className="space-y-3">
-          {/* Compact Total & Refresh Strip */}
+          {/* Compact Total Strip */}
           <div className="flex items-center justify-end gap-2">
-            <Tooltip title="Refresh">
-              <Button
-                icon={<SyncOutlined spin={paidLoading} />}
-                onClick={fetchPaidPayouts}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600">
               <span>Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -2023,15 +2007,8 @@ export default function AdminFacultyPayoutsPage() {
       label: <span className="font-semibold px-1">All Payouts</span>,
       children: (
         <div className="space-y-3">
-          {/* Compact Total & Refresh Strip */}
+          {/* Compact Total Strip */}
           <div className="flex items-center justify-end gap-2">
-            <Tooltip title="Refresh">
-              <Button
-                icon={<SyncOutlined spin={allLoading} />}
-                onClick={fetchAllPayouts}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600 shrink-0">
               <span>Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -2121,16 +2098,7 @@ export default function AdminFacultyPayoutsPage() {
             </div>
           </div>
 
-          {/* Compact Refresh Strip */}
-          <div className="flex items-center justify-end">
-            <Tooltip title="Refresh History">
-              <Button
-                icon={<SyncOutlined spin={ledgerLoading} />}
-                onClick={fetchLedger}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
-          </div>
+          {/* Transaction History Table */}
 
           {/* Ledger Table */}
           <div className="w-full overflow-x-auto rounded-xl border border-gray-200/80 bg-white shadow-2xs">
@@ -2165,15 +2133,8 @@ export default function AdminFacultyPayoutsPage() {
       label: <span className="font-semibold px-1">Faculty Rates</span>,
       children: (
         <div className="space-y-3">
-          {/* Compact Total & Refresh Strip */}
+          {/* Compact Total Strip */}
           <div className="flex items-center justify-end gap-2">
-            <Tooltip title="Refresh">
-              <Button
-                icon={<SyncOutlined spin={ratesLoading} />}
-                onClick={fetchRates}
-                className="rounded-lg h-8 w-8 flex items-center justify-center p-0 text-gray-600 hover:text-gray-900"
-              />
-            </Tooltip>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600">
               <span>Total:</span>
               <strong className="text-sm font-bold text-gray-800">
@@ -2229,7 +2190,7 @@ export default function AdminFacultyPayoutsPage() {
   // RENDER MAIN VIEW
   // ============================================================================
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-4">
+    <div className="max-w-7xl mx-auto space-y-4">
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -2314,7 +2275,7 @@ export default function AdminFacultyPayoutsPage() {
           onChange={handleTabChange}
           items={tabItems}
           size="middle"
-          className="px-4 py-2"
+          className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
         />
       </Card>
 

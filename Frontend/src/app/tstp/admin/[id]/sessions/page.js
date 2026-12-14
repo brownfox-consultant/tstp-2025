@@ -1082,10 +1082,10 @@ export default function AdminSessionsPage() {
   ];
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-4">
       {viewMode === "LIST" ? (
         /* ================= ALL SESSIONS LIST VIEW ================= */
-        <div className="space-y-6">
+        <div className="space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
@@ -1143,7 +1143,7 @@ export default function AdminSessionsPage() {
           activeKey={mainTab}
           onChange={setMainTab}
           size="middle"
-          className="px-4 py-2"
+          className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
           items={[
             {
               key: "overview",
@@ -1218,7 +1218,7 @@ export default function AdminSessionsPage() {
 
         return (
           <>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
                   <button
                     type="button"
@@ -1318,7 +1318,7 @@ export default function AdminSessionsPage() {
         </div>
       ) : (
         /* ================= DEDICATED FULL SESSION VIEW PAGE ================= */
-        <div className="space-y-6">
+        <div className="space-y-3">
           {/* Header with Back button like Credits module */}
           <div className="flex items-center gap-2 mb-4 justify-between">
             <div className="text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -1340,7 +1340,7 @@ export default function AdminSessionsPage() {
           ) : activeSession ? (
             <>
               {/* Modern, Compact Session Overview Hero Card */}
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-xs space-y-4">
+              <div className="bg-white rounded-lg border border-gray-100 p-5 shadow-xs space-y-4">
                 {/* Header Row: Title, Badges & Actions */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-gray-100">
                   <div className="flex items-center gap-3 flex-wrap">

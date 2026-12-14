@@ -1,8 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Checkbox, Empty, Input, Select, Spin, Tag, notification } from "antd";
-import { CheckCircleOutlined, PaperClipOutlined, PlusOutlined, RobotOutlined, SendOutlined } from "@ant-design/icons";
+import { Alert, Button, Checkbox, Input, Select, Spin, Tag, notification } from "antd";
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DownOutlined,
+  EditOutlined,
+  InboxOutlined,
+  PaperClipOutlined,
+  PlusOutlined,
+  RobotOutlined,
+  SendOutlined,
+  UpOutlined,
+} from "@ant-design/icons";
 import axios from "axios";
 import { getSubjectTopics } from "@/app/services/authService";
 import { getCoursesInsideAuth } from "@/app/services/courseService";
@@ -27,6 +38,10 @@ export default function AiGeneratedQuestions() {
   const [generating, setGenerating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [expandedExplanations, setExpandedExplanations] = useState({});
+  const [isDragging, setIsDragging] = useState(false);
+  const [bulkTransferring, setBulkTransferring] = useState(false);
   const fileInput = useRef(null);
 
   useEffect(() => {
@@ -61,9 +76,7 @@ export default function AiGeneratedQuestions() {
     setSubject(value); setTopic(undefined); setSubjectId(selected?.course_subject_id || null); setTopics([]);
   };
 
-  const addFiles = async (event) => {
-    const selected = Array.from(event.target.files || []);
-    event.target.value = "";
+  const processFiles = async (selected) => {
     if (!selected.length) return;
     const unsupported = selected.find((file) => !/\.(txt|md|markdown)$/i.test(file.name));
     if (unsupported) {
@@ -82,6 +95,19 @@ export default function AiGeneratedQuestions() {
     }
   };
 
+  const addFiles = async (event) => {
+    const selected = Array.from(event.target.files || []);
+    event.target.value = "";
+    await processFiles(selected);
+  };
+
+  const handleDrop = async (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const dropped = Array.from(event.dataTransfer?.files || []);
+    await processFiles(dropped);
+  };
+
   const generateQuestions = async (event) => {
     event.preventDefault();
     if (!subjectId || !topic) {
@@ -92,7 +118,7 @@ export default function AiGeneratedQuestions() {
       setError("Enter a prompt or attach a text file to get started.");
       return;
     }
-    setGenerating(true); setError(""); setQuestions([]); setVerified({}); setTransferred({});
+    setGenerating(true); setError(""); setQuestions([]); setVerified({}); setTransferred({}); setEditingId(null);
     try {
       const response = await axios.post(`${BASE_URL}/api/question/generate-ai/`, {
         course_subject_id: subjectId,
@@ -114,7 +140,7 @@ export default function AiGeneratedQuestions() {
   };
 
   const transferQuestion = async (item) => {
-    if (!verified[item.id]) return;
+    if (!verified[item.id] || transferred[item.id]) return;
     let options;
     if (item.question_type === "MCQ" && item.question_subtype === "FILL_IN_BLANKS") options = item.correct_answers;
     else if (item.question_type === "MCQ") options = (item.options || []).map((description) => ({ description, is_correct: item.correct_answers.includes(description) }));
@@ -140,68 +166,384 @@ export default function AiGeneratedQuestions() {
     }
   };
 
+  const handleBulkTransfer = async () => {
+    const targets = questions.filter((q) => verified[q.id] && !transferred[q.id]);
+    if (!targets.length) return;
+    setBulkTransferring(true);
+    for (const item of targets) {
+      await transferQuestion(item);
+    }
+    setBulkTransferring(false);
+  };
+
+  const handleSelectAll = (checked) => {
+    const next = { ...verified };
+    questions.forEach((q) => {
+      if (!transferred[q.id]) next[q.id] = checked;
+    });
+    setVerified(next);
+  };
+
+  const handleDeleteDraft = (id) => {
+    setQuestions((current) => current.filter((q) => q.id !== id));
+    setVerified((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const updateQuestionText = (id, text) => {
+    setQuestions((current) => current.map((q) => (q.id === id ? { ...q, question: text } : q)));
+  };
+
+  const selectedCount = questions.filter((q) => verified[q.id] && !transferred[q.id]).length;
+  const selectableCount = questions.filter((q) => !transferred[q.id]).length;
+  const allSelected = selectableCount > 0 && selectedCount === selectableCount;
+  const isApiKeyMissing = error.toLowerCase().includes("openai_api_key");
+
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900">AI question studio</h1>
-        <p className="mt-2 text-gray-600">Describe what you need, review each draft, then choose which verified questions to add to your bank.</p>
+    <main className="w-full space-y-5">
+      {/* Compact Top Page Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">AI question studio</h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Describe what you need, review each draft, then choose which verified questions to add to your bank.
+          </p>
+        </div>
+
       </header>
 
-      <Card className="rounded-2xl shadow-sm">
-        <form onSubmit={generateQuestions}>
-          <Input.TextArea
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Describe the questions you want… For example: Create 10 medium-difficulty questions about photosynthesis, focusing on the light-dependent reactions."
-            autoSize={{ minRows: 4, maxRows: 8 }}
-            maxLength={4000}
-            showCount
-            aria-label="Describe the questions to generate"
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button icon={<PaperClipOutlined />} onClick={() => fileInput.current?.click()}>Upload text files</Button>
-            <input ref={fileInput} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple className="hidden" onChange={addFiles} />
-            {files.map((file, index) => (
-              <Tag key={`${file.name}-${index}`} closable onClose={() => setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}>{file.name}</Tag>
-            ))}
-          </div>
-          <p className="mt-2 text-xs text-gray-500">Text and Markdown files are read to provide source material for generation.</p>
-          <p className="mt-1 text-xs text-gray-500">Your prompt and uploaded text are sent to OpenAI to generate questions. Do not include sensitive information.</p>
-
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <Select aria-label="Course" showSearch optionFilterProp="label" placeholder="Course" value={course} options={courses.map((item) => option(item.name))} onChange={selectCourse} loading={loading} disabled={generating} />
-            <Select aria-label="Subject" showSearch optionFilterProp="label" placeholder="Subject" value={subject} options={subjectOptions} onChange={selectSubject} disabled={!course || generating} />
-            <Select aria-label="Topic" showSearch optionFilterProp="label" placeholder="Topic" value={topic} options={topics.map((item) => option(item.name))} onChange={setTopic} disabled={!subject || generating} />
-            <Select aria-label="Number of questions" value={count} options={[1, 5, 10, 15, 20, 25, 30].map((value) => option(value, `${value} ${value === 1 ? "question" : "questions"}`))} onChange={setCount} disabled={generating} />
-          </div>
-          <div className="mt-5 flex justify-end">
-            <Button type="primary" htmlType="submit" size="large" icon={<SendOutlined />} loading={generating}>Generate questions</Button>
-          </div>
-        </form>
-        {error && <Alert className="mt-4" type="error" showIcon message={error} />}
-      </Card>
-
-      {generating && <div className="py-8 text-center"><Spin size="large" /><p className="mt-3 text-gray-600">Creating draft questions…</p></div>}
-      {!generating && questions.length > 0 && (
-        <section aria-live="polite" className="space-y-4">
-          <div><h2 className="text-xl font-semibold text-gray-900">Draft questions <Tag color="blue">{questions.length}</Tag></h2><p className="mt-1 text-sm text-gray-600">Check each question after reviewing it. Only checked questions can be transferred to the bank.</p><p className="mt-1 text-sm text-gray-600">Destination: {questions[0].destination.course} / {questions[0].destination.subject} / {questions[0].destination.topic}</p></div>
-          {questions.map((item, index) => (
-            <Card key={item.id} className="rounded-xl shadow-sm">
-              <div className="mb-3 flex items-center justify-between"><Tag>Question {index + 1}</Tag><Tag>{item.question_type} · {item.question_subtype}</Tag></div>
-              {item.passage && <div className="mb-3 rounded-lg bg-gray-50 p-4 text-gray-700">{item.passage}</div>}
-              <p className="font-medium text-gray-900">{item.question}</p>
-              {item.options?.length > 0 && <ol className="mt-3 grid list-[upper-alpha] grid-cols-1 gap-1 pl-6 text-gray-700 sm:grid-cols-2">{item.options.map((answer, answerIndex) => <li key={`${answer}-${answerIndex}`}>{answer}</li>)}</ol>}
-              <p className="mt-4 text-sm text-green-700"><strong>Answer:</strong> {item.correct_answers?.join(", ") || `${item.range_min} to ${item.range_max}`}</p>
-              {item.explanation && <p className="mt-2 text-sm text-gray-600"><strong>Explanation:</strong> {item.explanation}</p>}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <Checkbox checked={Boolean(verified[item.id])} disabled={transferred[item.id]} onChange={(event) => setVerified((current) => ({ ...current, [item.id]: event.target.checked }))}>I have reviewed and verified this question</Checkbox>
-                <Button type="primary" icon={transferred[item.id] ? <CheckCircleOutlined /> : <PlusOutlined />} disabled={!verified[item.id] || transferred[item.id]} loading={transferring[item.id]} onClick={() => transferQuestion(item)}>{transferred[item.id] ? "Added to question bank" : "Transfer to question bank"}</Button>
+      {/* 2-Column Split Workspace */}
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Left Panel — Generation Studio (~38%, sticky on desktop) */}
+        <aside className="w-full lg:w-[38%] lg:sticky lg:top-4 bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-5">
+          <form onSubmit={generateQuestions} className="space-y-5">
+            {/* Configuration Section (2x2 Grid with explicit labels) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Course</label>
+                <Select
+                  className="w-full"
+                  aria-label="Course"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select course"
+                  value={course}
+                  options={courses.map((item) => option(item.name))}
+                  onChange={selectCourse}
+                  loading={loading}
+                  disabled={generating}
+                />
               </div>
-            </Card>
-          ))}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Subject</label>
+                <Select
+                  className="w-full"
+                  aria-label="Subject"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select subject"
+                  value={subject}
+                  options={subjectOptions}
+                  onChange={selectSubject}
+                  disabled={!course || generating}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Topic</label>
+                <Select
+                  className="w-full"
+                  aria-label="Topic"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select topic"
+                  value={topic}
+                  options={topics.map((item) => option(item.name))}
+                  onChange={setTopic}
+                  disabled={!subject || generating}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Question Count</label>
+                <Select
+                  className="w-full"
+                  aria-label="Number of questions"
+                  value={count}
+                  options={[1, 5, 10, 15, 20, 25, 30].map((value) => option(value, `${value} ${value === 1 ? "question" : "questions"}`))}
+                  onChange={setCount}
+                  disabled={generating}
+                />
+              </div>
+            </div>
+
+            {/* Prompt Input Section */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-gray-700">Prompt instructions</label>
+                <span className="text-xs text-gray-400">{prompt.length} / 4000</span>
+              </div>
+              <Input.TextArea
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                placeholder="Describe the questions you want… e.g., Create 10 medium-difficulty questions about photosynthesis."
+                autoSize={{ minRows: 4, maxRows: 8 }}
+                maxLength={4000}
+                aria-label="Describe the questions to generate"
+              />
+   
+            </div>
+
+            {/* Source Material Upload */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Source material </label>
+              <div
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInput.current?.click()}
+                className={`flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-3 text-center cursor-pointer transition ${
+                  isDragging ? "border-amber-500 bg-amber-50/60" : "border-gray-300 bg-gray-50/50 hover:border-amber-400 hover:bg-amber-50/30"
+                }`}
+              >
+                <InboxOutlined className="text-xl text-amber-600 mb-1" />
+                <p className="text-xs font-medium text-gray-700">
+                  Click or drag &amp; drop <span className="text-amber-600">.txt</span> or <span className="text-amber-600">.md</span> files
+                </p>
+                <input ref={fileInput} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple className="hidden" onChange={addFiles} />
+              </div>
+
+              {files.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {files.map((file, index) => (
+                    <Tag
+                      key={`${file.name}-${index}`}
+                      icon={<PaperClipOutlined />}
+                      closable
+                      onClose={() => setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}
+                    >
+                      {file.name}
+                    </Tag>
+                  ))}
+                </div>
+              )}
+              <p className="mt-2 text-[11px] text-gray-400">
+                Prompt and uploaded text are sent to OpenAI. Avoid sensitive data.
+              </p>
+            </div>
+
+            {/* Action Footer */}
+            <div className="pt-1 space-y-3">
+              <Button
+                type="primary"
+                htmlType="submit"
+                size="large"
+                block
+                icon={<SendOutlined />}
+                loading={generating}
+                className="font-semibold"
+              >
+                Generate questions
+              </Button>
+              {error && <Alert type="error" showIcon message={error} />}
+            </div>
+          </form>
+        </aside>
+
+        {/* Right Panel — Drafts & Verification Workspace (~62%) */}
+        <section aria-live="polite" className="w-full lg:w-[62%] space-y-4">
+          {generating && (
+            <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-sm">
+              <Spin size="large" />
+              <p className="mt-3 text-sm font-medium text-gray-600">Creating draft questions…</p>
+            </div>
+          )}
+
+          {!generating && questions.length === 0 && (
+            <div className="bg-white rounded-xl border border-gray-200 p-10 text-center shadow-sm">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600 mb-4">
+                <RobotOutlined className="text-2xl" />
+              </div>
+              <h2 className="text-base font-semibold text-gray-900">No question drafts yet</h2>
+              <p className="mt-1 text-sm text-gray-500 max-w-md mx-auto">
+                Configure your course and prompt on the left to generate verified question drafts.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-gray-600">
+                <span className="rounded-md bg-gray-100 px-2.5 py-1 font-medium">1. Configure &amp; prompt</span>
+                <span className="text-gray-400">→</span>
+                <span className="rounded-md bg-gray-100 px-2.5 py-1 font-medium">2. Review &amp; edit drafts</span>
+                <span className="text-gray-400">→</span>
+                <span className="rounded-md bg-gray-100 px-2.5 py-1 font-medium">3. Approve to question bank</span>
+              </div>
+            </div>
+          )}
+
+          {!generating && questions.length > 0 && (
+            <>
+              {/* Sticky Toolbar */}
+              <div className="sticky top-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white/95 backdrop-blur px-4 py-3 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    checked={allSelected}
+                    indeterminate={selectedCount > 0 && selectedCount < selectableCount}
+                    onChange={(e) => handleSelectAll(e.target.checked)}
+                    disabled={selectableCount === 0}
+                  >
+                    <span className="text-sm font-medium text-gray-700">Select All</span>
+                  </Checkbox>
+                  <Tag color="gold" className="m-0 font-medium">
+                    {questions.length} {questions.length === 1 ? "draft" : "drafts"}
+                  </Tag>
+                  <span className="hidden sm:inline text-xs text-gray-400">
+                    {questions[0].destination.course} / {questions[0].destination.subject} / {questions[0].destination.topic}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="small"
+                    onClick={() => { setQuestions([]); setVerified({}); setTransferred({}); }}
+                  >
+                    Clear drafts
+                  </Button>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<PlusOutlined />}
+                    disabled={selectedCount === 0}
+                    loading={bulkTransferring}
+                    onClick={handleBulkTransfer}
+                  >
+                    Add selected to Question Bank ({selectedCount})
+                  </Button>
+                </div>
+              </div>
+
+              {/* Draft Question Cards */}
+              <div className="space-y-4">
+                {questions.map((item, index) => {
+                  const isExpanded = Boolean(expandedExplanations[item.id]);
+                  const isEditing = editingId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-xl border bg-white p-5 shadow-sm transition ${
+                        verified[item.id] ? "border-amber-300 ring-1 ring-amber-100" : "border-gray-200"
+                      }`}
+                    >
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Checkbox
+                            checked={Boolean(verified[item.id])}
+                            disabled={transferred[item.id]}
+                            onChange={(event) => setVerified((current) => ({ ...current, [item.id]: event.target.checked }))}
+                          />
+                          <Tag className="m-0 font-semibold">Q{index + 1}</Tag>
+                          <Tag className="m-0 text-xs">{item.question_type} · {item.question_subtype}</Tag>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<EditOutlined />}
+                            onClick={() => setEditingId(isEditing ? null : item.id)}
+                            disabled={transferred[item.id]}
+                          >
+                            {isEditing ? "Done" : "Edit"}
+                          </Button>
+                          <Button
+                            size="small"
+                            type="text"
+                            danger
+                            icon={<DeleteOutlined />}
+                            onClick={() => handleDeleteDraft(item.id)}
+                            disabled={transferred[item.id]}
+                          />
+                          <Button
+                            type="primary"
+                            size="small"
+                            icon={transferred[item.id] ? <CheckCircleOutlined /> : <PlusOutlined />}
+                            disabled={!verified[item.id] || transferred[item.id]}
+                            loading={transferring[item.id]}
+                            onClick={() => transferQuestion(item)}
+                          >
+                            {transferred[item.id] ? "Added" : "Add"}
+                          </Button>
+                        </div>
+                      </div>
+
+                      {item.passage && (
+                        <div className="mb-3 rounded-lg bg-gray-50 border border-gray-100 p-3.5 text-sm text-gray-700">
+                          {item.passage}
+                        </div>
+                      )}
+
+                      {isEditing ? (
+                        <Input.TextArea
+                          value={item.question}
+                          onChange={(e) => updateQuestionText(item.id, e.target.value)}
+                          autoSize={{ minRows: 2, maxRows: 6 }}
+                          className="mb-3"
+                        />
+                      ) : (
+                        <p className="font-medium text-gray-900 leading-relaxed">{item.question}</p>
+                      )}
+
+                      {item.options?.length > 0 && (
+                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {item.options.map((answer, answerIndex) => {
+                            const isCorrect = item.correct_answers?.includes(answer);
+                            const letter = String.fromCharCode(65 + answerIndex);
+                            return (
+                              <div
+                                key={`${answer}-${answerIndex}`}
+                                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+                                  isCorrect
+                                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 font-medium"
+                                    : "border-gray-200 bg-gray-50/60 text-gray-700"
+                                }`}
+                              >
+                                <span className={`font-semibold ${isCorrect ? "text-emerald-700" : "text-gray-500"}`}>
+                                  {letter}.
+                                </span>
+                                <span>{answer}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {!item.options?.length && (
+                        <p className="mt-3 text-sm text-emerald-700 font-medium">
+                          Answer: {item.correct_answers?.join(", ") || `${item.range_min} to ${item.range_max}`}
+                        </p>
+                      )}
+
+                      {item.explanation && (
+                        <div className="mt-3 border-t border-gray-100 pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedExplanations((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 cursor-pointer bg-transparent"
+                          >
+                            {isExpanded ? <UpOutlined className="text-[10px]" /> : <DownOutlined className="text-[10px]" />}
+                            {isExpanded ? "Hide explanation" : "Show explanation"}
+                          </button>
+                          {isExpanded && (
+                            <p className="mt-2 rounded-lg bg-gray-50 p-3 text-xs text-gray-600 leading-relaxed">
+                              {item.explanation}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </section>
-      )}
-      {!generating && questions.length === 0 && <Empty image={<RobotOutlined className="text-4xl text-gray-300" />} description="Your generated question drafts will appear here." />}
+      </div>
     </main>
   );
 }

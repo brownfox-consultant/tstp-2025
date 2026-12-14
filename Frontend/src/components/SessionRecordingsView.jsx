@@ -532,7 +532,7 @@ export default function SessionRecordingsView({ role = "" }) {
   );
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4">
+    <div className="max-w-7xl mx-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2 m-0">
@@ -594,7 +594,7 @@ export default function SessionRecordingsView({ role = "" }) {
       </div>
 
       {/* Unified Compact Search & Controls Bar (Single Row on Desktop) */}
-      <div className="bg-white rounded-xl border border-gray-200 px-3.5 py-2.5 shadow-2xs space-y-1.5">
+      <div className="bg-white rounded-md border border-gray-200 p-4 shadow-2xs space-y-1.5">
         <div className="text-xs font-semibold text-gray-600">
           Search &amp; Controls
         </div>
@@ -718,7 +718,7 @@ export default function SessionRecordingsView({ role = "" }) {
           <Spin size="large" tip="Loading session recordings..." />
         </div>
       ) : sessions.length === 0 ? (
-        <Card className="rounded-2xl shadow-sm border border-gray-100 py-10">
+        <Card className="rounded-2xl shadow-sm border border-gray-200 py-10">
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description="No recorded sessions with video, transcript, or AI summary found."

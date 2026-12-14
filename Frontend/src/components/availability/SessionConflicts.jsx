@@ -69,7 +69,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
           <div>
             <Text strong>{displayName}</Text>
             {r.start_at && (
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+              <div className="text-xs text-[#8c8c8c]">
                 {dayjs(r.start_at).format("DD MMM YYYY")}
               </div>
             )}
@@ -97,8 +97,8 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
             sorter: (a, b) => (a.faculty_name || "").localeCompare(b.faculty_name || ""),
             render: (_, r) => (
               <div>
-                <div style={{ fontWeight: 500 }}>{r.faculty_name}</div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>{r.faculty_email}</div>
+                <div className="font-medium">{r.faculty_name}</div>
+                <div className="text-xs text-[#8c8c8c]">{r.faculty_email}</div>
               </div>
             ),
           },
@@ -111,7 +111,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
       render: (_, r) => (
         <div>
           <div>{r.course_name}</div>
-          <div style={{ fontSize: 12, color: "#8c8c8c" }}>{r.subject_name}</div>
+          <div className="text-xs text-[#8c8c8c]">{r.subject_name}</div>
         </div>
       ),
     },
@@ -125,7 +125,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
         return (
           <div>
             <div>{start.format("DD MMM YYYY")}</div>
-            <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+            <div className="text-xs text-[#8c8c8c]">
               {start.format("hh:mm A")} - {end.format("hh:mm A")}
             </div>
           </div>
@@ -152,7 +152,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
       dataIndex: "conflict_detail",
       key: "conflict_detail",
       sorter: (a, b) => (a.conflict_detail || "").localeCompare(b.conflict_detail || ""),
-      render: (detail) => <Text type="secondary" style={{ fontSize: 13 }}>{detail}</Text>,
+      render: (detail) => <Text type="secondary" className="text-[13px]">{detail}</Text>,
     },
   ];
 
@@ -170,25 +170,16 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
 
   return (
     <div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
+      <div className="flex justify-between items-center flex-wrap gap-3 mb-4">
         <div>
-          <Title level={4} style={{ margin: 0 }}>
+          <Title level={4} className="!m-0">
             Session Conflicts
           </Title>
           <Text type="secondary">
             Upcoming sessions that fall inside leaves, holidays, or modified working hours.
           </Text>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div className="flex items-center gap-[10px] flex-wrap">
           <Input
             placeholder="Search conflicts by session, faculty, course..."
             prefix={<SearchOutlined className="text-gray-400" />}
@@ -198,15 +189,9 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
               setCurrentPage(1);
             }}
             allowClear
-            style={{ width: 280, borderRadius: 8 }}
+            className="w-[280px] rounded-lg"
           />
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={fetchConflicts}
-            loading={loading}
-          >
-            Refresh
-          </Button>
+        
         </div>
       </div>
 
@@ -217,7 +202,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
           icon={<WarningOutlined />}
           message={`${conflicts.length} conflicting upcoming session(s) detected.`}
           description="These sessions require attention. Please reschedule or cancel them if the faculty is unavailable."
-          style={{ marginBottom: 16 }}
+          className="mb-4"
         />
       )}
 
@@ -256,7 +241,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
                   min={1}
                   max={maxPages}
                   size="small"
-                  style={{ width: 65 }}
+                  className="w-[65px]"
                   onChange={(e) => (inputValue = e.target.value)}
                   onPressEnter={handleGoToPage}
                 />
@@ -274,8 +259,8 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
         }}
         locale={{
           emptyText: (
-            <div style={{ padding: "30px 0" }}>
-              <CheckCircleOutlined style={{ fontSize: 32, color: "#52c41a", marginBottom: 8 }} />
+            <div className="py-[30px] px-0">
+              <CheckCircleOutlined className="text-[32px] text-[#52c41a] mb-2" />
               <div>No upcoming session conflicts found. All sessions match current availability!</div>
             </div>
           ),
