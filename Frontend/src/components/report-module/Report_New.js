@@ -3,6 +3,7 @@
 import './ReportNew.css';
 import { getTestResult } from "@/app/services/authService";
 import React, { useEffect, useState } from "react";
+import ResultStarsBanner from "@/components/stars/ResultStarsBanner";
 import {
   useSearchParams,
   useRouter,
@@ -2091,6 +2092,8 @@ const renderQuestionTimeGraph = (flow) => {
           </span>
         </button>
       </div>
+
+      <ResultStarsBanner testSubmissionId={testSubmissionId || test_submission_id} />
 
       {/* ========================================================
           RESULT SUMMARY

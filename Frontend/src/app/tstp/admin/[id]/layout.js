@@ -46,6 +46,7 @@ import {
   DollarCircleOutlined,
   PullRequestOutlined,
   PlayCircleOutlined,
+  TrophyOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -81,6 +82,11 @@ const flatItemsTop = [
     icon: <DollarCircleOutlined />,
     label: "Faculty Payouts",
   },
+  // {
+  //   key: "leaderboard",
+  //   icon: <TrophyOutlined />,
+  //   label: "Leaderboard Gamification",
+  // },
   ...(ENABLE_REQUEST_MODULE
     ? [
         {

@@ -554,14 +554,18 @@ export default function SessionDateTimeSelector({
                                 key={cIdx}
                                 className="p-2 rounded-lg bg-gray-50/90 border border-gray-200 text-xs space-y-1"
                               >
-                                <div className="flex items-center justify-between pb-1 border-b border-gray-200">
-                                  <span className="font-bold text-blue-700 text-[11px]">
-                                    {cs.session_id ? `Session #${cs.session_id}` : `Session ${cIdx + 1}`}{" "}
+                                <div className="flex items-center justify-between gap-2 pb-1 border-b border-gray-200">
+                                  <span className="font-bold text-blue-700 text-[11px] truncate">
+                                    {cs.title ||
+                                      (cs.course_name && cs.subject_name
+                                        ? `${cs.course_name} — ${cs.subject_name}`
+                                        : cs.course_name || `Session ${cIdx + 1}`)}{" "}
                                     <Tag className="text-[9px] m-0 py-0 px-1 font-medium" color={cs.session_type === "GROUP" ? "blue" : "purple"}>
                                       {cs.session_type}
                                     </Tag>
                                   </span>
-                                  <span className="text-gray-600 font-semibold text-[10px]">
+                                  <span className="text-gray-600 font-semibold text-[10px] shrink-0">
+                                    {cs.session_date ? `${cs.session_date} · ` : ""}
                                     {cs.start_time} – {cs.end_time}
                                   </span>
                                 </div>
@@ -597,9 +601,15 @@ export default function SessionDateTimeSelector({
                           </div>
                         ) : (
                           <div className="space-y-1.5 p-2 rounded-lg bg-gray-50/90 border border-gray-200 text-xs">
-                            <div className="flex items-center justify-between pb-1 border-b border-gray-200">
+                            {occ.title && (
+                              <div className="font-bold text-gray-900 pb-1 border-b border-gray-200">
+                                {occ.title}
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-2 pb-1 border-b border-gray-200">
                               <span className="text-gray-500 font-medium">Time Slot:</span>
                               <span className="font-bold text-gray-900">
+                                {occ.session_date ? `${occ.session_date} · ` : ""}
                                 {occ.start_time} – {occ.end_time}
                               </span>
                             </div>

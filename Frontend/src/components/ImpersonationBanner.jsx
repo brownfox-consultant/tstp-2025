@@ -3,11 +3,12 @@
 import { Button } from "antd";
 import { exitImpersonation, validateSession } from "@/app/services/authService";
 import { useGlobalContext } from "@/context/store";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 export default function ImpersonationBanner() {
   const router = useRouter();
+  const pathname = usePathname();
   const {
     setRole,
     setUserId,
@@ -19,16 +20,27 @@ export default function ImpersonationBanner() {
   const [impersonated, setImpersonated] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== "undefined" && localStorage.getItem("backdoor_login") === "true") {
+      setImpersonated(false);
+      return;
+    }
+
     validateSession()
       .then((res) => {
+        if (typeof window !== "undefined" && localStorage.getItem("backdoor_login") === "true") {
+          setImpersonated(false);
+          return;
+        }
         setImpersonated(res.data.impersonated === true);
       })
       .catch(() => {
         setImpersonated(false);
       });
-  }, []);
+  }, [pathname]);
 
-  if (!impersonated) return null;
+  if (!impersonated) {
+    return null;
+  }
 
   const handleExit = () => {
     exitImpersonation().then((res) => {

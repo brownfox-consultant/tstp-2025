@@ -114,6 +114,7 @@ function LoginForm({ handleNext }) {
         const { role_name, id, subscription_type } = res.data;
 
         if (typeof window !== "undefined") {
+          window.localStorage.removeItem("backdoor_login");
           window.sessionStorage.setItem("just_logged_in", "true");
         }
         setUserDataToLocalStorage(res.data);

@@ -53,12 +53,29 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
 
   const columns = [
     {
-      title: "Session ID",
-      dataIndex: "session_id",
-      key: "session_id",
-      width: 100,
-      sorter: (a, b) => a.session_id - b.session_id,
-      render: (id) => <Text strong>#{id}</Text>,
+      title: "Session Name",
+      key: "session_name",
+      sorter: (a, b) =>
+        (a.session_title || a.course_name || "").localeCompare(
+          b.session_title || b.course_name || ""
+        ),
+      render: (_, r) => {
+        const displayName =
+          r.session_title ||
+          (r.course_name && r.subject_name
+            ? `${r.course_name} - ${r.subject_name}`
+            : r.course_name || r.subject_name || "Tutoring Session");
+        return (
+          <div>
+            <Text strong>{displayName}</Text>
+            {r.start_at && (
+              <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+                {dayjs(r.start_at).format("DD MMM YYYY")}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: "Type",
@@ -107,9 +124,9 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
         const end = dayjs(r.end_at);
         return (
           <div>
-            <div>{start.format("MMM D, YYYY")}</div>
+            <div>{start.format("DD MMM YYYY")}</div>
             <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-              {start.format("HH:mm")} - {end.format("HH:mm")}
+              {start.format("hh:mm A")} - {end.format("hh:mm A")}
             </div>
           </div>
         );
@@ -142,11 +159,12 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
   const displayedConflicts = search.trim()
     ? conflicts.filter(
         (c) =>
+          (c.session_title || "").toLowerCase().includes(search.toLowerCase()) ||
           (c.faculty_name || "").toLowerCase().includes(search.toLowerCase()) ||
           (c.course_name || "").toLowerCase().includes(search.toLowerCase()) ||
           (c.subject_name || "").toLowerCase().includes(search.toLowerCase()) ||
           (c.conflict_detail || "").toLowerCase().includes(search.toLowerCase()) ||
-          `${c.session_id}`.includes(search.trim())
+          (c.start_at ? dayjs(c.start_at).format("DD MMM YYYY").toLowerCase().includes(search.toLowerCase()) : false)
       )
     : conflicts;
 
@@ -172,7 +190,7 @@ export default function SessionConflicts({ facultyId = null, role = "admin" }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <Input
-            placeholder="Search conflicts by faculty, course, ID..."
+            placeholder="Search conflicts by session, faculty, course..."
             prefix={<SearchOutlined className="text-gray-400" />}
             value={search}
             onChange={(e) => {

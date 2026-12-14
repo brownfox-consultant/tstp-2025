@@ -57,6 +57,8 @@ import {
   decideRefundRequest,
 } from "@/app/services/tutoringService";
 
+const MAX_CREDIT_AMOUNT = 60000;
+
 export default function AdminCreditsPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -574,9 +576,22 @@ export default function AdminCreditsPage() {
 
     const currentBal = getStudentCurrentBalance(student);
     const enteredAmt = Math.abs(values.amount);
+    const isDeduct = isPreselectedStudent && values.operation_type === "DEDUCT";
+
+    if (enteredAmt > MAX_CREDIT_AMOUNT) {
+      Modal.warning({
+        title: "Credit Limit Exceeded",
+        content: `Cannot ${isDeduct ? "deduct" : "add"} more than ${MAX_CREDIT_AMOUNT.toLocaleString()} minutes at once. Please enter ${MAX_CREDIT_AMOUNT.toLocaleString()} or less.`,
+        okText: "OK",
+        centered: true,
+        okButtonProps: {
+          style: { background: "#F59403", borderColor: "#F59403" },
+        },
+      });
+      return;
+    }
 
     // If individual student modal with DEDUCT selected:
-    const isDeduct = isPreselectedStudent && values.operation_type === "DEDUCT";
 
     if (isDeduct) {
       if (currentBal - enteredAmt < 0) {
@@ -685,6 +700,19 @@ export default function AdminCreditsPage() {
 
     const currentBal = getStudentCurrentBalance(student);
     const targetBal = Number(values.set_balance_to);
+
+    if (targetBal > MAX_CREDIT_AMOUNT) {
+      Modal.warning({
+        title: "Credit Limit Exceeded",
+        content: `Cannot set balance greater than ${MAX_CREDIT_AMOUNT.toLocaleString()} minutes. Please enter ${MAX_CREDIT_AMOUNT.toLocaleString()} or less.`,
+        okText: "OK",
+        centered: true,
+        okButtonProps: {
+          style: { background: "#F59403", borderColor: "#F59403" },
+        },
+      });
+      return;
+    }
 
     const payload = {
       student_id: student.id,
@@ -1954,7 +1982,7 @@ export default function AdminCreditsPage() {
                     const currentBal = adjustTargetStudent
                       ? getStudentCurrentBalance(adjustTargetStudent)
                       : 0;
-                    if (value && value > currentBal) {
+                    if (value && value <= MAX_CREDIT_AMOUNT && value > currentBal) {
                       return Promise.reject(
                         new Error(`Cannot deduct more than current balance (${currentBal} min)`)
                       );
@@ -1966,7 +1994,6 @@ export default function AdminCreditsPage() {
             >
               <InputNumber
                 min={1}
-                max={adjustTargetStudent ? getStudentCurrentBalance(adjustTargetStudent) : undefined}
                 size="large"
                 style={{ width: "100%" }}
                 className="!w-full rounded-xl [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
@@ -2123,7 +2150,7 @@ export default function AdminCreditsPage() {
               size="large"
               style={{ width: "100%" }}
               className="!w-full rounded-xl [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
-              placeholder="e.g. 24"
+              placeholder="e.g. 300"
             />
           </Form.Item>
 
@@ -2161,85 +2188,83 @@ export default function AdminCreditsPage() {
       {/* ================= TRANSACTION CONFIRMATION MODAL ================= */}
       <Modal
         title={
-          <div className="text-base font-bold text-gray-800 flex items-center gap-2">
+          <span className="text-base font-semibold text-gray-800 flex items-center gap-2">
             <ExclamationCircleOutlined className="text-[#F59403]" /> Confirm Credit Transaction
-          </div>
+          </span>
         }
         open={confirmModalVisible}
         onCancel={handleCancelConfirmation}
         footer={null}
         destroyOnClose
         centered
-        width={480}
-        className="rounded-2xl"
+        width={440}
       >
         {pendingTransaction && (
-          <div className="space-y-4 py-2">
-            <div className="text-xs text-gray-500">
-              Please review the transaction details below carefully before confirming.
-            </div>
+          <div className="space-y-4 pt-2">
+            <p className="text-xs text-gray-500 m-0">
+              Please review the details below before confirming.
+            </p>
 
-            <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-gray-500">Transaction Type</span>
-                <Tag color={pendingTransaction.tagColor} className="font-semibold text-xs rounded-md">
+            <div className="border border-gray-200 rounded-xl divide-y divide-gray-100 bg-white text-xs">
+              <div className="flex items-center justify-between px-3.5 py-2.5 gap-3">
+                <span className="text-gray-500 font-medium">Transaction Type</span>
+                <Tag color={pendingTransaction.tagColor} className="m-0 font-semibold text-xs rounded">
                   {pendingTransaction.actionType}
                 </Tag>
               </div>
 
-              <div className="flex items-center justify-between border-t border-gray-100 pt-2">
-                <span className="text-xs font-semibold text-gray-500">Student</span>
-                <div className="text-right text-xs">
-                  <div className="font-bold text-gray-800">{pendingTransaction.studentName}</div>
-                  <div className="text-gray-400 text-[11px]">{pendingTransaction.studentEmail}</div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 gap-3">
+                <span className="text-gray-500 font-medium">Student</span>
+                <div className="text-right min-w-0">
+                  <div className="font-semibold text-gray-800 truncate">{pendingTransaction.studentName}</div>
+                  <div className="text-[11px] text-gray-400 truncate">{pendingTransaction.studentEmail}</div>
                 </div>
               </div>
 
-              {/* Prominently Highlighted Amount */}
-              <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-200 rounded-xl p-3.5 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-bold text-amber-900 uppercase tracking-wider">
-                    {pendingTransaction.deltaLabel} Amount
-                  </div>
-                  <div className="text-xs text-amber-700/80 max-w-[200px] truncate" title={pendingTransaction.reason}>
-                    {pendingTransaction.reason || "Credit Adjustment"}
-                  </div>
-                </div>
-                <div className={`text-2xl sm:text-3xl font-black ${pendingTransaction.amountColor}`}>
+              <div className="flex items-center justify-between px-3.5 py-2.5 gap-3 bg-gray-50/70">
+                <span className="text-gray-600 font-medium">{pendingTransaction.deltaLabel}</span>
+                <span className={`text-sm font-bold whitespace-nowrap ${pendingTransaction.amountColor}`}>
                   {pendingTransaction.displayAmount}
-                </div>
+                </span>
               </div>
 
-              {/* Balance Transition: Current -> Resulting */}
-              <div className="bg-white border border-gray-200/80 rounded-xl p-3 flex items-center justify-between text-xs">
-                <div>
-                  <div className="text-gray-400 text-[11px] font-medium">Current Balance</div>
-                  <div className="font-bold text-gray-700 text-sm">{pendingTransaction.currentBalance} min</div>
-                </div>
-                <div className="text-gray-400 text-base font-bold">→</div>
-                <div className="text-right">
-                  <div className="text-gray-400 text-[11px] font-medium">Resulting Balance</div>
-                  <div className="font-extrabold text-[#F59403] text-sm">{pendingTransaction.resultingBalance} min</div>
-                </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 gap-3">
+                <span className="text-gray-500 font-medium">Current Balance</span>
+                <span className="font-semibold text-gray-700 whitespace-nowrap">
+                  {pendingTransaction.currentBalance} min
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between px-3.5 py-2.5 gap-3">
+                <span className="text-gray-500 font-medium">New Balance</span>
+                <span className="font-bold text-[#F59403] whitespace-nowrap">
+                  {pendingTransaction.resultingBalance} min
+                </span>
+              </div>
+
+              <div className="flex items-start justify-between px-3.5 py-2.5 gap-3">
+                <span className="text-gray-500 font-medium shrink-0">Reason</span>
+                <span className="text-gray-700 text-right break-words max-w-[260px]">
+                  {pendingTransaction.reason || "Credit Adjustment"}
+                </span>
               </div>
             </div>
 
-            {/* Modal Actions */}
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex justify-end gap-2.5 pt-1">
               <Button
                 onClick={handleCancelConfirmation}
                 disabled={submittingTransaction}
-                className="rounded-xl h-10 px-5 font-medium border-gray-300 hover:border-gray-400 text-gray-700"
+                className="rounded-lg"
               >
-                No, Cancel
+                Cancel
               </Button>
               <Button
                 type="primary"
                 loading={submittingTransaction}
                 onClick={handleExecuteConfirmedTransaction}
-                className="bg-[#F59403] hover:bg-[#e08500] text-white border-none font-semibold rounded-xl h-10 px-6 shadow-sm"
+                className="bg-[#F59403] hover:bg-[#e08500] text-white border-none font-semibold rounded-lg"
               >
-                Yes, Confirm
+                Confirm
               </Button>
             </div>
           </div>
@@ -2299,7 +2324,14 @@ export default function AdminCreditsPage() {
                 <div>
                   <span className="text-gray-500">Session:</span>{" "}
                   <strong>
-                    #{selectedRefundReq.session_id} ({selectedRefundReq.session_duration_minutes}m)
+                    {selectedRefundReq.session_title ||
+                      (selectedRefundReq.course_name
+                        ? `${selectedRefundReq.course_name}${selectedRefundReq.subject_name ? ` — ${selectedRefundReq.subject_name}` : ""}`
+                        : "Tutoring Session")}
+                    {selectedRefundReq.session_start_at
+                      ? ` · ${dayjs(selectedRefundReq.session_start_at).format("DD MMM YYYY, hh:mm A")}`
+                      : ""}{" "}
+                    ({selectedRefundReq.session_duration_minutes}m)
                   </strong>
                 </div>
                 <div>
@@ -2333,12 +2365,11 @@ export default function AdminCreditsPage() {
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Admin Remarks{" "}
+                Admin Remarks
                 {decisionType === "REJECT" ? (
-                  <span className="text-red-500">* (Reason for rejection)</span>
-                ) : (
-                  "(Optional)"
-                )}:
+                  <> <span className="text-red-500">* (Reason for rejection)</span></>
+                ) : null}
+                :
               </label>
               <Input.TextArea
                 rows={3}

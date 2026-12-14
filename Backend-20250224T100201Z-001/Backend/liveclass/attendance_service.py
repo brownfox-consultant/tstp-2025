@@ -480,24 +480,42 @@ def finalize_session_attendance(session, actor=None, reason="normal", actual_end
         if locked_session.session_type == Session.ONE_TO_ONE:
             booked_part = locked_session.participants.filter(status=SessionParticipant.BOOKED).first()
             if booked_part and booked_part.student:
-                payable_student_minutes = student_minutes
-                # Delta between actual attended minutes and scheduled minutes
-                delta_m = payable_student_minutes - scheduled_minutes
+                from django.db.models import Q, Sum
+                from tutoring.services import format_session_credit_description
 
-                # Remove any previous intermediate adjustment for this session to remain cleanly idempotent
-                CreditLedger.objects.filter(session=locked_session).delete()
+                payable_student_minutes = student_minutes
+
+                # Preserve initial booking charges and manual entries; only replace prior auto-duration adjustments for idempotency
+                auto_adj_filter = (
+                    Q(reason__startswith="Actual attended duration adjustment") |
+                    Q(reason__startswith="Zoom session duration") |
+                    Q(reason__startswith="Extra Duration Adjustment") |
+                    Q(reason__startswith="Session Duration Refund") |
+                    Q(reason__startswith="Zoom Duration Adjustment") |
+                    Q(reason__startswith="Zoom Duration Refund")
+                )
+                CreditLedger.objects.filter(session=locked_session).filter(auto_adj_filter).delete()
                 SessionMinutesAdjustment.objects.filter(session=locked_session).delete()
+
+                existing_net = CreditLedger.objects.filter(
+                    session=locked_session,
+                    student=booked_part.student,
+                ).aggregate(total=Sum('amount'))['total'] or 0
+                prior_charged = -existing_net if existing_net != 0 else (booked_part.credits_charged or scheduled_minutes)
+
+                # Delta between actual attended minutes and prior charged minutes
+                delta_m = payable_student_minutes - prior_charged
 
                 if delta_m != 0:
                     sign_str = f"+{delta_m}" if delta_m > 0 else f"{delta_m}"
-                    reason_txt = f"Actual attended duration adjustment ({sign_str}m): Session #{locked_session.id}"
+                    audit_reason = f"Automatic Zoom duration adjustment (Charged: {prior_charged}m, Attended: {payable_student_minutes}m, Difference: {sign_str}m)"
 
                     # Log minutes adjustment
                     SessionMinutesAdjustment.objects.create(
                         session=locked_session,
-                        previous_minutes=scheduled_minutes,
+                        previous_minutes=prior_charged,
                         updated_minutes=payable_student_minutes,
-                        reason=reason_txt,
+                        reason=audit_reason,
                         adjustment_source=SessionMinutesAdjustment.SOURCE_ZOOM_AUTO,
                         scheduled_minutes=scheduled_minutes,
                         actual_minutes=payable_student_minutes,
@@ -505,13 +523,18 @@ def finalize_session_attendance(session, actor=None, reason="normal", actual_end
                         adjusted_by=actor
                     )
 
+                    minutes_detail = f"Attended: {payable_student_minutes} min, Scheduled: {scheduled_minutes} min"
                     if delta_m > 0:
-                        # Extra minutes attended: deduct additional credits
+                        # Extra minutes attended: deduct additional credits as a separate entry
                         CreditLedger.objects.create(
                             student=booked_part.student,
                             amount=-abs(delta_m),
                             entry_type=CreditLedger.SESSION_CHARGE,
-                            reason=reason_txt,
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Extra Duration Adjustment ({sign_str}m)",
+                                minutes_detail=minutes_detail,
+                            ),
                             session=locked_session,
                             created_by=actor
                         )
@@ -521,7 +544,11 @@ def finalize_session_attendance(session, actor=None, reason="normal", actual_end
                             student=booked_part.student,
                             amount=abs(delta_m),
                             entry_type=CreditLedger.REFUND,
-                            reason=reason_txt,
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Session Duration Refund ({sign_str}m)",
+                                minutes_detail=minutes_detail,
+                            ),
                             session=locked_session,
                             created_by=actor
                         )

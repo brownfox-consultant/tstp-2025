@@ -3093,7 +3093,7 @@ export default function AdminFacultyPayoutsPage() {
               {/* Admin Note */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Remarks / Admin Note (Optional)
+                  Remarks / Admin Note
                 </label>
                 <TextArea
                   rows={2}
@@ -3107,7 +3107,7 @@ export default function AdminFacultyPayoutsPage() {
               {/* Receipt Upload */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Upload Payment Proof Receipt (Optional)
+                  Upload Payment Proof Receipt
                 </label>
                 <Upload
                   beforeUpload={() => false}
@@ -3299,7 +3299,7 @@ export default function AdminFacultyPayoutsPage() {
                 {/* Admin Note */}
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Remarks / Admin Note (Optional)
+                    Remarks / Admin Note
                   </label>
                   <TextArea
                     rows={2}
@@ -3313,7 +3313,7 @@ export default function AdminFacultyPayoutsPage() {
                 {/* Receipt Upload */}
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Upload Payment Proof Receipt (Optional)
+                    Upload Payment Proof Receipt
                   </label>
                   <Upload
                     beforeUpload={() => false}

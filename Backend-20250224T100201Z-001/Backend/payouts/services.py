@@ -777,12 +777,18 @@ def adjust_session_completed_minutes(session, new_minutes, reason, admin_user, a
                     credits_delta = abs(delta_m)
 
             if credits_delta > 0:
+                from tutoring.services import format_session_credit_description
+                minutes_detail = f"{new_minutes_val} min (Previous: {previous_minutes} min)"
                 if delta_m > 0:
                     CreditLedger.objects.create(
                         student=student_user,
                         amount=-credits_delta,
                         entry_type=CreditLedger.SESSION_CHARGE,
-                        reason=f"Manual session duration adjustment ({sign_str}m): Session #{session.id}",
+                        reason=format_session_credit_description(
+                            session,
+                            action=f"Manual Duration Adjustment ({sign_str}m)",
+                            minutes_detail=minutes_detail,
+                        ),
                         session=session,
                         created_by=admin_user
                     )
@@ -791,7 +797,11 @@ def adjust_session_completed_minutes(session, new_minutes, reason, admin_user, a
                         student=student_user,
                         amount=credits_delta,
                         entry_type=CreditLedger.REFUND,
-                        reason=f"Manual session duration refund ({sign_str}m): Session #{session.id}",
+                        reason=format_session_credit_description(
+                            session,
+                            action=f"Manual Duration Refund ({sign_str}m)",
+                            minutes_detail=minutes_detail,
+                        ),
                         session=session,
                         created_by=admin_user
                     )

@@ -355,20 +355,86 @@ def add_holiday(actor, date_val, name=""):
     return holiday
 
 
+def _ensure_before_leave_day(leave):
+    """Raise UNAUTHORIZED_ACTION if leave starts today or in the past (local timezone)."""
+    tz = timezone.get_current_timezone()
+    now = timezone.now()
+    if timezone.localdate(leave.start_at, tz) <= timezone.localdate(now, tz):
+        raise AvailabilityServiceException(
+            UNAUTHORIZED_ACTION,
+            "Leaves cannot be edited or deleted on or after the leave date."
+        )
+
+
+def update_leave(actor, leave, start_at, end_at, all_day=False, reason=""):
+    """
+    Updates an existing faculty leave.
+    Only the faculty member who owns the leave can edit it, and only strictly before its leave date.
+    Administrators cannot edit leaves.
+    """
+    if is_admin_user(actor):
+        raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "Administrators cannot edit leaves.")
+
+    if not (is_faculty_user(actor) and leave.faculty_id == actor.id):
+        raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "You are not authorized to edit this leave.")
+
+    _ensure_before_leave_day(leave)
+
+    tz = timezone.get_current_timezone()
+    if timezone.is_naive(start_at):
+        start_at = timezone.make_aware(start_at, tz)
+    if timezone.is_naive(end_at):
+        end_at = timezone.make_aware(end_at, tz)
+
+    if all_day:
+        start_local = timezone.localtime(start_at, tz)
+        end_local = timezone.localtime(end_at, tz)
+        start_date = start_local.date()
+        end_date = end_local.date()
+        if start_date > end_date:
+            raise AvailabilityServiceException(INVALID_HOURS, "Leave start date must be before or equal to end date.")
+
+        start_at = timezone.make_aware(datetime.datetime.combine(start_date, datetime.time.min), tz)
+        end_at = timezone.make_aware(datetime.datetime.combine(end_date + timedelta(days=1), datetime.time.min), tz)
+
+    if end_at <= start_at:
+        raise AvailabilityServiceException(INVALID_HOURS, "Leave end must be after start.")
+
+    now = timezone.now()
+    if end_at <= now:
+        raise AvailabilityServiceException(PAST_LEAVE, "Leave end time must be in the future.")
+
+    overlapping = FacultyLeave.objects.filter(
+        faculty=leave.faculty,
+        start_at__lt=end_at,
+        end_at__gt=start_at
+    ).exclude(id=leave.id).exists()
+    if overlapping:
+        raise AvailabilityServiceException(LEAVE_OVERLAP, "This leave period overlaps with an existing leave.")
+
+    leave.start_at = start_at
+    leave.end_at = end_at
+    leave.all_day = all_day
+    leave.reason = (reason or '').strip()
+    leave.save(update_fields=['start_at', 'end_at', 'all_day', 'reason'])
+
+    cancelled_list = cancel_sessions_for_faculty_leave(leave, actor=actor)
+    leave.cancelled_sessions_count = len(cancelled_list)
+
+    return leave
+
+
 def delete_leave(actor, leave):
     """
     Deletes a leave.
-    Admin can delete any leave.
-    Faculty can delete only their own leave, provided it has not fully ended.
+    Only the faculty member who owns the leave can delete it, and only strictly before its leave date.
+    Administrators cannot delete leaves.
     """
     if is_admin_user(actor):
-        leave.delete()
-        return True
+        raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "Administrators cannot delete leaves.")
 
     if is_faculty_user(actor) and leave.faculty_id == actor.id:
-        now = timezone.now()
-        if leave.end_at <= now:
-            raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "Past leaves cannot be deleted by faculty.")
+        _ensure_before_leave_day(leave)
         leave.delete()
         return True
 
@@ -664,17 +730,62 @@ def add_student_leave(actor, student, start_at, end_at, all_day=False, reason=""
     return leave
 
 
+def update_student_leave(actor, leave, start_at, end_at, all_day=False, reason=""):
+    """
+    Updates an existing student leave.
+    Only the student who owns the leave can edit it, and only strictly before its leave date.
+    Administrators cannot edit student leaves.
+    """
+    if is_admin_user(actor):
+        raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "Administrators cannot edit student leaves.")
+
+    if not (is_student_user(actor) and leave.student_id == actor.id):
+        raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "You are not authorized to edit this leave.")
+
+    _ensure_before_leave_day(leave)
+
+    tz = timezone.get_current_timezone()
+    if timezone.is_naive(start_at):
+        start_at = timezone.make_aware(start_at, tz)
+    if timezone.is_naive(end_at):
+        end_at = timezone.make_aware(end_at, tz)
+
+    if end_at <= start_at:
+        raise AvailabilityServiceException(INVALID_HOURS, "Leave end_at must be strictly greater than start_at.")
+
+    now = timezone.now()
+    if end_at <= now:
+        raise AvailabilityServiceException(PAST_LEAVE, "Leave end time must be in the future.")
+
+    if StudentLeave.objects.filter(
+        student=leave.student,
+        start_at__lt=end_at,
+        end_at__gt=start_at
+    ).exclude(id=leave.id).exists():
+        raise AvailabilityServiceException(LEAVE_OVERLAP, "A student leave already covers this time range.")
+
+    leave.start_at = start_at
+    leave.end_at = end_at
+    leave.all_day = all_day
+    leave.reason = (reason or '').strip()
+    leave.save(update_fields=['start_at', 'end_at', 'all_day', 'reason'])
+    return leave
+
+
 def delete_student_leave(actor, leave):
     """
     Deletes a student leave.
-    Admin and Faculty can delete. Student can delete their own.
+    Only the student who owns the leave can delete it, and only strictly before its leave date.
+    Administrators cannot delete student leaves.
     """
-    if is_admin_user(actor) or is_faculty_user(actor):
-        leave.delete()
-        return True
+    if is_admin_user(actor):
+        raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "Administrators cannot delete student leaves.")
+
     if is_student_user(actor) and leave.student_id == actor.id:
+        _ensure_before_leave_day(leave)
         leave.delete()
         return True
+
     raise AvailabilityServiceException(UNAUTHORIZED_ACTION, "You are not authorized to delete this leave.")
 
 

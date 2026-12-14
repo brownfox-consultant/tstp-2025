@@ -103,6 +103,7 @@ export default function AdminStudentAvailabilityPage() {
               studentId={selectedStudentId}
               studentName={selectedStudent ? (selectedStudent.name || selectedStudent.email) : ""}
               canManage={true}
+              canEditDelete={false}
             />
           ) : (
             <Card style={{ borderRadius: 8, textAlign: "center", padding: 40 }}>

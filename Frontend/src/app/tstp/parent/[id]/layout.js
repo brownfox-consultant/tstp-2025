@@ -28,6 +28,7 @@ import {
   CalendarOutlined,
   VideoCameraOutlined,
   WalletOutlined,
+  TrophyOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -48,6 +49,11 @@ const getParentMenuItems = (tab) => [
     icon: <WalletOutlined />,
     label: "Credits",
   },
+  // {
+  //   key: "leaderboard",
+  //   icon: <TrophyOutlined />,
+  //   label: "Leaderboard Gamification",
+  // },
   {
     key: "availability",
     icon: <ClockCircleOutlined />,

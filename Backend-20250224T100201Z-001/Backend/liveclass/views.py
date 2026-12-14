@@ -1311,8 +1311,9 @@ class SessionAttendanceReopenView(APIView):
         from liveclass.attendance_service import reopen_session, AttendanceServiceException
         try:
             reopened = reopen_session(session, request.user, reason)
+            session_label = (getattr(reopened, 'title', '') or '').strip() or "Session"
             return Response({
-                "message": f"Session #{reopened.id} has been reopened successfully.",
+                "message": f"{session_label} ({timezone.localtime(reopened.start_at).strftime('%d %b %Y, %I:%M %p') if reopened.start_at else ''}) has been reopened successfully.",
                 "session_id": reopened.id,
                 "status": reopened.status
             }, status=status.HTTP_200_OK)

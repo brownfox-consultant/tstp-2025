@@ -59,6 +59,13 @@ export const createLeave = (data) => {
   });
 };
 
+export const updateLeave = (leaveId, data) => {
+  return axios.patch(`${AVAILABILITY_LEAVES}${leaveId}/`, data, {
+    withCredentials: true,
+    headers: getCsrfHeaders(),
+  });
+};
+
 export const deleteLeave = (leaveId) => {
   return axios.delete(`${AVAILABILITY_LEAVES}${leaveId}/`, {
     withCredentials: true,
@@ -129,6 +136,13 @@ export const getStudentLeaves = (studentId = null, fromDate = null, toDate = nul
 
 export const createStudentLeave = (data) => {
   return axios.post(AVAILABILITY_STUDENT_LEAVES, data, {
+    withCredentials: true,
+    headers: getCsrfHeaders(),
+  });
+};
+
+export const updateStudentLeave = (leaveId, data) => {
+  return axios.patch(`${AVAILABILITY_STUDENT_LEAVES}${leaveId}/`, data, {
     withCredentials: true,
     headers: getCsrfHeaders(),
   });

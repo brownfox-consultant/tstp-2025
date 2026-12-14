@@ -137,7 +137,9 @@ function cleanSpeechToTextContent(raw) {
  * - onSessionUpdated?: () => void
  */
 export default function LiveClassPanel({ session, role = "admin", onSessionUpdated, noCard = false, hideZoomActions = false }) {
-  const viewerIsAdmin = String(role || "").toLowerCase() === "admin";
+  const [viewerIsAdmin, setViewerIsAdmin] = useState(
+    () => String(role || "").toLowerCase() === "admin"
+  );
   const [viewerName, setViewerName] = useState("");
   const [loading, setLoading] = useState(true);
   const [liveData, setLiveData] = useState(null);
@@ -148,8 +150,10 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
       window.localStorage.getItem("name") ||
       window.localStorage.getItem("email") ||
       "";
+    const storedRole = String(window.localStorage.getItem("role_name") || "").toLowerCase();
     setViewerName(storedName.trim());
-  }, []);
+    setViewerIsAdmin(String(role || "").toLowerCase() === "admin" || storedRole === "admin");
+  }, [role]);
   const [starting, setStarting] = useState(false);
   const [joining, setJoining] = useState(false);
   const [retrying, setRetrying] = useState(false);

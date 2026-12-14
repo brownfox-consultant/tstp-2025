@@ -56,9 +56,13 @@ export const GlobalContextProvider = ({ children }) => {
   // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
   useEffect(() => {
-    getRoles().then((res) => {
-      setRoles(res.data);
-    });
+    getRoles()
+      .then((res) => {
+        setRoles(res?.data || []);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch roles:", err?.message || err);
+      });
   }, []);
 
   useEffect(() => {

@@ -69,10 +69,7 @@ export default function EventDetailModal({
   const canCancel =
     isScheduled &&
     (role === "admin" ||
-      (role === "faculty" && session.faculty_id === currentUserId) ||
-      (role === "student" &&
-        session.session_type === "ONE_TO_ONE" &&
-        session.participants?.some((p) => p.student_id === currentUserId)));
+      (role === "faculty" && session.faculty_id === currentUserId));
 
   const dateStr = session.start_at
     ? dayjs(session.start_at).format("dddd, DD MMMM YYYY")
@@ -515,7 +512,7 @@ export default function EventDetailModal({
             placeholder={
               role === "student" && session.session_type === "ONE_TO_ONE"
                 ? "Please enter the reason for cancellation (required)"
-                : "Reason for cancellation (optional)"
+                : "Reason for cancellation"
             }
             value={cancelReason}
             onChange={(e) => {

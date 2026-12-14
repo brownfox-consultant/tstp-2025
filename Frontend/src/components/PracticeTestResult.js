@@ -20,6 +20,7 @@ import MathContent from "./MathContent";
 import GridInOptions from "./question-list/gridin-options";
 import Loading from "@/app/loading";
 import RaiseDoubtModal from "./RaiseDoubtModal_qutions_review_model";
+import ResultStarsBanner from "@/components/stars/ResultStarsBanner";
 
 import { alphatbetArray, timeInMMSS } from "@/utils/utils";
 import { 
@@ -228,6 +229,7 @@ function PracticeTestResult() {
         </div>
 
         <Skeleton active loading={skeletonLoading}>
+          <ResultStarsBanner practiceTestId={practice_test_id} />
           {/* ======================================================
               HEADER / SCORE SECTION
           ====================================================== */}

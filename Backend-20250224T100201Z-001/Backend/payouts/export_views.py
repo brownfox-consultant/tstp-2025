@@ -133,7 +133,7 @@ class AdminPayoutExportView(APIView):
             headers = [
                 "Payout Month",
                 "Faculty Name",
-                "Session ID",
+                "Session Name",
                 "Course & Subject",
                 "Session Type",
                 "Session Date",
@@ -146,10 +146,15 @@ class AdminPayoutExportView(APIView):
                 fac = line.payout.faculty
                 rate = line.payout.hourly_rate_snapshot or Decimal("0.00")
                 line_amt = round(float(rate) / 60.0 * float(line.minutes or 0), 2)
+                session_name = (
+                    (getattr(line.session, "title", "") or "").strip()
+                    if line.session
+                    else ""
+                ) or line.course_subject_name or "Tutoring Session"
                 rows.append([
                     line.payout.month,
                     fac.name or fac.email,
-                    line.session_id or "",
+                    session_name,
                     line.course_subject_name or "",
                     line.session_type or "",
                     line.session_date.strftime("%Y-%m-%d") if line.session_date else "",
@@ -223,7 +228,7 @@ class AdminPayoutExportView(APIView):
                 "Payout Month",
                 "Faculty Name",
                 "Deduction Type",
-                "Session ID",
+                "Session Name",
                 "Course & Subject",
                 "Session Date",
                 "Deducted Minutes",
@@ -235,11 +240,16 @@ class AdminPayoutExportView(APIView):
                 fac = line.payout.faculty
                 rate = line.payout.hourly_rate_snapshot or Decimal("0.00")
                 ded_amt = round(float(rate) / 60.0 * float(line.minutes or 0), 2)
+                session_name = (
+                    (getattr(line.session, "title", "") or "").strip()
+                    if line.session
+                    else ""
+                ) or line.course_subject_name or "Tutoring Session"
                 rows.append([
                     line.payout.month,
                     fac.name or fac.email,
                     line.get_line_type_display(),
-                    line.session_id or "",
+                    session_name,
                     line.course_subject_name or "",
                     line.session_date.strftime("%Y-%m-%d") if line.session_date else "",
                     line.minutes,

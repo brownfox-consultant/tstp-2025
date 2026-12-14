@@ -53,6 +53,13 @@ class CreateLeaveSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
 
 
+class UpdateLeaveSerializer(serializers.Serializer):
+    start_at = serializers.DateTimeField()
+    end_at = serializers.DateTimeField()
+    all_day = serializers.BooleanField(default=False)
+    reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+
+
 class InstituteHolidaySerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source='created_by.name', read_only=True)
 
@@ -95,6 +102,13 @@ class StudentLeaveSerializer(serializers.ModelSerializer):
 
 class CreateStudentLeaveSerializer(serializers.Serializer):
     student_id = serializers.IntegerField(required=False)
+    start_at = serializers.DateTimeField()
+    end_at = serializers.DateTimeField()
+    all_day = serializers.BooleanField(default=False)
+    reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+
+
+class UpdateStudentLeaveSerializer(serializers.Serializer):
     start_at = serializers.DateTimeField()
     end_at = serializers.DateTimeField()
     all_day = serializers.BooleanField(default=False)

@@ -63,6 +63,81 @@ def get_balance(student):
     return result or 0
 
 
+def _format_session_name_date(session, tz=None):
+    """Build a human-readable session name and date label without exposing internal session IDs."""
+    if not session:
+        return "Scheduled Session"
+    title = (getattr(session, 'title', '') or '').strip()
+    cs = getattr(session, 'course_subject', None)
+    course_name = getattr(getattr(cs, 'course', None), 'name', '') if cs else ''
+    subject_name = getattr(getattr(cs, 'subject', None), 'name', '') if cs else ''
+    if course_name and subject_name:
+        cs_label = f"{course_name} - {subject_name}"
+    else:
+        cs_label = course_name or subject_name
+    name = title or cs_label or "Tutoring Session"
+    start_at = getattr(session, 'start_at', None)
+    if start_at:
+        dt = start_at.astimezone(tz) if tz else timezone.localtime(start_at)
+        return f"{name} ({dt.strftime('%d %b %Y, %I:%M %p')})"
+    return name
+
+
+def format_session_credit_description(
+    session,
+    action=None,
+    minutes=None,
+    minutes_detail=None,
+    series_seq=None,
+    series_total=None,
+):
+    """
+    Build a readable CreditLedger description containing session title,
+    session type (including recurring sequence), course-subject, and minutes,
+    without exposing internal session IDs.
+    """
+    if not session:
+        return (action or "Session credit entry")[:255]
+
+    session_type_label = "1 on 1 Session" if session.session_type == Session.ONE_TO_ONE else "Group Session"
+
+    if series_seq is None or series_total is None:
+        from .models import SessionSeriesOccurrence
+        occ = SessionSeriesOccurrence.objects.filter(session_id=session.id).select_related('series').first()
+        if occ:
+            series_seq = occ.sequence
+            series_total = SessionSeriesOccurrence.objects.filter(series_id=occ.series_id).count()
+
+    if series_seq and series_total:
+        type_label = f"Recurring {session_type_label} ({series_seq}/{series_total})"
+    else:
+        type_label = session_type_label
+
+    title = (getattr(session, 'title', '') or '').strip()
+
+    cs = getattr(session, 'course_subject', None)
+    course_name = getattr(getattr(cs, 'course', None), 'name', '') if cs else ''
+    subject_name = getattr(getattr(cs, 'subject', None), 'name', '') if cs else ''
+    if course_name and subject_name:
+        cs_label = f"{course_name} - {subject_name}"
+    else:
+        cs_label = course_name or subject_name
+
+    if minutes_detail:
+        min_label = minutes_detail
+    else:
+        resolved_mins = minutes if minutes is not None else getattr(session, 'scheduled_minutes', 0)
+        if (not resolved_mins) and getattr(session, 'start_at', None) and getattr(session, 'end_at', None):
+            resolved_mins = int(round((session.end_at - session.start_at).total_seconds() / 60.0))
+        min_label = f"{int(resolved_mins)} min" if resolved_mins else ""
+
+    parts = [p for p in [title, type_label, cs_label, min_label] if p]
+    body = " | ".join(parts)
+    if action:
+        return f"{action}: {body}"[:255]
+    return body[:255]
+
+
 def grant_opening_credits(student, amount=DEFAULT_OPENING_CREDITS):
     """
     Grants the initial credits to a 1:1 student.
@@ -127,8 +202,11 @@ def adjust(admin, student, amount=None, set_balance_to=None, reason=None, entry_
     Accepts either signed amount or set_balance_to (exactly one).
     Mandatory reason required.
     Balance must never be negative.
-    Supports entry_type (e.g. PURCHASE, ADMIN_ADJUSTMENT).
+    Amount / target balance cannot exceed 60,000 minutes.
+    Supports entry_type (e.g. PURCHASE, ADMIN_ADJUSTMENT) and dispatches student email notification.
     """
+    MAX_CREDIT_TX_AMOUNT = 60000
+
     if (amount is None and set_balance_to is None) or (amount is not None and set_balance_to is not None):
         raise TutoringServiceException(
             "INVALID_PARAMETERS",
@@ -139,6 +217,18 @@ def adjust(admin, student, amount=None, set_balance_to=None, reason=None, entry_
         raise TutoringServiceException(
             "REASON_REQUIRED",
             "A reason is mandatory for credit adjustments."
+        )
+
+    if set_balance_to is not None and set_balance_to > MAX_CREDIT_TX_AMOUNT:
+        raise TutoringServiceException(
+            "INVALID_AMOUNT",
+            "Target credit balance cannot exceed 60,000 minutes."
+        )
+
+    if amount is not None and (amount == 0 or abs(amount) > MAX_CREDIT_TX_AMOUNT):
+        raise TutoringServiceException(
+            "INVALID_AMOUNT",
+            "Credit amount must be between 1 and 60,000 minutes."
         )
 
     student_id = student.id if hasattr(student, 'id') else student
@@ -155,6 +245,7 @@ def adjust(admin, student, amount=None, set_balance_to=None, reason=None, entry_
                     "Credit balance cannot be set to a negative number."
                 )
             delta = set_balance_to - current_balance
+            action_type = "SET_BALANCE"
         else:
             delta = amount
             if current_balance + delta < 0:
@@ -162,6 +253,12 @@ def adjust(admin, student, amount=None, set_balance_to=None, reason=None, entry_
                     INSUFFICIENT_CREDITS,
                     f"Deduction exceeds balance. Current: {current_balance}, Attempted change: {delta}."
                 )
+            if delta < 0:
+                action_type = "DEDUCT"
+            elif entry_type == CreditLedger.PURCHASE:
+                action_type = "PURCHASE"
+            else:
+                action_type = "BONUS"
 
         if delta == 0:
             return current_balance
@@ -170,14 +267,45 @@ def adjust(admin, student, amount=None, set_balance_to=None, reason=None, entry_
         if chosen_entry_type not in dict(CreditLedger.ENTRY_TYPE_CHOICES):
             chosen_entry_type = CreditLedger.ADMIN_ADJUSTMENT
 
-        CreditLedger.objects.create(
+        clean_reason = str(reason).strip()
+        ledger = CreditLedger.objects.create(
             student=student_user,
             amount=delta,
             entry_type=chosen_entry_type,
-            reason=reason.strip(),
+            reason=clean_reason,
             created_by=admin
         )
-        return current_balance + delta
+        new_balance = current_balance + delta
+
+        def _send_credit_email(
+            eid=uuid.uuid4().hex,
+            stu_id=student_user.id,
+            adm_id=getattr(admin, 'id', None),
+            act=action_type,
+            amt=delta,
+            prev_b=current_balance,
+            new_b=new_balance,
+            rsn=clean_reason,
+            led_id=ledger.id,
+        ):
+            try:
+                from notification_manager.session_email_tasks import send_credit_transaction_email_task
+                send_credit_transaction_email_task.delay(
+                    event_id=eid,
+                    student_id=stu_id,
+                    admin_id=adm_id,
+                    action_type=act,
+                    amount_delta=amt,
+                    previous_balance=prev_b,
+                    new_balance=new_b,
+                    reason=rsn,
+                    ledger_id=led_id,
+                )
+            except Exception as e:
+                logger.warning(f"Could not queue credit transaction email for student {stu_id}: {e}")
+
+        transaction.on_commit(_send_credit_email)
+        return new_balance
 
 
 def calculate_one_to_one_credits(duration_minutes):
@@ -361,7 +489,7 @@ def check_occurrence_overlaps(session_type, faculty, course_subject, student_use
         if prior_session:
             violations.append({
                 'code': 'FACULTY_REST_PERIOD',
-                'message': f"Faculty requires a 15-minute rest period after Session #{prior_session.id}.",
+                'message': f"Faculty requires a 15-minute rest period after {_format_session_name_date(prior_session)}.",
                 'extra_data': {}
             })
         next_session = Session.objects.filter(
@@ -373,7 +501,7 @@ def check_occurrence_overlaps(session_type, faculty, course_subject, student_use
         if next_session:
             violations.append({
                 'code': 'FACULTY_REST_PERIOD',
-                'message': f"Faculty requires a 15-minute rest period before Session #{next_session.id}.",
+                'message': f"Faculty requires a 15-minute rest period before {_format_session_name_date(next_session)}.",
                 'extra_data': {}
             })
 
@@ -611,7 +739,7 @@ def book_one_to_one(student, course_subject_id, faculty_id, start_at, mode, loca
             student=locked_student,
             amount=-credits_to_charge,
             entry_type=CreditLedger.SESSION_CHARGE,
-            reason=f"1 on 1 Session ({duration_minutes}m) with {locked_faculty.name}: {course_subject.course.name} - {course_subject.subject.name}",
+            reason=format_session_credit_description(session, minutes=duration_minutes),
             session=session,
             created_by=booked_by or locked_student
         )
@@ -712,7 +840,11 @@ def cancel_session(actor, session, reason="", source=None, series_id=None):
                         student=participant.student,
                         amount=amount_to_refund,
                         entry_type=CreditLedger.REFUND,
-                        reason=f"Compensating refund for cancelled {locked_session.session_type.lower()} session {locked_session.id}: {reason or 'Cancelled'}",
+                        reason=format_session_credit_description(
+                            locked_session,
+                            action="Cancelled Session Refund",
+                            minutes=amount_to_refund,
+                        ),
                         session=locked_session,
                         created_by=actor
                     )
@@ -1001,7 +1133,7 @@ def add_participant(admin, session, student, credits=None, source="MANUAL_ADD", 
                 student=locked_student,
                 amount=-charge_val,
                 entry_type=CreditLedger.SESSION_CHARGE,
-                reason=f"Group Session: {locked_session.course_subject.course.name} - {locked_session.course_subject.subject.name}",
+                reason=format_session_credit_description(locked_session, minutes=duration_minutes if credits is None else charge_val),
                 session=locked_session,
                 created_by=admin
             )
@@ -1033,7 +1165,12 @@ def remove_participant(admin, session, student, source=None, series_id=None):
     student_id = student.id if hasattr(student, 'id') else int(student)
 
     with transaction.atomic():
-        participant = SessionParticipant.objects.select_for_update().filter(session_id=session_id, student_id=student_id).first()
+        participant = (
+            SessionParticipant.objects.select_for_update()
+            .select_related('session__course_subject__course', 'session__course_subject__subject')
+            .filter(session_id=session_id, student_id=student_id)
+            .first()
+        )
         if not participant or participant.status == SessionParticipant.CANCELLED:
             return participant
 
@@ -1045,7 +1182,11 @@ def remove_participant(admin, session, student, source=None, series_id=None):
                 student_id=student_id,
                 amount=participant.credits_charged,
                 entry_type=CreditLedger.REFUND,
-                reason=f"Refund: removed from group session {session_id}",
+                reason=format_session_credit_description(
+                    participant.session,
+                    action="Removed from Group Session Refund",
+                    minutes=participant.credits_charged,
+                ),
                 session_id=session_id,
                 created_by=admin
             )
@@ -1472,6 +1613,7 @@ def get_faculty_slots(faculty_id, date_obj, duration_minutes=15, course_subject_
 
                     occupied_info = {
                         "session_id": s.id,
+                        "title": (getattr(s, "title", "") or "").strip(),
                         "session_type": s.session_type,
                         "course_name": s.course_subject.course.name if s.course_subject and s.course_subject.course else "",
                         "subject_name": s.course_subject.subject.name if s.course_subject and s.course_subject.subject else "",
@@ -1479,6 +1621,7 @@ def get_faculty_slots(faculty_id, date_obj, duration_minutes=15, course_subject_
                         "student_name": student_summary,
                         "mode": s.mode,
                         "location": s.location or "",
+                        "session_date": s.start_at.astimezone(tz).strftime("%d %b %Y"),
                         "start_time": s.start_at.astimezone(tz).strftime("%I:%M %p"),
                         "end_time": s.end_at.astimezone(tz).strftime("%I:%M %p"),
                         "conflict_reason": conflict_reason,
@@ -1500,11 +1643,13 @@ def get_faculty_slots(faculty_id, date_obj, duration_minutes=15, course_subject_
                     fac_name = s.faculty.name or s.faculty.email if s.faculty else "Faculty"
                     if cand_start < s.end_at + rest_gap and cand_start >= s.end_at:
                         slot_status = "FACULTY_REST"
-                        conflict_reason = f"Faculty {fac_name} rest period (15m after Session #{s.id})"
+                        conflict_reason = f"Faculty {fac_name} rest period (15m after {_format_session_name_date(s, tz)})"
                         occupied_info = {
                             "session_id": s.id,
+                            "title": (getattr(s, "title", "") or "").strip(),
                             "session_type": "FACULTY_REST",
                             "faculty_name": fac_name,
+                            "session_date": s.start_at.astimezone(tz).strftime("%d %b %Y"),
                             "start_time": s.end_at.astimezone(tz).strftime("%I:%M %p"),
                             "end_time": (s.end_at + rest_gap).astimezone(tz).strftime("%I:%M %p"),
                             "conflict_reason": conflict_reason,
@@ -1513,11 +1658,13 @@ def get_faculty_slots(faculty_id, date_obj, duration_minutes=15, course_subject_
                         break
                     elif cand_end > s.start_at - rest_gap and cand_end <= s.start_at:
                         slot_status = "FACULTY_REST"
-                        conflict_reason = f"Faculty {fac_name} rest period (15m before Session #{s.id})"
+                        conflict_reason = f"Faculty {fac_name} rest period (15m before {_format_session_name_date(s, tz)})"
                         occupied_info = {
                             "session_id": s.id,
+                            "title": (getattr(s, "title", "") or "").strip(),
                             "session_type": "FACULTY_REST",
                             "faculty_name": fac_name,
+                            "session_date": s.start_at.astimezone(tz).strftime("%d %b %Y"),
                             "start_time": (s.start_at - rest_gap).astimezone(tz).strftime("%I:%M %p"),
                             "end_time": s.start_at.astimezone(tz).strftime("%I:%M %p"),
                             "conflict_reason": conflict_reason,
@@ -1620,12 +1767,14 @@ def get_faculty_slots(faculty_id, date_obj, duration_minutes=15, course_subject_
 
                             concurrent_sessions_list.append({
                                 "session_id": s.id,
+                                "title": (getattr(s, "title", "") or "").strip(),
                                 "session_type": s.session_type,
                                 "course_name": c_name,
                                 "subject_name": sub_name,
                                 "faculty_name": fac_name,
                                 "student_name": student_summary,
                                 "host_email": host_email or "",
+                                "session_date": s.start_at.astimezone(tz).strftime("%d %b %Y"),
                                 "start_time": s.start_at.astimezone(tz).strftime("%I:%M %p"),
                                 "end_time": s.end_at.astimezone(tz).strftime("%I:%M %p"),
                                 "mode": s.mode,
@@ -1929,6 +2078,7 @@ def get_session_conflicts(user=None, faculty_id=None):
         if holiday:
             conflicts.append({
                 "session_id": s.id,
+                "session_title": (getattr(s, "title", "") or "").strip(),
                 "session_type": s.session_type,
                 "faculty_id": s.faculty_id,
                 "faculty_name": s.faculty.name or s.faculty.email,
@@ -1950,6 +2100,7 @@ def get_session_conflicts(user=None, faculty_id=None):
         if leave:
             conflicts.append({
                 "session_id": s.id,
+                "session_title": (getattr(s, "title", "") or "").strip(),
                 "session_type": s.session_type,
                 "faculty_id": s.faculty_id,
                 "faculty_name": s.faculty.name or s.faculty.email,
@@ -1975,6 +2126,7 @@ def get_session_conflicts(user=None, faculty_id=None):
             if not inside:
                 conflicts.append({
                     "session_id": s.id,
+                    "session_title": (getattr(s, "title", "") or "").strip(),
                     "session_type": s.session_type,
                     "faculty_id": s.faculty_id,
                     "faculty_name": s.faculty.name or s.faculty.email,
@@ -2290,7 +2442,7 @@ def reschedule_session(
             if prior_session:
                 raise TutoringServiceException(
                     "FACULTY_REST_PERIOD",
-                    f"Faculty requires a 15-minute rest period after Session #{prior_session.id}."
+                    f"Faculty requires a 15-minute rest period after {_format_session_name_date(prior_session)}."
                 )
             next_session = Session.objects.filter(
                 faculty=target_faculty,
@@ -2301,7 +2453,7 @@ def reschedule_session(
             if next_session:
                 raise TutoringServiceException(
                     "FACULTY_REST_PERIOD",
-                    f"Faculty requires a 15-minute rest period before Session #{next_session.id}."
+                    f"Faculty requires a 15-minute rest period before {_format_session_name_date(next_session)}."
                 )
 
         # Overlapping booked FacultyTimeSlots
@@ -2428,7 +2580,11 @@ def reschedule_session(
                             student=p.student,
                             amount=-delta,
                             entry_type=entry_type,
-                            reason=f"Group Session duration extension ({current_duration}m -> {duration_minutes}m): {locked_session.course_subject.course.name} - {locked_session.course_subject.subject.name}",
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Duration Extension (+{delta}m)",
+                                minutes_detail=f"{current_duration} min -> {duration_minutes} min",
+                            ),
                             session=locked_session,
                             created_by=actor
                         )
@@ -2442,7 +2598,11 @@ def reschedule_session(
                             student=p.student,
                             amount=refund_amount,
                             entry_type=entry_type,
-                            reason=f"Group Session duration reduction ({current_duration}m -> {duration_minutes}m): {locked_session.course_subject.course.name} - {locked_session.course_subject.subject.name}",
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Duration Reduction ({delta}m)",
+                                minutes_detail=f"{current_duration} min -> {duration_minutes} min",
+                            ),
                             session=locked_session,
                             created_by=actor
                         )
@@ -2481,7 +2641,11 @@ def reschedule_session(
                             student=p.student,
                             amount=-delta,
                             entry_type=entry_type,
-                            reason=f"1 on 1 Session duration extension ({current_duration}m -> {duration_minutes}m): {locked_session.course_subject.course.name} - {locked_session.course_subject.subject.name}",
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Duration Extension (+{delta}m)",
+                                minutes_detail=f"{current_duration} min -> {duration_minutes} min",
+                            ),
                             session=locked_session,
                             created_by=actor
                         )
@@ -2495,7 +2659,11 @@ def reschedule_session(
                             student=p.student,
                             amount=refund_amount,
                             entry_type=entry_type,
-                            reason=f"1 on 1 Session duration reduction ({current_duration}m -> {duration_minutes}m): {locked_session.course_subject.course.name} - {locked_session.course_subject.subject.name}",
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Duration Reduction ({delta}m)",
+                                minutes_detail=f"{current_duration} min -> {duration_minutes} min",
+                            ),
                             session=locked_session,
                             created_by=actor
                         )
@@ -2618,7 +2786,11 @@ def mark_session_completed(session, actor=None, allow_early=False):
                     student=student_user,
                     amount=-participant.credits_charged,
                     entry_type=CreditLedger.SESSION_CHARGE,
-                    reason=f"Session completion charge: {locked_session.session_type} session #{locked_session.id}",
+                    reason=format_session_credit_description(
+                        locked_session,
+                        action="Completed Session Charge",
+                        minutes=participant.credits_charged,
+                    ),
                     session=locked_session,
                     created_by=actor
                 )
@@ -2800,7 +2972,11 @@ def decide_session_refund_request(admin_user, refund_request_id, decision, admin
                 student=locked_student,
                 amount=refund_req.refund_credits,
                 entry_type=CreditLedger.REFUND,
-                reason=f"Refund approved for Session #{refund_req.session_id} ({refund_req.requested_minutes}m): {clean_remarks or refund_req.reason}"[:255],
+                reason=format_session_credit_description(
+                    refund_req.session,
+                    action="Approved Refund",
+                    minutes_detail=f"{refund_req.requested_minutes} min ({clean_remarks or refund_req.reason})",
+                ) if refund_req.session else f"Approved Refund ({refund_req.requested_minutes} min): {clean_remarks or refund_req.reason}"[:255],
                 session=refund_req.session,
                 created_by=admin_user
             )

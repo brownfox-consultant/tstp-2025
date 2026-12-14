@@ -450,11 +450,17 @@ def create_series(actor, data):
                     credits_charged=charge_amt,
                 )
                 if charge_amt > 0:
+                    from .services import format_session_credit_description
                     CreditLedger.objects.create(
                         student=stu,
                         amount=-charge_amt,
                         entry_type=CreditLedger.SESSION_CHARGE,
-                        reason=f"Recurring {session_label} ({seq_idx}/{len(valid_occurrences)}, {ctx['duration_minutes']}m) with {faculty.name or faculty.email}: {cs.course.name} - {cs.subject.name}",
+                        reason=format_session_credit_description(
+                            session,
+                            minutes=ctx['duration_minutes'],
+                            series_seq=seq_idx,
+                            series_total=len(valid_occurrences),
+                        ),
                         session=session,
                         created_by=actor,
                     )

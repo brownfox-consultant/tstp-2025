@@ -1804,7 +1804,7 @@ export default function FacultySessionsPage() {
                   <div>
                     <div className="text-xs font-semibold text-purple-900">
                       {editScopeLocked
-                        ? `Editing All Scheduled Sessions (Recurring #${seriesMap[sessionToEdit.id].series_id})`
+                        ? `Editing All Scheduled Sessions — ${sessionToEdit.title || `${sessionToEdit.course_name || ""}${sessionToEdit.subject_name ? ` - ${sessionToEdit.subject_name}` : ""}`}`
                         : `Recurring Session (${seriesMap[sessionToEdit.id].sequence} of ${seriesMap[sessionToEdit.id].total})`}
                     </div>
                     <div className="text-[11px] text-purple-700">
@@ -2211,7 +2211,7 @@ export default function FacultySessionsPage() {
               <div className="rounded-lg bg-purple-50 border border-purple-200 p-3">
                 <div className="text-xs font-semibold text-purple-900 mb-1.5">
                   {cancelScopeLocked
-                    ? `Cancelling All Remaining Sessions (Recurring #${seriesMap[sessionToCancel.id].series_id})`
+                    ? `Cancelling All Remaining Sessions — ${sessionToCancel.title || `${sessionToCancel.course_name || ""}${sessionToCancel.subject_name ? ` - ${sessionToCancel.subject_name}` : ""}`}`
                     : `Recurring Session (${seriesMap[sessionToCancel.id].sequence} of ${seriesMap[sessionToCancel.id].total})`}
                 </div>
                 {cancelScopeLocked ? (

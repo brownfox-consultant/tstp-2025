@@ -160,11 +160,8 @@ def dispatch_session_event_task(event_type, event_id, actor_id=None, session_id=
         portal_link = get_deep_link(recip_role, recip_user.id if recip_user else None)
         location_label, location_block = get_location_details(session, recip_role)
 
-        # Session ID row - only visible for admin role
-        if recip_role == "admin" and session:
-            session_id_row = f'<tr><td class="label" style="font-weight: 700; color: #0f172a;">Session ID:</td><td class="val" style="font-weight: 700; color: #0f172a;">#{session.id}</td></tr>'
-        else:
-            session_id_row = ""
+        # Do not expose internal session IDs in emails
+        session_id_row = ""
 
         # Intro line & credit block
         credits_charged = r.get("credits_charged", 0)
@@ -372,6 +369,9 @@ def send_session_email_task(delivery_log_id, context_snapshot):
     html_body = html_body.replace("Location / Link:", f"{location_label}:")
     html_body = html_body.replace("Location / Link", location_label)
 
+    # Strip any legacy inline CID logo image references so no logo image is attached/broken
+    html_body = re.sub(r'<img[^>]*cid:tstp_logo[^>]*>', '', html_body, flags=re.IGNORECASE)
+
     plain_body = html_to_plain_text(html_body)
 
     try:
@@ -383,23 +383,6 @@ def send_session_email_task(delivery_log_id, context_snapshot):
             to=[delivery_log.recipient_email],
         )
         msg.attach_alternative(html_body, "text/html")
-
-        # Attach TSTP logo as inline CID
-        logo_path = os.path.join(settings.BASE_DIR, "notification_manager", "static", "logo_with_tagline.png")
-        if not os.path.exists(logo_path):
-            logo_path = os.path.join(os.path.dirname(__file__), "static", "logo_with_tagline.png")
-
-        if os.path.exists(logo_path):
-            try:
-                from email.mime.image import MIMEImage
-                with open(logo_path, "rb") as f:
-                    img_data = f.read()
-                logo_mime = MIMEImage(img_data)
-                logo_mime.add_header('Content-ID', '<tstp_logo>')
-                logo_mime.add_header('Content-Disposition', 'inline', filename='logo_with_tagline.png')
-                msg.attach(logo_mime)
-            except Exception as logo_err:
-                logger.warning(f"Could not attach TSTP logo: {logo_err}")
 
         msg.send(fail_silently=False)
 
@@ -623,3 +606,231 @@ def dispatch_series_event_task(
             queued_count += 1
 
     return f"Dispatched {queued_count} series emails for {event_type} ({event_id})"
+
+
+@shared_task(
+    name="notification_manager.send_credit_transaction_email_task",
+    rate_limit=getattr(settings, 'SESSION_EMAIL_RATE', '30/m'),
+    autoretry_for=(SMTPException, ConnectionError, OSError, TimeoutError),
+    retry_backoff=True,
+    retry_jitter=True,
+    max_retries=5,
+)
+def send_credit_transaction_email_task(
+    event_id,
+    student_id,
+    admin_id,
+    action_type,
+    amount_delta,
+    previous_balance,
+    new_balance,
+    reason,
+    ledger_id=None,
+):
+    """
+    Sends an email and in-app notification to the student whenever credits are
+    purchased/added, deducted, or updated via Set Exact Balance.
+    Uses the existing TSTP email card format with no logo attachment.
+    """
+    from user_manager.models import User
+    from .models import Notification
+
+    student = User.objects.filter(id=student_id).first()
+    if not student or not student.email:
+        return f"Student {student_id} not found or has no email"
+
+    admin = User.objects.filter(id=admin_id).first() if admin_id else None
+    actor_name = get_user_display_name(admin) if admin else "Administrator"
+    student_name = get_user_display_name(student)
+
+    action_meta = {
+        "PURCHASE": {
+            "header": "Credits Added (Purchase)",
+            "subject": f"[TSTP] Credits Added (+{abs(amount_delta)} min)",
+            "intro": "Your tutoring credit balance has been credited with a new purchase.",
+            "change_label": "Credits Added",
+            "change_value": f"+{abs(amount_delta)} min",
+        },
+        "BONUS": {
+            "header": "Bonus Credits Added",
+            "subject": f"[TSTP] Bonus Credits Added (+{abs(amount_delta)} min)",
+            "intro": "Bonus tutoring credits have been added to your account.",
+            "change_label": "Bonus Credits Added",
+            "change_value": f"+{abs(amount_delta)} min",
+        },
+        "DEDUCT": {
+            "header": "Credits Deducted",
+            "subject": f"[TSTP] Credits Deducted (-{abs(amount_delta)} min)",
+            "intro": "Credits have been deducted from your tutoring credit balance.",
+            "change_label": "Credits Deducted",
+            "change_value": f"-{abs(amount_delta)} min",
+        },
+        "SET_BALANCE": {
+            "header": "Credit Balance Updated",
+            "subject": f"[TSTP] Credit Balance Updated (New Balance: {new_balance} min)",
+            "intro": "Your tutoring credit balance has been updated by an administrator.",
+            "change_label": "Balance Change",
+            "change_value": f"+{amount_delta} min" if amount_delta > 0 else f"{amount_delta} min",
+        },
+    }
+    meta = action_meta.get(action_type, action_meta["SET_BALANCE"])
+
+    # In-app notification
+    try:
+        UserNotification.objects.create(
+            user_id=student.id,
+            subject=meta["header"][:255],
+            description=f"{meta['change_value']} (New balance: {new_balance} min) — Reason: {reason}",
+            category=Notification.SESSION,
+            reference_id=ledger_id or student.id,
+        )
+    except Exception as exc:
+        logger.warning(f"Failed creating in-app credit notification for user {student.id}: {exc}")
+
+    if not getattr(settings, 'SESSION_EMAILS_ENABLED', False):
+        return f"SESSION_EMAILS_ENABLED is False; skipped credit email ({event_id})"
+
+    recipient_email = student.email.strip()
+    recipient_lower = recipient_email.lower()
+    idempotency_key = build_idempotency_key(event_id, student.id)
+    event_key = f"CREDIT_{action_type}"
+
+    try:
+        with transaction.atomic():
+            delivery_log, created = EmailDeliveryLog.objects.get_or_create(
+                idempotency_key=idempotency_key,
+                defaults={
+                    "event_type": event_key,
+                    "reference_type": EmailDeliveryLog.SESSION,
+                    "reference_id": ledger_id or student.id,
+                    "recipient": student,
+                    "recipient_email": recipient_email,
+                    "subject": meta["subject"],
+                    "status": EmailDeliveryLog.PENDING,
+                }
+            )
+    except IntegrityError:
+        delivery_log = EmailDeliveryLog.objects.filter(idempotency_key=idempotency_key).first()
+        created = False
+
+    if not created and delivery_log and delivery_log.status in (EmailDeliveryLog.SENT, EmailDeliveryLog.SKIPPED):
+        return f"Credit email {delivery_log.id} already {delivery_log.status}; skipping"
+
+    allowlist = getattr(settings, 'SESSION_EMAILS_ALLOWLIST', [])
+    if allowlist:
+        clean_allowlist = [a.strip().lower() for a in allowlist if a.strip()]
+        if clean_allowlist and recipient_lower not in clean_allowlist:
+            delivery_log.status = EmailDeliveryLog.SKIPPED
+            delivery_log.skip_reason = "ALLOWLIST"
+            delivery_log.save(update_fields=['status', 'skip_reason'])
+            return f"Skipped credit email {recipient_email} (reason ALLOWLIST)"
+
+    base_url = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:3000').rstrip('/')
+    credits_portal_link = f"{base_url}/tstp/student/{student.id}/credits"
+
+    html_body = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{html.escape(meta['header'])}</title>
+<style>
+  body {{ margin:0; padding:0; background-color:#f4f6f8; font-family:Arial, Helvetica, sans-serif; color:#333333; }}
+  .details-table {{ width:100%; border-collapse:collapse; margin:20px 0; border:1px solid #e5e7eb; border-radius:5px; }}
+  .details-table td {{ padding:10px 12px; border-bottom:1px solid #e5e7eb; font-size:14px; line-height:1.5; vertical-align:top; }}
+  .details-table tr:last-child td {{ border-bottom:none; }}
+  .details-table .label {{ background-color:#f9fafb; width:160px; font-weight:700; color:#1f2937; }}
+  .details-table .val {{ color:#333333; font-weight:500; }}
+  .credits-box {{ background-color:#f9fafb; border:1px solid #e5e7eb; border-left:3px solid #f59403; border-radius:5px; padding:12px 16px; margin:16px 0; font-size:14px; color:#1f2937; }}
+  .btn-wrapper {{ text-align:center; margin:24px 0 10px 0; }}
+  .btn {{ display:inline-block; background-color:#f59403; color:#ffffff !important; text-decoration:none; padding:11px 26px; border-radius:6px; font-weight:700; font-size:14px; }}
+</style>
+</head>
+<body style="margin:0; padding:0; background:#f4f6f8; font-family:Arial, Helvetica, sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f6f8; padding:30px 0;">
+  <tr>
+    <td align="center">
+      <table width="650" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff; border-radius:8px; overflow:hidden; max-width:100%;">
+        <tr>
+          <td style="background:#1f2937; padding:25px 30px; color:#ffffff;">
+            <h2 style="margin:0; font-size:22px; font-weight:700; color:#ffffff;">
+              {html.escape(meta['header'])}
+            </h2>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:30px; color:#333333;">
+            <p style="font-size:16px; margin:0 0 12px 0;">
+              Dear {html.escape(student_name)},
+            </p>
+            <p style="font-size:15px; line-height:1.6; margin:0 0 20px 0;">
+              {html.escape(meta['intro'])}
+            </p>
+
+            <h3 style="margin:24px 0 10px 0; color:#1f2937; font-size:16px;">
+              Credit Details
+            </h3>
+            <table class="details-table" width="100%" cellpadding="8" cellspacing="0" border="0">
+              <tr><td class="label">Transaction Type:</td><td class="val">{html.escape(meta['header'])}</td></tr>
+              <tr><td class="label">Previous Balance:</td><td class="val">{previous_balance} minutes</td></tr>
+              <tr><td class="label">{html.escape(meta['change_label'])}:</td><td class="val"><strong>{html.escape(meta['change_value'])}</strong></td></tr>
+              <tr><td class="label">New Balance:</td><td class="val"><strong>{new_balance} minutes</strong></td></tr>
+              <tr><td class="label">Action by:</td><td class="val">{html.escape(actor_name)}</td></tr>
+            </table>
+
+            <div class="credits-box">
+              <strong>Reason:</strong> {html.escape(str(reason or 'Credit Adjustment'))}
+            </div>
+
+            <div class="btn-wrapper" style="text-align:center; margin:24px 0 10px 0;">
+              <a href="{credits_portal_link}" class="btn" target="_blank" rel="noopener noreferrer">View Credits in TSTP Portal</a>
+            </div>
+
+            <p style="font-size:15px; margin:25px 0 0 0; color:#333333;">
+              Regards,<br>
+              <strong>TSTP Team</strong>
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f9fafb; padding:15px 30px; text-align:center; color:#777777; font-size:12px;">
+            This is an automated notification from TSTP.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>"""
+
+    plain_body = html_to_plain_text(html_body)
+
+    try:
+        delivery_log.attempts += 1
+        msg = EmailMultiAlternatives(
+            subject=meta["subject"],
+            body=plain_body,
+            from_email=getattr(settings, 'EMAIL_HOST_USER', 'noreply@thesmarttestprep.com'),
+            to=[recipient_email],
+        )
+        msg.attach_alternative(html_body, "text/html")
+        msg.send(fail_silently=False)
+
+        delivery_log.status = EmailDeliveryLog.SENT
+        delivery_log.sent_at = timezone.now()
+        delivery_log.last_error = ""
+        delivery_log.save(update_fields=['status', 'sent_at', 'attempts', 'last_error'])
+        return f"Sent credit email to {recipient_email}"
+
+    except (SMTPException, ConnectionError, OSError, TimeoutError) as exc:
+        delivery_log.last_error = f"{type(exc).__name__}: {str(exc)}"[:255]
+        delivery_log.save(update_fields=['last_error', 'attempts'])
+        raise
+
+    except Exception as exc:
+        delivery_log.status = EmailDeliveryLog.FAILED
+        delivery_log.last_error = f"{type(exc).__name__}: {str(exc)}"[:255]
+        delivery_log.save(update_fields=['status', 'last_error', 'attempts'])
+        logger.error(f"Permanent failure sending credit email to {recipient_email}: {exc}")
+        return f"Permanent failure: {exc}"

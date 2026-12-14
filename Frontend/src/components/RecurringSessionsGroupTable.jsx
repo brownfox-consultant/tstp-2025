@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import { Table, Tag, Button, Space, Tooltip, Empty, Spin, Pagination } from "antd";
 import {
-  SyncOutlined,
   EyeOutlined,
   EditOutlined,
   CloseCircleOutlined,
@@ -11,8 +10,6 @@ import {
   EnvironmentOutlined,
   DownOutlined,
   RightOutlined,
-  CalendarOutlined,
-  ClockCircleOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
@@ -21,6 +18,13 @@ import {
   getSessionRowClassName,
   SESSION_TABLE_ROW_CLASS_OVERRIDES,
 } from "@/utils/sessionListUtils";
+
+const STATUS_TAG_COLOR = {
+  SCHEDULED: "processing",
+  COMPLETED: "success",
+  CANCELLED: "error",
+  MISSED: "warning",
+};
 
 export default function RecurringSessionsGroupTable({
   sessions = [],
@@ -95,16 +99,16 @@ export default function RecurringSessionsGroupTable({
       key: "seq",
       width: 90,
       render: (_, r) => (
-        <Tag color="purple" className="text-[11px] m-0">
+        <span className="text-sm font-bold text-gray-800 whitespace-nowrap">
           {r._sequence} of {r._total}
-        </Tag>
+        </span>
       ),
     },
     {
       title: "Date & Time",
       key: "start_at",
       render: (_, r) => (
-        <span className="text-xs font-medium text-gray-800">
+        <span className="text-sm font-semibold text-gray-900">
           {dayjs(r.start_at).format("ddd, DD MMM YYYY · hh:mm A")} -{" "}
           {dayjs(r.end_at).format("hh:mm A")}
         </span>
@@ -121,7 +125,7 @@ export default function RecurringSessionsGroupTable({
       onFilter: (value, record) => record.mode === value,
       sorter: (a, b) => (a.mode || "").localeCompare(b.mode || ""),
       render: (_, r) => (
-        <span className="text-xs text-gray-700 inline-flex items-center gap-1">
+        <span className="text-sm font-medium text-gray-800 inline-flex items-center gap-1.5">
           {r.mode === "ONLINE" ? (
             <VideoCameraOutlined className="text-blue-500" />
           ) : (
@@ -144,10 +148,20 @@ export default function RecurringSessionsGroupTable({
       filterSearch: true,
       onFilter: (value, record) => record.status === value,
       sorter: (a, b) => (a.status || "").localeCompare(b.status || ""),
-      render: (st) => {
-        const color =
-          st === "SCHEDULED" ? "processing" : st === "COMPLETED" ? "success" : st === "CANCELLED" ? "error" : "warning";
-        return <Tag color={color} className="uppercase font-semibold">{st}</Tag>;
+      render: (st, r) => {
+        const color = STATUS_TAG_COLOR[st] || "default";
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <Tag color={color} className="uppercase font-semibold m-0">
+              {st}
+            </Tag>
+            {st === "CANCELLED" && r?.cancel_reason ? (
+              <span className="text-xs font-medium text-gray-600 truncate max-w-[240px]" title={r.cancel_reason}>
+                {r.cancel_reason}
+              </span>
+            ) : null}
+          </div>
+        );
       },
     },
     {
@@ -166,7 +180,7 @@ export default function RecurringSessionsGroupTable({
               <Button size="small" icon={<EditOutlined />} onClick={() => onEditSession(r, "THIS")} />
             </Tooltip>
           )}
-          {r.status === "SCHEDULED" && onCancelSession && (
+          {isAdminOrFaculty && r.status === "SCHEDULED" && onCancelSession && (
             <Tooltip title="Cancel This Session">
               <Button size="small" danger icon={<CloseCircleOutlined />} onClick={() => onCancelSession(r, "THIS")} />
             </Tooltip>
@@ -186,179 +200,227 @@ export default function RecurringSessionsGroupTable({
 
   return (
     <Spin spinning={loading}>
-      <div className="mt-4 space-y-3">
+      <div className="mt-5 space-y-4">
         {groups.map((g) => {
           const isExpanded = Boolean(expandedSeries[g.series_id]);
           const sample = g.occurrences[0];
           const parts = sample?.participants || [];
           const studentNames = parts.map((p) => p.student_name || p.student_email).filter(Boolean);
 
+          const occsByDate = [...g.occurrences].sort(
+            (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()
+          );
+          const startStr = g.start_date
+            ? dayjs(g.start_date).format("DD MMM YYYY")
+            : occsByDate[0]?.start_at
+            ? dayjs(occsByDate[0].start_at).format("DD MMM YYYY")
+            : null;
+          const endStr = g.end_date
+            ? dayjs(g.end_date).format("DD MMM YYYY")
+            : occsByDate[occsByDate.length - 1]?.start_at
+            ? dayjs(occsByDate[occsByDate.length - 1].start_at).format("DD MMM YYYY")
+            : null;
+          const durMins = g.duration_minutes || occsByDate[0]?.duration_minutes;
+          const firstOcc = occsByDate[0];
+          const timeRange =
+            firstOcc?.start_at && firstOcc?.end_at
+              ? `${dayjs(firstOcc.start_at).format("hh:mm A")} - ${dayjs(firstOcc.end_at).format("hh:mm A")}`
+              : "";
+
+          let repeatPatternOnly = "";
+          if (g.pattern_label) {
+            // Strip trailing ", HH:MM AM - HH:MM AM" from backend pattern_label so time appears cleanly in its own field
+            repeatPatternOnly = g.pattern_label.replace(/,\s*\d{1,2}:\d{2}\s*(?:AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(?:AM|PM)\s*$/i, "").trim();
+          } else if (occsByDate.length > 0) {
+            const dates = occsByDate.map((o) => dayjs(o.start_at));
+            const uniqueMonthDays = new Set(dates.map((d) => d.date()));
+            const uniqueMonths = new Set(dates.map((d) => d.format("YYYY-MM")));
+            if (uniqueMonths.size > 1 && uniqueMonthDays.size === 1) {
+              repeatPatternOnly = `Monthly (Specific Date) — Day ${dates[0].date()} of every month`;
+            } else if (uniqueMonths.size > 1) {
+              repeatPatternOnly = "Monthly (Days of Week)";
+            } else {
+              const dayNames = [...new Set(dates.map((d) => d.format("ddd")))];
+              repeatPatternOnly =
+                dayNames.length === 7
+                  ? "Daily — Every day"
+                  : `Weekly — Every ${dayNames.join(", ")}`;
+            }
+          }
+
+          const courseSubject =
+            g.course_name && g.subject_name
+              ? `${g.course_name} - ${g.subject_name}`
+              : g.course_name || g.subject_name || "";
+          const normalizedTitle = (g.title || "").trim();
+          const headingText = normalizedTitle || courseSubject || "Recurring Session";
+
+          const subParts = [];
+          if (
+            normalizedTitle &&
+            courseSubject &&
+            normalizedTitle.toLowerCase() !== courseSubject.toLowerCase()
+          ) {
+            subParts.push(courseSubject);
+          }
+          if (g.topic_name) {
+            subParts.push(`${g.topic_name}${g.subtopic_name ? ` / ${g.subtopic_name}` : ""}`);
+          }
+
+          const timeAndDurationText = [
+            timeRange || null,
+            durMins ? `${durMins} mins` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+
+          const dateRangeText =
+            startStr && endStr
+              ? `${startStr} – ${endStr}`
+              : startStr
+              ? `From ${startStr}`
+              : "—";
+
           return (
             <div
               key={g.series_id}
-              className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden"
+              className="rounded-xl border border-gray-200 bg-white overflow-hidden transition-colors hover:border-gray-300"
             >
-              {/* Group Header */}
-              <div className="px-4 py-3 hover:bg-gray-50/40 transition">
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+              {/* Primary Card Header */}
+              <div className="px-5 py-4">
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                  <div className="flex items-start gap-3.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => toggleExpand(g.series_id)}
-                      className="w-7 h-7 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 flex items-center justify-center text-gray-600 flex-shrink-0"
+                      className="mt-0.5 w-8 h-8 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-700 shrink-0 transition-colors"
                       title={isExpanded ? "Collapse sessions" : "Expand sessions"}
                     >
-                      {isExpanded ? <DownOutlined className="text-[11px]" /> : <RightOutlined className="text-[11px]" />}
+                      {isExpanded ? <DownOutlined className="text-xs" /> : <RightOutlined className="text-xs" />}
                     </button>
 
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Tag color="purple" icon={<SyncOutlined />} className="m-0 font-semibold">
-                          Recurring #{g.series_id}
-                        </Tag>
-                        {g.title && (
-                          <span className="font-bold text-sm text-gray-900">
-                            {g.title}
-                          </span>
-                        )}
-                        <span className={g.title ? "text-xs text-gray-500 font-medium" : "font-semibold text-sm text-gray-900"}>
-                          {g.course_name ? `${g.course_name} - ` : ""}{g.subject_name}
-                        </span>
-                        {g.topic_name && (
-                          <Tag className="m-0 text-[11px] font-semibold bg-amber-50 border-amber-200 text-amber-800">
-                            {g.topic_name}{g.subtopic_name ? ` / ${g.subtopic_name}` : ""}
-                          </Tag>
-                        )}
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-base font-bold text-gray-900 leading-snug">
+                        {headingText}
                       </div>
-                      <div className="text-sm text-gray-600">
-                        {g.session_type === "ONE_TO_ONE" ? "1 on 1 Session" : "Group Session"} ·{" "}
-                        {g.mode === "ONLINE" ? "Online" : `Offline${g.location ? ` (${g.location})` : ""}`}
-                        {g.faculty_name && <> · Faculty: <strong className="text-gray-700">{g.faculty_name}</strong></>}
-                        {studentNames.length > 0 && <> · Students: <strong className="text-gray-700">{studentNames.join(", ")}</strong></>}
-                      </div>
+                      {subParts.length > 0 && (
+                        <div className="text-sm font-bold text-gray-800 leading-snug">
+                          {subParts.join(" · ")}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 lg:shrink-0 pl-10 lg:pl-0">
-                    <div className="flex flex-wrap items-center gap-1 text-xs">
-                      {g.scheduledCount > 0 && <Tag color="blue" className="m-0">{g.scheduledCount} Scheduled</Tag>}
-                      {g.completedCount > 0 && <Tag color="green" className="m-0">{g.completedCount} Completed</Tag>}
-                      {g.cancelledCount > 0 && <Tag color="red" className="m-0">{g.cancelledCount} Cancelled</Tag>}
-                      <Tag className="m-0">{g.occurrences.length} of {g.total} shown</Tag>
+                  <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 pl-11 lg:pl-0">
+                    <div className="flex flex-wrap items-center gap-1.5 mr-1">
+                      {g.scheduledCount > 0 && (
+                        <Tag color="blue" className="m-0 font-semibold text-xs">
+                          {g.scheduledCount} Scheduled
+                        </Tag>
+                      )}
+                      {g.completedCount > 0 && (
+                        <Tag color="green" className="m-0 font-semibold text-xs">
+                          {g.completedCount} Completed
+                        </Tag>
+                      )}
+                      {g.cancelledCount > 0 && (
+                        <Tag color="red" className="m-0 font-semibold text-xs">
+                          {g.cancelledCount} Cancelled
+                        </Tag>
+                      )}
+                      <span className="text-xs font-semibold text-gray-700 ml-1">
+                        {g.occurrences.length} of {g.total} shown
+                      </span>
                     </div>
 
                     <Space size="small">
                       {onViewSeries && (
-                        <Tooltip title="View Recurring Sessions Details">
-                          <Button
-                            size="small"
-                            icon={<EyeOutlined />}
-                            onClick={() => onViewSeries(g.series_id)}
-                          >
-                            Details
-                          </Button>
-                        </Tooltip>
+                        <Button
+                          size="small"
+                          icon={<EyeOutlined />}
+                          onClick={() => onViewSeries(g.series_id)}
+                        >
+                          Details
+                        </Button>
                       )}
                       {isAdminOrFaculty && g.firstScheduled && onEditSession && (
-                        <Tooltip title="Edit all scheduled sessions in this group">
-                          <Button
-                            size="small"
-                            icon={<EditOutlined />}
-                            onClick={() => onEditSession(g.firstScheduled, "THIS_AND_FUTURE", true)}
-                          >
-                            Edit All
-                          </Button>
-                        </Tooltip>
+                        <Button
+                          size="small"
+                          icon={<EditOutlined />}
+                          onClick={() => onEditSession(g.firstScheduled, "THIS_AND_FUTURE", true)}
+                        >
+                          Edit All
+                        </Button>
                       )}
                       {isAdminOrFaculty && g.firstScheduled && onCancelSession && (
-                        <Tooltip title="Cancel all remaining scheduled sessions">
-                          <Button
-                            size="small"
-                            danger
-                            icon={<CloseCircleOutlined />}
-                            onClick={() => onCancelSession(g.firstScheduled, "THIS_AND_FUTURE", true)}
-                          >
-                            Cancel All
-                          </Button>
-                        </Tooltip>
+                        <Button
+                          size="small"
+                          danger
+                          icon={<CloseCircleOutlined />}
+                          onClick={() => onCancelSession(g.firstScheduled, "THIS_AND_FUTURE", true)}
+                        >
+                          Cancel All
+                        </Button>
                       )}
                     </Space>
                   </div>
                 </div>
-
-                {/* Full-Width Schedule Summary Strip */}
-                {(() => {
-                  const occsByDate = [...g.occurrences].sort(
-                    (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()
-                  );
-                  const startStr = g.start_date
-                    ? dayjs(g.start_date).format("DD MMM YYYY")
-                    : occsByDate[0]?.start_at
-                    ? dayjs(occsByDate[0].start_at).format("DD MMM YYYY")
-                    : null;
-                  const endStr = g.end_date
-                    ? dayjs(g.end_date).format("DD MMM YYYY")
-                    : occsByDate[occsByDate.length - 1]?.start_at
-                    ? dayjs(occsByDate[occsByDate.length - 1].start_at).format("DD MMM YYYY")
-                    : null;
-                  const durMins = g.duration_minutes || occsByDate[0]?.duration_minutes;
-                  const firstOcc = occsByDate[0];
-                  const timeRange =
-                    firstOcc?.start_at && firstOcc?.end_at
-                      ? `${dayjs(firstOcc.start_at).format("hh:mm A")} - ${dayjs(firstOcc.end_at).format("hh:mm A")}`
-                      : "";
-                  let displayPattern = g.pattern_label;
-                  if (!displayPattern && occsByDate.length > 0) {
-                    const dates = occsByDate.map((o) => dayjs(o.start_at));
-                    const uniqueMonthDays = new Set(dates.map((d) => d.date()));
-                    const uniqueMonths = new Set(dates.map((d) => d.format("YYYY-MM")));
-                    if (uniqueMonths.size > 1 && uniqueMonthDays.size === 1) {
-                      displayPattern = `Monthly (Specific Date) — On day ${dates[0].date()} of every month${timeRange ? `, ${timeRange}` : ""}`;
-                    } else if (uniqueMonths.size > 1) {
-                      displayPattern = `Monthly (Days of Week)${timeRange ? `, ${timeRange}` : ""}`;
-                    } else {
-                      const dayNames = [...new Set(dates.map((d) => d.format("ddd")))];
-                      displayPattern =
-                        dayNames.length === 7
-                          ? `Daily — Every day${timeRange ? `, ${timeRange}` : ""}`
-                          : `Weekly — Every ${dayNames.join(", ")}${timeRange ? `, ${timeRange}` : ""}`;
-                    }
-                  }
-
-                  return (
-                    <div className="mt-2 pl-10 flex flex-wrap items-center gap-2 text-[11px] text-gray-600">
-                      {displayPattern && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 font-medium">
-                          <SyncOutlined className="text-[10px]" />
-                          {displayPattern}
-                        </span>
-                      )}
-                      {startStr && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gray-50 text-gray-700 border border-gray-200">
-                          <CalendarOutlined className="text-[10px] text-gray-500" />
-                          Start: <strong className="text-gray-800">{startStr}</strong>
-                        </span>
-                      )}
-                      {endStr && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gray-50 text-gray-700 border border-gray-200">
-                          <CalendarOutlined className="text-[10px] text-gray-500" />
-                          End: <strong className="text-gray-800">{endStr}</strong>
-                        </span>
-                      )}
-                      {durMins && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gray-50 text-gray-700 border border-gray-200">
-                          <ClockCircleOutlined className="text-[10px] text-gray-500" />
-                          {durMins} mins
-                        </span>
-                      )}
-                    </div>
-                  );
-                })()}
               </div>
 
-              {/* Full-Width Expanded Child Table (No Blank Left Column) */}
+              {/* Clean Structured Details Grid */}
+              <div className="px-5 py-3.5 border-t border-gray-200 bg-gray-50/50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
+                <div>
+                  <div className="text-xs font-semibold text-gray-600">Repeat Schedule</div>
+                  <div className="text-sm font-bold text-gray-900 mt-0.5">
+                    {repeatPatternOnly || "Recurring"}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-gray-600">Time &amp; Duration</div>
+                  <div className="text-sm font-bold text-gray-900 mt-0.5">
+                    {timeAndDurationText || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-gray-600">Date Range</div>
+                  <div className="text-sm font-bold text-gray-900 mt-0.5">
+                    {dateRangeText}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-gray-600">Session Type &amp; Mode</div>
+                  <div className="text-sm font-bold text-gray-900 mt-0.5">
+                    {g.session_type === "ONE_TO_ONE" ? "1 on 1 Session" : "Group Session"} ·{" "}
+                    {g.mode === "ONLINE" ? "Online" : `Offline${g.location ? ` (${g.location})` : ""}`}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-gray-600">Faculty</div>
+                  <div className="text-sm font-bold text-gray-900 mt-0.5 truncate" title={g.faculty_name || ""}>
+                    {g.faculty_name || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-gray-600">
+                    {g.session_type === "ONE_TO_ONE" ? "Student" : "Students"}
+                  </div>
+                  <div
+                    className="text-sm font-bold text-gray-900 mt-0.5 truncate"
+                    title={studentNames.join(", ")}
+                  >
+                    {studentNames.length > 0 ? studentNames.join(", ") : "—"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Expanded Occurrences Table */}
               {isExpanded && (
-                <div className="border-t border-gray-100 bg-slate-50/50 p-3">
+                <div className="border-t border-gray-200 bg-white px-5 py-4">
                   <Table
                     dataSource={g.occurrences}
                     columns={childColumns}
@@ -366,7 +428,7 @@ export default function RecurringSessionsGroupTable({
                     size="small"
                     pagination={false}
                     rowClassName={getSessionRowClassName}
-                    className={`tablestyles [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1.5 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!px-2 [&_.ant-table-thead>tr>th]:!px-2 [&_.ant-table]:!text-xs${SESSION_TABLE_ROW_CLASS_OVERRIDES}`}
+                    className={`tablestyles [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-2.5 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!px-3 [&_.ant-table-thead>tr>th]:!px-3 [&_.ant-table]:!text-sm${SESSION_TABLE_ROW_CLASS_OVERRIDES}`}
                   />
                 </div>
               )}

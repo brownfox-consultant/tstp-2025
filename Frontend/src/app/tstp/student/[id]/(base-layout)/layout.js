@@ -33,6 +33,7 @@ import {
   ClockCircleOutlined,
   WalletOutlined,
   PlayCircleOutlined,
+  TrophyOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -100,6 +101,12 @@ function DashboardLayout({ children }) {
       label: "Availability",
       disabled: false,
     },
+    // {
+    //   key: "leaderboard",
+    //   icon: <TrophyOutlined />,
+    //   label: "Leaderboard Gamification",
+    //   disabled: false,
+    // },
     {
       key: "report",
       icon: <BarChartOutlined />,

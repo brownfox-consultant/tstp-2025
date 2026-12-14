@@ -55,6 +55,10 @@ export const handleAPIError = (error) => {
     // `error.request` is an instance of XMLHttpRequest in the browser and an instance of
     // http.ClientRequest in node.js
     console.log(error.request);
+    notification.error({
+      key: "network_unreachable",
+      message: "Unable to connect to the backend server. Please verify the API server is running.",
+    });
   } else {
     // Something happened in setting up the request that triggered an Error
     console.log("Error", error);
@@ -100,6 +104,10 @@ export const handleReduxAPIError = (error) => {
     // `error.request` is an instance of XMLHttpRequest in the browser and an instance of
     // http.ClientRequest in node.js
     console.log(error.request);
+    notification.error({
+      key: "network_unreachable",
+      message: "Unable to connect to the backend server. Please verify the API server is running.",
+    });
   } else {
     // Something happened in setting up the request that triggered an Error
     console.log("Error", error);

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, time
 # ==========================
 # Django Core
 # ==========================
+from django.conf import settings
 from django.db import transaction
 from django.db.models import (
     Q, F, Avg, Sum, Count, Max
@@ -4722,6 +4723,16 @@ class TestViewSet(viewsets.ModelViewSet):
                     category=Notification.TEST,
                     reference_id=test_submission.id,
                 )
+                try:
+                    from gamification.tasks import award_full_length_stars_task
+
+                    sub_id = test_submission.id
+                    transaction.on_commit(
+                        lambda sid=sub_id: award_full_length_stars_task.delay(sid),
+                        robust=True,
+                    )
+                except Exception:
+                    pass
                 return Response({
                     "detail": "Test completed.",
                     "completed": True,
@@ -10124,11 +10135,12 @@ class ResultViewSet(viewsets.ModelViewSet):
                     subject_data['subject_score'] += section_score
 
             # CombinedScore used for ALL courses
-            score_record = CombinedScore.objects.filter(
+            from test_manager.scoring import lookup_combined_subject_score
+            score_record = lookup_combined_subject_score(
+                subject_name=course_subject.subject.name,
                 section1_correct=section_1_score,
                 section2_correct=section_2_score,
-                subject_name=course_subject.subject.name
-            ).first()
+            )
 
             if score_record:
                 subject_data['subject_min_score'] = 200
@@ -16572,7 +16584,8 @@ class PracticeTestViewSet(viewsets.ModelViewSet):
 
         practice_test = PracticeTest.objects.create(
             student=student,
-            course_subject=course_subject
+            course_subject=course_subject,
+            question_mode=question_mode,
         )
 
         practice_test_result = PracticeTestResult.objects.create(
@@ -17020,6 +17033,17 @@ class PracticeTestViewSet(viewsets.ModelViewSet):
 
             result.status = "COMPLETED"
             result.save(update_fields=["status"])
+
+            try:
+                from gamification.tasks import award_practice_stars_task
+
+                pt_id = practice_test.id
+                transaction.on_commit(
+                    lambda pid=pt_id: award_practice_stars_task.delay(pid),
+                    robust=True,
+                )
+            except Exception:
+                pass
 
             return Response(
                 {

@@ -110,6 +110,9 @@ class CreditLedgerSerializer(models_serializer := serializers.ModelSerializer):
         }
 
 
+MAX_CREDIT_TRANSACTION_AMOUNT = 60000
+
+
 class AdjustCreditsSerializer(serializers.Serializer):
     student_id = serializers.IntegerField(required=True)
     amount = serializers.IntegerField(required=False, allow_null=True)
@@ -122,6 +125,10 @@ class AdjustCreditsSerializer(serializers.Serializer):
         set_balance_to = data.get('set_balance_to')
         if (amount is None and set_balance_to is None) or (amount is not None and set_balance_to is not None):
             raise serializers.ValidationError("Provide either 'amount' or 'set_balance_to', but not both.")
+        if amount is not None and (amount == 0 or abs(amount) > MAX_CREDIT_TRANSACTION_AMOUNT):
+            raise serializers.ValidationError({"amount": "Amount must be between 1 and 60,000 minutes."})
+        if set_balance_to is not None and set_balance_to > MAX_CREDIT_TRANSACTION_AMOUNT:
+            raise serializers.ValidationError({"set_balance_to": "Balance cannot exceed 60,000 minutes."})
         if not data.get('reason', '').strip():
             raise serializers.ValidationError({"reason": "A non-empty reason is mandatory for adjustments."})
         return data
@@ -527,6 +534,7 @@ class SessionRequestSerializer(serializers.ModelSerializer):
     topic_name = serializers.CharField(source='topic.name', read_only=True, default='')
     subtopic_id = serializers.IntegerField(read_only=True, allow_null=True)
     subtopic_name = serializers.CharField(source='subtopic.name', read_only=True, default='')
+    session_title = serializers.CharField(source='session.title', read_only=True, default='', allow_null=True)
     session_start_at = serializers.DateTimeField(source='session.start_at', read_only=True, allow_null=True)
     session_mode = serializers.CharField(source='session.mode', read_only=True, allow_null=True)
     session_faculty_name = serializers.CharField(source='session.faculty.name', read_only=True, allow_null=True)
@@ -550,6 +558,7 @@ class SessionRequestSerializer(serializers.ModelSerializer):
             'subject_id',
             'subject_name',
             'session_id',
+            'session_title',
             'session_start_at',
             'session_mode',
             'session_faculty_name',
@@ -618,6 +627,7 @@ class SessionRefundRequestSerializer(serializers.ModelSerializer):
     faculty_email = serializers.CharField(source='faculty.email', read_only=True)
     course_name = serializers.CharField(source='session.course_subject.course.name', read_only=True, default='')
     subject_name = serializers.CharField(source='session.course_subject.subject.name', read_only=True, default='')
+    session_title = serializers.CharField(source='session.title', read_only=True, default='', allow_null=True)
     session_start_at = serializers.DateTimeField(source='session.start_at', read_only=True)
     session_end_at = serializers.DateTimeField(source='session.end_at', read_only=True)
     session_type = serializers.CharField(source='session.session_type', read_only=True)
@@ -634,6 +644,7 @@ class SessionRefundRequestSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'session_id',
+            'session_title',
             'session_type',
             'course_name',
             'subject_name',
@@ -732,6 +743,8 @@ class SessionSeriesOccurrenceSerializer(serializers.Serializer):
     original_start_at = serializers.DateTimeField(read_only=True)
     session_id = serializers.IntegerField(read_only=True)
     session_status = serializers.CharField(source='session.status', read_only=True)
+    cancel_reason = serializers.CharField(source='session.cancel_reason', read_only=True)
+    cancelled_at = serializers.DateTimeField(source='session.cancelled_at', read_only=True)
     start_at = serializers.DateTimeField(source='session.start_at', read_only=True)
     end_at = serializers.DateTimeField(source='session.end_at', read_only=True)
     mode = serializers.CharField(source='session.mode', read_only=True)
@@ -740,6 +753,7 @@ class SessionSeriesOccurrenceSerializer(serializers.Serializer):
 
 class SessionSeriesSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
     status = serializers.CharField(read_only=True)
     session_type = serializers.CharField(read_only=True)
     mode = serializers.CharField(read_only=True)

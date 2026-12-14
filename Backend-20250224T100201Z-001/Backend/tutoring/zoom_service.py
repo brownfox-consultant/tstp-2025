@@ -186,13 +186,19 @@ def reconcile_session_zoom_duration(
                         credits_delta = abs(delta_minutes)
 
                 if credits_delta > 0:
+                    from tutoring.services import format_session_credit_description
+                    minutes_detail = f"Actual: {actual_minutes} min, Scheduled: {scheduled_minutes} min"
                     if delta_minutes > 0:
                         # Extra time conducted: deduct additional credits
                         CreditLedger.objects.create(
                             student=student_user,
                             amount=-credits_delta,
                             entry_type=CreditLedger.SESSION_CHARGE,
-                            reason=f"Zoom session duration adjustment ({sign_str}m): Session #{locked_session.id}",
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Zoom Duration Adjustment ({sign_str}m)",
+                                minutes_detail=minutes_detail,
+                            ),
                             session=locked_session,
                             created_by=actor
                         )
@@ -202,7 +208,11 @@ def reconcile_session_zoom_duration(
                             student=student_user,
                             amount=credits_delta,
                             entry_type=CreditLedger.REFUND,
-                            reason=f"Zoom session duration refund ({sign_str}m): Session #{locked_session.id}",
+                            reason=format_session_credit_description(
+                                locked_session,
+                                action=f"Zoom Duration Refund ({sign_str}m)",
+                                minutes_detail=minutes_detail,
+                            ),
                             session=locked_session,
                             created_by=actor
                         )

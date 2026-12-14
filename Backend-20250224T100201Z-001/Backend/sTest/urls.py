@@ -17,6 +17,7 @@ urlpatterns = [
     path('api/liveclass/', include("liveclass.urls")),
     path('api/', include('calendarsync.urls')),
     path('api/payouts/', include('payouts.urls')),
+    path('api/stars/', include('gamification.urls')),
 ]
 
 if settings.DEBUG:

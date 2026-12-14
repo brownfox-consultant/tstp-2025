@@ -2283,7 +2283,7 @@ export default function FacultyMyPayoutsPage() {
 
           <div>
             <label className="block font-semibold text-gray-800 mb-1">
-              Remarks / Comments (Optional):
+              Remarks / Comments:
             </label>
             <TextArea
               rows={3}

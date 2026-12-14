@@ -278,6 +278,7 @@ export default function AdminAvailabilityPage() {
                 key={`leaves-tab-${selectedFacultyId}`}
                 facultyId={selectedFacultyId}
                 canManage={true}
+                canEditDelete={false}
               />
             </Card>
           ) : (

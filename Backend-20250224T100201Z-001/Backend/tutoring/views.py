@@ -216,12 +216,19 @@ class AdminStudentsCreditsView(APIView):
                 "detail": "Only administrators can view student credit balances."
             }, status=status.HTTP_403_FORBIDDEN)
 
+        # Compute exact balance via subquery so multiple CourseEnrollment rows never multiply Sum
+        balance_subquery = CreditLedger.objects.filter(
+            student_id=OuterRef('pk')
+        ).values('student_id').annotate(
+            total=Sum('amount')
+        ).values('total')[:1]
+
         # 1:1 students with their computed balances
         queryset = User.objects.filter(
             role__name='student',
             course_enrollments__is_one_to_one=True
         ).distinct().annotate(
-            balance=Coalesce(Sum('credit_entries__amount'), Value(0), output_field=IntegerField())
+            balance=Coalesce(Subquery(balance_subquery, output_field=IntegerField()), Value(0), output_field=IntegerField())
         ).order_by('name')
 
         search = request.query_params.get('search', '').strip()
@@ -294,11 +301,19 @@ class AdminStudentsCreditsBulkExportView(APIView):
                     except (ValueError, TypeError):
                         pass
 
-        # 2. Query target 1:1 students
+        # 2. Query target 1:1 students with subquery balance so search by balance stays accurate
+        balance_subquery = CreditLedger.objects.filter(
+            student_id=OuterRef('pk')
+        ).values('student_id').annotate(
+            total=Sum('amount')
+        ).values('total')[:1]
+
         base_qs = User.objects.filter(
             role__name='student',
             course_enrollments__is_one_to_one=True
-        ).distinct()
+        ).distinct().annotate(
+            balance=Coalesce(Subquery(balance_subquery, output_field=IntegerField()), Value(0), output_field=IntegerField())
+        )
 
         if target_student_ids:
             students = list(base_qs.filter(id__in=target_student_ids).order_by('name'))
@@ -1135,24 +1150,39 @@ class SessionListCreateView(APIView):
                         Q(status=Session.CANCELLED, participants__student=user) |
                         Q(participants__student=user, participants__status=SessionParticipant.CANCELLED)
                     )
-                else:
+                elif status_param:
                     queryset = queryset.filter(participants__student=user, participants__status=SessionParticipant.BOOKED)
+                else:
+                    queryset = queryset.filter(
+                        Q(participants__student=user, participants__status=SessionParticipant.BOOKED) |
+                        Q(participants__student=user, status=Session.CANCELLED)
+                    )
             elif is_parent_user(user):
                 if status_param == 'CANCELLED':
                     queryset = queryset.filter(
                         Q(status=Session.CANCELLED, participants__student_id__in=children_ids) |
                         Q(participants__student_id__in=children_ids, participants__status=SessionParticipant.CANCELLED)
                     )
-                else:
+                elif status_param:
                     queryset = queryset.filter(participants__student_id__in=children_ids, participants__status=SessionParticipant.BOOKED)
+                else:
+                    queryset = queryset.filter(
+                        Q(participants__student_id__in=children_ids, participants__status=SessionParticipant.BOOKED) |
+                        Q(participants__student_id__in=children_ids, status=Session.CANCELLED)
+                    )
             elif student_param and is_admin_user(user):
                 if status_param == 'CANCELLED':
                     queryset = queryset.filter(
                         Q(status=Session.CANCELLED, participants__student_id=student_param) |
                         Q(participants__student_id=student_param, participants__status=SessionParticipant.CANCELLED)
                     )
-                else:
+                elif status_param:
                     queryset = queryset.filter(participants__student_id=student_param, participants__status=SessionParticipant.BOOKED)
+                else:
+                    queryset = queryset.filter(
+                        Q(participants__student_id=student_param, participants__status=SessionParticipant.BOOKED) |
+                        Q(participants__student_id=student_param, status=Session.CANCELLED)
+                    )
             local_tz = timezone.get_current_timezone()
             local_now = timezone.localtime(now, local_tz)
             today_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)

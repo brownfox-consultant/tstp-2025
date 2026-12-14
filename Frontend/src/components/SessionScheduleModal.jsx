@@ -1288,7 +1288,7 @@ export default function SessionScheduleModal({
                       {!isPending && ENABLE_REQUEST_MODULE && (
                         <div className="pt-2 border-t border-gray-100">
                           <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                            Note for Admin (Optional):
+                            Note for Admin:
                           </label>
                           <Input.TextArea
                             rows={2}

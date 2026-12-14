@@ -14,11 +14,12 @@ import {
   Typography,
   Space,
 } from "antd";
-import { PlusOutlined, DeleteOutlined, SearchOutlined } from "@ant-design/icons";
+import { PlusOutlined, DeleteOutlined, EditOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
   getStudentLeaves,
   createStudentLeave,
+  updateStudentLeave,
   deleteStudentLeave,
 } from "@/app/services/availabilityService";
 
@@ -28,6 +29,7 @@ const { RangePicker } = DatePicker;
 export default function StudentLeavesManager({
   studentId = null,
   canManage = true,
+  canEditDelete = true,
 }) {
   const [loading, setLoading] = useState(true);
   const [leaves, setLeaves] = useState([]);
@@ -37,6 +39,7 @@ export default function StudentLeavesManager({
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingLeave, setEditingLeave] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [leaveType, setLeaveType] = useState("full"); // "full" | "partial"
   const [dateRange, setDateRange] = useState(null);
@@ -66,13 +69,44 @@ export default function StudentLeavesManager({
   }, [studentId]);
 
   const handleOpenModal = () => {
+    setEditingLeave(null);
     setLeaveType("full");
     setDateRange([dayjs().add(1, "day"), dayjs().add(1, "day")]);
     setPartialDate(dayjs().add(1, "day"));
-    setPartialStartTime(dayjs().hour(9).minute(0));
-    setPartialEndTime(dayjs().hour(17).minute(0));
+    setPartialStartTime(dayjs().hour(9).minute(0).second(0));
+    setPartialEndTime(dayjs().hour(17).minute(0).second(0));
     setReason("");
     setModalOpen(true);
+  };
+
+  const handleOpenEditModal = (record) => {
+    const start = dayjs(record.start_at);
+    const end = dayjs(record.end_at);
+    setEditingLeave(record);
+    if (record.all_day) {
+      const displayEnd =
+        end.hour() === 0 && end.minute() === 0 && end.second() === 0
+          ? end.subtract(1, "second")
+          : end;
+      setLeaveType("full");
+      setDateRange([start.startOf("day"), displayEnd.startOf("day")]);
+      setPartialDate(start.startOf("day"));
+      setPartialStartTime(dayjs().hour(9).minute(0).second(0));
+      setPartialEndTime(dayjs().hour(17).minute(0).second(0));
+    } else {
+      setLeaveType("partial");
+      setPartialDate(start);
+      setPartialStartTime(start);
+      setPartialEndTime(end);
+      setDateRange([start.startOf("day"), end.startOf("day")]);
+    }
+    setReason(record.reason || "");
+    setModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setModalOpen(false);
+    setEditingLeave(null);
   };
 
   const handleCreateLeave = async () => {
@@ -96,22 +130,22 @@ export default function StudentLeavesManager({
         message.error("Please select start and end time.");
         return;
       }
-      if (
-        partialEndTime.isBefore(partialStartTime) ||
-        partialEndTime.isSame(partialStartTime)
-      ) {
-        message.error("End time must be after start time.");
-        return;
-      }
 
       const s = partialDate
         .hour(partialStartTime.hour())
         .minute(partialStartTime.minute())
-        .second(0);
+        .second(0)
+        .millisecond(0);
       const e = partialDate
         .hour(partialEndTime.hour())
         .minute(partialEndTime.minute())
-        .second(0);
+        .second(0)
+        .millisecond(0);
+
+      if (!e.isAfter(s)) {
+        message.error("End time must be after start time.");
+        return;
+      }
 
       start_at = s.toISOString();
       end_at = e.toISOString();
@@ -125,17 +159,25 @@ export default function StudentLeavesManager({
         all_day,
         reason: reason.trim(),
       };
-      if (studentId) {
-        payload.student_id = studentId;
-      }
 
-      await createStudentLeave(payload);
-      message.success("Student leave added successfully.");
-      setModalOpen(false);
-      fetchLeaves(1);
+      if (editingLeave) {
+        await updateStudentLeave(editingLeave.id, payload);
+        message.success("Student leave updated successfully.");
+        setModalOpen(false);
+        setEditingLeave(null);
+        fetchLeaves(page);
+      } else {
+        if (studentId) {
+          payload.student_id = studentId;
+        }
+        await createStudentLeave(payload);
+        message.success("Student leave added successfully.");
+        setModalOpen(false);
+        fetchLeaves(1);
+      }
     } catch (err) {
-      console.error("Create leave error:", err);
-      const detail = err?.response?.data?.detail || "Failed to add leave.";
+      console.error("Save leave error:", err);
+      const detail = err?.response?.data?.detail || `Failed to ${editingLeave ? "update" : "add"} leave.`;
       message.error(typeof detail === "string" ? detail : JSON.stringify(detail));
     } finally {
       setSubmitting(false);
@@ -157,87 +199,117 @@ export default function StudentLeavesManager({
   const columns = [
     {
       title: "Dates",
+      dataIndex: "dates",
       key: "dates",
+      sorter: (a, b) => dayjs(a.start_at).unix() - dayjs(b.start_at).unix(),
       render: (_, record) => {
-        const s = dayjs(record.start_at);
-        const e = dayjs(record.end_at);
-        const isSameDay = s.format("YYYY-MM-DD") === e.format("YYYY-MM-DD");
+        const start = dayjs(record.start_at);
+        const end = dayjs(record.end_at);
 
         if (record.all_day) {
-          if (isSameDay) {
-            return (
-              <div>
-                <Text strong>{s.format("D MMM YYYY")}</Text>
-                <div>
-                  <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full inline-block mt-1">
-                    Full Day
-                  </span>
-                </div>
-              </div>
-            );
+          const displayEnd =
+            end.hour() === 0 && end.minute() === 0 && end.second() === 0
+              ? end.subtract(1, "second")
+              : end;
+          if (start.format("YYYY-MM-DD") === displayEnd.format("YYYY-MM-DD")) {
+            return <span>{start.format("D MMM YYYY")}</span>;
           }
           return (
-            <div>
-              <Text strong>
-                {s.format("D MMM YYYY")} – {e.format("D MMM YYYY")}
-              </Text>
-              <div>
-                <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full inline-block mt-1">
-                  Full Day
-                </span>
-              </div>
-            </div>
+            <span>
+              {start.format("D MMM YYYY")} - {displayEnd.format("D MMM YYYY")}
+            </span>
           );
         }
-
+        return <span>{start.format("D MMM YYYY")}</span>;
+      },
+    },
+    {
+      title: "Time",
+      key: "time",
+      render: (_, record) => {
+        if (record.all_day) {
+          return <span className="text-gray-400">—</span>;
+        }
+        const start = dayjs(record.start_at);
+        const end = dayjs(record.end_at);
         return (
-          <div>
-            <Text strong>{s.format("D MMM YYYY")}</Text>
-            <div>
-              <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded-full inline-block mt-1">
-                {s.format("h:mm A")} – {e.format("h:mm A")}
-              </span>
-            </div>
-          </div>
+          <span className="text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200/60 px-2.5 py-0.5 rounded-full inline-block">
+            {start.format("h:mm A")} – {end.format("h:mm A")}
+          </span>
         );
+      },
+    },
+    {
+      title: "Number of days",
+      dataIndex: "duration",
+      key: "duration",
+      sorter: (a, b) => dayjs(a.end_at).diff(dayjs(a.start_at)) - dayjs(b.end_at).diff(dayjs(b.start_at)),
+      render: (_, record) => {
+        if (!record.all_day) {
+          return <span>Partial</span>;
+        }
+        const start = dayjs(record.start_at);
+        const end = dayjs(record.end_at);
+        const displayEnd =
+          end.hour() === 0 && end.minute() === 0 && end.second() === 0
+            ? end.subtract(1, "second")
+            : end;
+        const days = Math.max(1, displayEnd.startOf("day").diff(start.startOf("day"), "day") + 1);
+        return <span>{days} day(s)</span>;
       },
     },
     {
       title: "Reason",
       dataIndex: "reason",
       key: "reason",
-      render: (val) => (
-        <span className="text-gray-700 text-xs sm:text-sm">
-          {val || <span className="text-gray-400 italic">No reason provided</span>}
-        </span>
-      ),
+      sorter: (a, b) => (a.reason || "").localeCompare(b.reason || ""),
+      render: (text) => <span>{text || "—"}</span>,
     },
-    {
-      title: "Action",
-      key: "action",
-      width: 80,
-      align: "center",
-      render: (_, record) => {
-        if (!canManage) return null;
-        return (
-          <Popconfirm
-            title="Delete Leave"
-            description="Are you sure you want to delete this leave?"
-            onConfirm={() => handleDelete(record.id)}
-            okText="Yes"
-            cancelText="No"
-            okButtonProps={{ danger: true }}
-          >
-            <Button
-              type="text"
-              danger
-              icon={<DeleteOutlined style={{ fontSize: 16 }} />}
-              size="small"
-            />
-          </Popconfirm>
-        );
-      },
-    },
+    ...(canManage && canEditDelete
+      ? [
+          {
+            title: "Action",
+            key: "action",
+            width: 110,
+            align: "center",
+            render: (_, record) => {
+              const isBeforeLeaveDate = dayjs(record.start_at)
+                .startOf("day")
+                .isAfter(dayjs().startOf("day"));
+              if (!isBeforeLeaveDate) {
+                return <span className="text-gray-300">—</span>;
+              }
+              return (
+                <Space size={4}>
+                  <Button
+                    type="text"
+                    icon={<EditOutlined style={{ fontSize: 15, color: "#1677ff" }} />}
+                    size="small"
+                    title="Edit leave"
+                    onClick={() => handleOpenEditModal(record)}
+                  />
+                  <Popconfirm
+                    title="Delete Leave"
+                    description="Are you sure you want to delete this leave?"
+                    onConfirm={() => handleDelete(record.id)}
+                    okText="Yes"
+                    cancelText="No"
+                    okButtonProps={{ danger: true }}
+                  >
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined style={{ fontSize: 15 }} />}
+                      size="small"
+                      title="Delete leave"
+                    />
+                  </Popconfirm>
+                </Space>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   const displayedLeaves = search.trim()
@@ -249,7 +321,7 @@ export default function StudentLeavesManager({
     : leaves;
 
   return (
-    <div style={{ maxWidth: 900 }}>
+    <div className="w-full">
       <div
         style={{
           display: "flex",
@@ -345,14 +417,14 @@ export default function StudentLeavesManager({
         }}
       />
 
-      {/* Add Leave Modal */}
+      {/* Add / Edit Leave Modal */}
       <Modal
-        title="Add Leave"
+        title={editingLeave ? "Edit Leave" : "Add Leave"}
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        onCancel={handleCloseModal}
         onOk={handleCreateLeave}
         confirmLoading={submitting}
-        okText="Add Leave"
+        okText={editingLeave ? "Update Leave" : "Add Leave"}
         okButtonProps={{
           style: {
             background: "#f59403",
@@ -390,6 +462,7 @@ export default function StudentLeavesManager({
               <RangePicker
                 value={dateRange}
                 onChange={(val) => setDateRange(val)}
+                disabledDate={(current) => current && current.isBefore(dayjs().startOf("day"))}
                 style={{ width: "100%", borderRadius: 6 }}
                 format="D MMM YYYY"
               />
@@ -403,6 +476,7 @@ export default function StudentLeavesManager({
                 <DatePicker
                   value={partialDate}
                   onChange={(val) => setPartialDate(val)}
+                  disabledDate={(current) => current && current.isBefore(dayjs().startOf("day"))}
                   style={{ width: "100%", borderRadius: 6 }}
                   format="D MMM YYYY"
                 />
@@ -441,13 +515,14 @@ export default function StudentLeavesManager({
           {/* Reason */}
           <div>
             <Text strong style={{ display: "block", marginBottom: 8 }}>
-              Reason <span style={{ color: "#8c8c8c", fontWeight: "normal" }}>(Optional)</span>
+              Reason
             </Text>
             <Input.TextArea
               rows={3}
               placeholder="e.g. Vacation, Medical appointment, Exams..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              maxLength={250}
               style={{ borderRadius: 6 }}
             />
           </div>

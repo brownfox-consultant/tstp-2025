@@ -1577,7 +1577,6 @@ export default function StudentSessionsClient({
                   role="student"
                   pagination={paginationConfig}
                   onViewSession={handleOpenSessionView}
-                  onCancelSession={handleCancelClick}
                   onViewSeries={(sid) => setSeriesModalId(sid)}
                 />
               ) : (
@@ -1681,7 +1680,7 @@ export default function StudentSessionsClient({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Note for Admin (Optional):</label>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Note for Admin:</label>
               <TextArea
                 rows={3}
                 placeholder="Explain why you would like 1 on 1 tutoring access..."

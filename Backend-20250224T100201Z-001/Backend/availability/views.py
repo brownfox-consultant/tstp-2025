@@ -24,11 +24,13 @@ from .serializers import (
     SetWorkingHoursSerializer,
     FacultyLeaveSerializer,
     CreateLeaveSerializer,
+    UpdateLeaveSerializer,
     InstituteHolidaySerializer,
     StudentWorkingHoursSerializer,
     SetStudentWorkingHoursSerializer,
     StudentLeaveSerializer,
     CreateStudentLeaveSerializer,
+    UpdateStudentLeaveSerializer,
 )
 from .services import (
     AvailabilityServiceException,
@@ -37,10 +39,12 @@ from .services import (
     is_student_user,
     set_working_hours,
     add_leave,
+    update_leave,
     delete_leave,
     add_holiday,
     set_student_working_hours,
     add_student_leave,
+    update_student_leave,
     delete_student_leave,
     validate_students_availability,
 )
@@ -305,6 +309,49 @@ class LeavesView(APIView):
 
 class LeaveDetailView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def _update(self, request, pk):
+        user = request.user
+        if not is_admin_user(user) and not is_faculty_user(user):
+            return Response({
+                "error_code": UNAUTHORIZED_ACTION,
+                "detail": "Only faculty can edit leaves."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            leave = FacultyLeave.objects.get(id=pk)
+        except FacultyLeave.DoesNotExist:
+            return Response({"detail": "Leave not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = UpdateLeaveSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "error_code": "VALIDATION_ERROR",
+                "detail": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        data = serializer.validated_data
+        try:
+            updated = update_leave(
+                actor=user,
+                leave=leave,
+                start_at=data['start_at'],
+                end_at=data['end_at'],
+                all_day=data.get('all_day', False),
+                reason=data.get('reason', '')
+            )
+            out = FacultyLeaveSerializer(updated)
+            resp_data = dict(out.data)
+            resp_data['cancelled_sessions_count'] = getattr(updated, 'cancelled_sessions_count', 0)
+            return Response(resp_data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return service_error_response(e)
+
+    def put(self, request, pk):
+        return self._update(request, pk)
+
+    def patch(self, request, pk):
+        return self._update(request, pk)
 
     def delete(self, request, pk):
         user = request.user
@@ -624,6 +671,40 @@ class StudentLeavesView(APIView):
 
 class StudentLeaveDetailView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def _update(self, request, pk):
+        user = request.user
+        try:
+            leave = StudentLeave.objects.get(id=pk)
+        except StudentLeave.DoesNotExist:
+            return Response({"detail": "Student leave not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = UpdateStudentLeaveSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "error_code": "VALIDATION_ERROR",
+                "detail": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        data = serializer.validated_data
+        try:
+            updated = update_student_leave(
+                actor=user,
+                leave=leave,
+                start_at=data['start_at'],
+                end_at=data['end_at'],
+                all_day=data.get('all_day', False),
+                reason=data.get('reason', '')
+            )
+            return Response(StudentLeaveSerializer(updated).data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return service_error_response(e)
+
+    def put(self, request, pk):
+        return self._update(request, pk)
+
+    def patch(self, request, pk):
+        return self._update(request, pk)
 
     def delete(self, request, pk):
         user = request.user

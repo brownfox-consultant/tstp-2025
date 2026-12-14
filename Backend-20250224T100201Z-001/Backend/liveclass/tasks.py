@@ -32,11 +32,14 @@ def _notify_host_calendar_conflict(session, meeting):
         if session.faculty and session.faculty.is_active and session.faculty not in recipients:
             recipients.append(session.faculty)
 
-        subj = f"Zoom Host Calendar Conflict: Session #{session.id}"
+        session_title = (getattr(session, 'title', '') or '').strip()
+        course_sub = f"{session.course_subject.course.name} - {session.course_subject.subject.name}"
+        session_label = f"{session_title} ({course_sub})" if session_title else course_sub
+        local_dt = timezone.localtime(session.start_at).strftime("%d %b %Y, %I:%M %p") if session.start_at else ""
+        subj = f"Zoom Host Calendar Conflict: {session_label}"
         desc = (
-            f"Could not create Zoom meeting for session #{session.id} "
-            f"({session.course_subject.course.name} - {session.course_subject.subject.name}) "
-            f"at {session.start_at}. All Zoom hosts have conflicting meetings. "
+            f"Could not create Zoom meeting for {session_label} "
+            f"scheduled on {local_dt}. All Zoom hosts have conflicting meetings. "
             f"The session remains scheduled; please Retry or Reassign host."
         )
         for u in recipients:

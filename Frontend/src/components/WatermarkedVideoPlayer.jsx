@@ -74,7 +74,7 @@ export default function WatermarkedVideoPlayer({
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [captionsEnabled, setCaptionsEnabled] = useState(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [activeCaptionText, setActiveCaptionText] = useState("");
   const [controlsVisible, setControlsVisible] = useState(true);
 
@@ -85,6 +85,7 @@ export default function WatermarkedVideoPlayer({
     setLogoFailed(false);
     setCurrentTime(0);
     setDuration(0);
+    setCaptionsEnabled(true);
     setActiveCaptionText("");
     setIsPlaying(false);
   }, [src]);
@@ -123,22 +124,28 @@ export default function WatermarkedVideoPlayer({
     }
   }, []);
 
-  // Resolve client-side viewer identity and timestamp
+  // Resolve client-side viewer identity and timestamp (never display for Admin / Super Admin)
   useEffect(() => {
-    if (!mounted || !showViewerMark || isAdmin) {
-      setClientViewerText("");
-      return;
-    }
-    const trimmed = String(viewerLabel || "").trim();
-    if (trimmed && trimmed.includes("·")) {
-      setClientViewerText(trimmed);
-      return;
-    }
+    const storedRole =
+      typeof window !== "undefined"
+        ? String(window.localStorage.getItem("role_name") || "").trim().toLowerCase()
+        : "";
     const storedName =
       typeof window !== "undefined"
         ? window.localStorage.getItem("name") || window.localStorage.getItem("email") || ""
         : "";
+    const trimmed = String(viewerLabel || "").trim();
     const resolvedName = trimmed || storedName || "Viewer";
+    const isSuperAdminLabel = /^(super\s*admin|admin)$/i.test(resolvedName.trim());
+
+    if (!mounted || !showViewerMark || isAdmin || storedRole === "admin" || isSuperAdminLabel) {
+      setClientViewerText("");
+      return;
+    }
+    if (trimmed && trimmed.includes("·")) {
+      setClientViewerText(trimmed);
+      return;
+    }
     setClientViewerText(`${resolvedName} · ${dayjs().format("DD MMM YYYY, hh:mm A")}`);
   }, [mounted, viewerLabel, showViewerMark, isAdmin, src]);
 
@@ -235,30 +242,46 @@ export default function WatermarkedVideoPlayer({
     const videoEl = videoRef.current;
     if (!videoEl || !videoEl.textTracks) return;
 
-    const track = videoEl.textTracks[0];
-    if (!track || !effectiveSubtitleSrc) {
-      setActiveCaptionText("");
-      return;
-    }
+    let activeTrack = null;
+    let syncCueText = null;
 
-    const syncCueText = () => {
-      if (!captionsEnabled || !track.activeCues || track.activeCues.length === 0) {
+    const bindTrack = () => {
+      const track = videoEl.textTracks[0];
+      if (!track || !effectiveSubtitleSrc) {
         setActiveCaptionText("");
         return;
       }
-      const lines = Array.from(track.activeCues)
-        .map((cue) => String(cue.text || "").trim())
-        .filter(Boolean);
-      setActiveCaptionText(lines.join("\n"));
+
+      if (activeTrack && activeTrack !== track && syncCueText) {
+        activeTrack.removeEventListener?.("cuechange", syncCueText);
+      }
+
+      syncCueText = () => {
+        if (!captionsEnabled || !track.activeCues || track.activeCues.length === 0) {
+          setActiveCaptionText("");
+          return;
+        }
+        const lines = Array.from(track.activeCues)
+          .map((cue) => String(cue.text || "").trim())
+          .filter(Boolean);
+        setActiveCaptionText(lines.join("\n"));
+      };
+
+      activeTrack = track;
+      // Keep track in "hidden" mode when enabled so browser fires cuechange without bouncing native ::cue
+      track.mode = captionsEnabled ? "hidden" : "disabled";
+      syncCueText();
+      track.addEventListener?.("cuechange", syncCueText);
     };
 
-    // Keep track in "hidden" mode when enabled so browser fires cuechange without bouncing native ::cue
-    track.mode = captionsEnabled ? "hidden" : "disabled";
-    syncCueText();
+    bindTrack();
+    videoEl.textTracks.addEventListener?.("addtrack", bindTrack);
 
-    track.addEventListener?.("cuechange", syncCueText);
     return () => {
-      track.removeEventListener?.("cuechange", syncCueText);
+      videoEl.textTracks.removeEventListener?.("addtrack", bindTrack);
+      if (activeTrack && syncCueText) {
+        activeTrack.removeEventListener?.("cuechange", syncCueText);
+      }
     };
   }, [mounted, effectiveSubtitleSrc, captionsEnabled, src]);
 
@@ -512,7 +535,13 @@ export default function WatermarkedVideoPlayer({
         {...videoProps}
       >
         {effectiveSubtitleSrc && (
-          <track kind="subtitles" src={effectiveSubtitleSrc} srcLang="en" label="English" />
+          <track
+            kind="subtitles"
+            src={effectiveSubtitleSrc}
+            srcLang="en"
+            label="English"
+            default
+          />
         )}
       </video>
 

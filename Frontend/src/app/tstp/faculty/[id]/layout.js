@@ -36,6 +36,7 @@ import {
   ClockCircleOutlined,
   TeamOutlined,
   RightOutlined,
+  TrophyOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -61,6 +62,11 @@ const facultyItemsTop = [
     icon: <DollarCircleOutlined />,
     label: "Payouts",
   },
+  // {
+  //   key: "leaderboard",
+  //   icon: <TrophyOutlined />,
+  //   label: "Leaderboard Gamification",
+  // },
 ];
 
 const facultyAvailabilityGroup = {

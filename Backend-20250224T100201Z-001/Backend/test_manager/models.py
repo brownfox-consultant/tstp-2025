@@ -523,6 +523,7 @@ class SectionStats(models.Model):
 class PracticeTest(models.Model):
     student = models.ForeignKey(User, on_delete=models.CASCADE, related_name='practice_tests')
     course_subject = models.ForeignKey(CourseSubjects, on_delete=models.CASCADE)
+    question_mode = models.CharField(max_length=20, null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -16,6 +16,10 @@ import ReportNew from "../report-module/Report_New";
 import TestFeedbackModal from "@/components/test-module/test-feedback-modal";
 import { Modal } from "antd";
 import { insideAuthInstance } from "@/lib/AxiosInstance";
+import {
+  PracticeStarExitAlertContent,
+  shouldWarnPracticeStarEligibility,
+} from "./practiceStarGuard";
 
 
 function TestFooter() {
@@ -23,8 +27,11 @@ function TestFooter() {
   const { id, testType, testId } = useParams();
   const [showResult, setShowResult] = useState(false);
   const [submissionId, setSubmissionId] = useState();
+  const [practiceFinishWarningOpen, setPracticeFinishWarningOpen] = useState(false);
+  const [completingPractice, setCompletingPractice] = useState(false);
   const username = useSelector((state) => state.test.username);
   const questions = useSelector((state) => state.test.questions);
+  const answerMap = useSelector((state) => state.test.answerMap);
   const isReviewPage = useSelector((state) => state.test.isReviewPage);
   const { exitFullScreen } = useFullScreen();
   const [finishTriggered, setFinishTriggered] = useState(false);
@@ -99,29 +106,39 @@ useEffect(() => {
 
 
 
+  const submitPracticeComplete = async () => {
+    setCompletingPractice(true);
+    try {
+      await insideAuthInstance.post(`/practice/${testId}/complete-test/`);
+
+      exitFullScreen();
+
+      router.replace(`/tstp/student/${id}/test/practice/${testId}/result`);
+    } catch (err) {
+      console.error(err);
+      Modal.error({
+        title: "Unable to complete practice test",
+        content: "Please try again.",
+      });
+    } finally {
+      setCompletingPractice(false);
+    }
+  };
+
   async function handleFinish() {
-    if (testType == "practice") {
-        if (testType === "practice") {
-  try {
-    await insideAuthInstance.post(
-      `/practice/${testId}/complete-test/`
-    );
+    if (testType === "practice") {
+      const starGuard = shouldWarnPracticeStarEligibility(
+        testType,
+        questions,
+        answerMap
+      );
+      if (starGuard.shouldWarn) {
+        setPracticeFinishWarningOpen(true);
+        return;
+      }
 
-    exitFullScreen();
-
-    router.replace(
-      `/tstp/student/${id}/test/practice/${testId}/result`
-    );
-  } catch (err) {
-    console.error(err);
-    Modal.error({
-      title: "Unable to complete practice test",
-      content: "Please try again.",
-    });
-  }
-
-  return;
-}
+      await submitPracticeComplete();
+      return;
     } else {
       if (!isTimeUp) {
         Modal.warning({
@@ -251,6 +268,32 @@ useEffect(() => {
                   }
                 }}
               />
+            )}
+            {testType === "practice" && (
+              <Modal
+                style={{ top: "calc(50% - 100px)" }}
+                open={practiceFinishWarningOpen}
+                onCancel={() => setPracticeFinishWarningOpen(false)}
+                onOk={async () => {
+                  await submitPracticeComplete();
+                  setPracticeFinishWarningOpen(false);
+                }}
+                confirmLoading={completingPractice}
+                okText="Finish anyway"
+                cancelText="Keep practicing"
+                okButtonProps={{ danger: true }}
+                cancelButtonProps={{ type: "primary" }}
+                title="Attempt at least 10 questions to earn stars"
+              >
+                <PracticeStarExitAlertContent
+                  {...shouldWarnPracticeStarEligibility(
+                    testType,
+                    questions,
+                    answerMap
+                  )}
+                  isFinishFlow={true}
+                />
+              </Modal>
             )}
           </footer>
         </>

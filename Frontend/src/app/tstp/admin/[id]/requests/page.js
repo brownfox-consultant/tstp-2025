@@ -855,7 +855,17 @@ export default function AdminRequestsPage() {
             ) : (
               <div className="space-y-3">
                 <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-800">
-                  <InfoCircleOutlined className="mr-1" /> Student will be enrolled into group session <strong>#{selectedReq.session_id}</strong>.
+                  <InfoCircleOutlined className="mr-1" /> Student will be enrolled into group session{" "}
+                  <strong>
+                    {selectedReq.session_title ||
+                      (selectedReq.course_name
+                        ? `${selectedReq.course_name}${selectedReq.subject_name ? ` — ${selectedReq.subject_name}` : ""}`
+                        : "Group Session")}
+                  </strong>
+                  {selectedReq.session_start_at
+                    ? ` on ${dayjs(selectedReq.session_start_at).format("DD MMM YYYY, hh:mm A")}`
+                    : ""}
+                  .
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -874,7 +884,7 @@ export default function AdminRequestsPage() {
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Admin Note / Remarks (Optional):
+                Admin Note / Remarks:
               </label>
               <TextArea
                 rows={3}
@@ -911,7 +921,7 @@ export default function AdminRequestsPage() {
           </p>
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1">
-              Reason / Admin Note (Optional):
+              Reason / Admin Note:
             </label>
             <TextArea
               rows={3}
@@ -978,7 +988,14 @@ export default function AdminRequestsPage() {
                 <div>
                   <span className="text-gray-500">Session:</span>{" "}
                   <strong>
-                    #{selectedRefundReq.session_id} ({selectedRefundReq.session_duration_minutes}m)
+                    {selectedRefundReq.session_title ||
+                      (selectedRefundReq.course_name
+                        ? `${selectedRefundReq.course_name}${selectedRefundReq.subject_name ? ` — ${selectedRefundReq.subject_name}` : ""}`
+                        : "Tutoring Session")}
+                    {selectedRefundReq.session_start_at
+                      ? ` · ${dayjs(selectedRefundReq.session_start_at).format("DD MMM YYYY, hh:mm A")}`
+                      : ""}{" "}
+                    ({selectedRefundReq.session_duration_minutes}m)
                   </strong>
                 </div>
                 <div>
@@ -1012,12 +1029,11 @@ export default function AdminRequestsPage() {
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Admin Remarks{" "}
+                Admin Remarks
                 {decisionType === "REJECT" ? (
-                  <span className="text-red-500">* (Reason for rejection)</span>
-                ) : (
-                  "(Optional)"
-                )}:
+                  <> <span className="text-red-500">* (Reason for rejection)</span></>
+                ) : null}
+                :
               </label>
               <Input.TextArea
                 rows={3}

@@ -86,27 +86,52 @@ export default function SeriesDetailModal({ open, seriesId, onClose }) {
     {
       title: "Date & Time",
       key: "start_at",
-      render: (_, row) =>
-        dayjs(row.session_start_at || row.original_start_at).format("ddd, DD MMM YYYY · hh:mm A"),
+      render: (_, row) => {
+        const start = row.start_at || row.session_start_at || row.original_start_at;
+        const end = row.end_at;
+        return end
+          ? `${dayjs(start).format("ddd, DD MMM YYYY · hh:mm A")} - ${dayjs(end).format("hh:mm A")}`
+          : dayjs(start).format("ddd, DD MMM YYYY · hh:mm A");
+      },
     },
     {
       title: "Status",
       dataIndex: "session_status",
       key: "session_status",
-      render: (st) => {
+      render: (st, row) => {
         const color =
           st === "SCHEDULED" ? "blue" : st === "COMPLETED" ? "green" : st === "CANCELLED" ? "red" : "default";
-        return <Tag color={color}>{st}</Tag>;
+        return (
+          <div className="flex flex-col items-start gap-0.5">
+            <Tag color={color} className="m-0 font-semibold">
+              {st}
+            </Tag>
+            {st === "CANCELLED" && row?.cancel_reason ? (
+              <span className="text-xs text-gray-600">{row.cancel_reason}</span>
+            ) : null}
+          </div>
+        );
       },
     },
   ];
+
+  const occurrencesList = series?.occurrences || [];
+  const scheduledCount = occurrencesList.filter((o) => o.session_status === "SCHEDULED").length;
+  const completedCount = occurrencesList.filter((o) => o.session_status === "COMPLETED").length;
+  const cancelledCount = occurrencesList.filter((o) => o.session_status === "CANCELLED").length;
+  const modalTitle = series
+    ? series.title ||
+      (series.course_name && series.subject_name
+        ? `${series.course_name} — ${series.subject_name}`
+        : series.course_name || "Recurring Sessions")
+    : "Recurring Sessions";
 
   return (
     <Modal
       open={open}
       onCancel={onClose}
       footer={null}
-      title={series ? `Recurring Sessions #${series.id}` : "Recurring Sessions"}
+      title={modalTitle}
       width={680}
       destroyOnClose
     >
@@ -114,15 +139,20 @@ export default function SeriesDetailModal({ open, seriesId, onClose }) {
         {error && <Alert type="error" showIcon message={error} className="mb-3" />}
         {series && (
           <div className="space-y-3">
-            <div className="rounded-lg bg-gray-50 border border-gray-200 p-3 text-xs space-y-1">
-              <div className="flex items-center justify-between">
+            <div className="rounded-lg bg-gray-50 border border-gray-200 p-3.5 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-sm text-gray-800">
-                  {series.course_name} — {series.subject_name}
+                  {series.title ? `${series.title} · ` : ""}{series.course_name} — {series.subject_name}
                 </span>
-                <Tag color={series.status === "ACTIVE" ? "green" : "red"}>{series.status}</Tag>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {scheduledCount > 0 && <Tag color="blue" className="m-0 font-semibold">{scheduledCount} Scheduled</Tag>}
+                  {completedCount > 0 && <Tag color="green" className="m-0 font-semibold">{completedCount} Completed</Tag>}
+                  {cancelledCount > 0 && <Tag color="red" className="m-0 font-semibold">{cancelledCount} Cancelled</Tag>}
+                  <Tag color={series.status === "ACTIVE" ? "green" : "red"} className="m-0 font-semibold">{series.status}</Tag>
+                </div>
               </div>
               <div className="text-gray-600">
-                Faculty: <strong>{series.faculty_name}</strong> · Type: <strong>{series.session_type}</strong> · Mode: <strong>{series.mode}</strong> · {series.duration_minutes} mins
+                Faculty: <strong>{series.faculty_name}</strong> · Type: <strong>{series.session_type === "ONE_TO_ONE" ? "1 on 1 Session" : "Group Session"}</strong> · Mode: <strong>{series.mode}</strong> · {series.duration_minutes} mins
               </div>
               <div className="text-gray-700">
                 Rule: <strong>{formatRule(series)}</strong>
@@ -140,7 +170,7 @@ export default function SeriesDetailModal({ open, seriesId, onClose }) {
               rowKey="id"
               pagination={{ pageSize: 10 }}
               columns={columns}
-              dataSource={series.occurrences || []}
+              dataSource={occurrencesList}
             />
           </div>
         )}

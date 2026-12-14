@@ -120,6 +120,7 @@ function BackdoorLoginForm() {
 
     // OPTIONAL FLAG
     localStorage.setItem("impersonating", "false");
+    localStorage.setItem("backdoor_login", "true");
 
     setSessionValid(true);
     await fetchAllUsers();
@@ -163,6 +164,7 @@ function BackdoorLoginForm() {
     localStorage.setItem("csrfToken", csrf_token);
     localStorage.setItem("subscription_type", subscription_type);
     localStorage.setItem("impersonating", "true");
+    localStorage.setItem("backdoor_login", "true");
     // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Store impersonated backdoor access flag
     const allowed = Boolean(can_access_session_modules);
     localStorage.setItem("can_access_session_modules", String(allowed));

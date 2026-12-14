@@ -135,6 +135,10 @@ export default function SessionRecordingsView({ role = "" }) {
       window.localStorage.getItem("name") ||
       window.localStorage.getItem("email") ||
       "";
+    const storedRole = String(window.localStorage.getItem("role_name") || "").toLowerCase();
+    if (storedRole === "admin") {
+      setResolvedRole("admin");
+    }
     setViewerName(storedName.trim());
   }, [role]);
 

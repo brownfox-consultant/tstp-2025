@@ -8,6 +8,10 @@ import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import TestFeedbackModal from "./test-feedback-modal";
 import { insideAuthInstance } from "@/lib/AxiosInstance";
+import {
+  PracticeStarExitAlertContent,
+  shouldWarnPracticeStarEligibility,
+} from "./practiceStarGuard";
 
 
 function ExitExamModal({ openModal, setOpenModal }) {
@@ -17,8 +21,10 @@ function ExitExamModal({ openModal, setOpenModal }) {
 
   const [showFeedback, setShowFeedback] = useState(false);
   const [hasRedirected, setHasRedirected] = useState(false);
+  const [exiting, setExiting] = useState(false);
 
-  const { testSubmissionId } = useSelector((state) => state.test);
+  const { testSubmissionId, questions, answerMap } = useSelector((state) => state.test);
+  const starGuard = shouldWarnPracticeStarEligibility(testType, questions, answerMap);
 
   const handleFeedbackClose = () => {
     if (hasRedirected) return;
@@ -36,48 +42,49 @@ function ExitExamModal({ openModal, setOpenModal }) {
   };
 
   const handleExit = async () => {
-  try {
-    // Save current answer before exiting
-    await dispatch(
-      saveAndMove({
-        operation: "EXIT",
-        questionIndex: -1,
-      })
-    ).unwrap();
+    setExiting(true);
+    try {
+      // Save current answer before exiting
+      await dispatch(
+        saveAndMove({
+          operation: "EXIT",
+          questionIndex: -1,
+        })
+      ).unwrap();
 
-    // Exit the test
-    if (testType === "practice") {
-  await insideAuthInstance.post(
-    `/practice/${testId}/exit-test/`
-  );
+      // Exit the test
+      if (testType === "practice") {
+        await insideAuthInstance.post(
+          `/practice/${testId}/exit-test/`
+        );
 
-  router.replace(
-    `/tstp/student/${id}/test/practice/${testId}/result`
-  );
+        router.replace(
+          `/tstp/student/${id}/test/practice/${testId}/result`
+        );
 
-  return;
-}
+        return;
+      }
 
-// Full Test
-await insideAuthInstance.post(
-  `/test/${testId}/exit-test/`,
-  {
-    test_submission_id: testSubmissionId,
-  }
-);
+      // Full Test
+      await insideAuthInstance.post(
+        `/test/${testId}/exit-test/`,
+        {
+          test_submission_id: testSubmissionId,
+        }
+      );
 
-setShowFeedback(true);
-
-  } catch (error) {
-    console.error("Exit Test Error:", error);
-    Modal.error({
-      title: "Exit Failed",
-      content: "Unable to exit the test. Please try again.",
-    });
-  } finally {
-    setOpenModal(false);
-  }
-};
+      setShowFeedback(true);
+    } catch (error) {
+      console.error("Exit Test Error:", error);
+      Modal.error({
+        title: "Exit Failed",
+        content: "Unable to exit the test. Please try again.",
+      });
+    } finally {
+      setExiting(false);
+      setOpenModal(false);
+    }
+  };
 
   return (
     <div>
@@ -94,12 +101,29 @@ setShowFeedback(true);
         open={openModal}
         onCancel={() => setOpenModal(false)}
         onOk={handleExit}
-        okText="Ok"
-        title="Are you sure you want to leave the exam?"
+        confirmLoading={exiting}
+        okText={starGuard.shouldWarn ? "Exit anyway" : "Ok"}
+        cancelText={starGuard.shouldWarn ? "Keep practicing" : "Cancel"}
+        okButtonProps={starGuard.shouldWarn ? { danger: true } : undefined}
+        cancelButtonProps={starGuard.shouldWarn ? { type: "primary" } : undefined}
+        title={
+          starGuard.shouldWarn
+            ? "Attempt at least 10 questions to earn stars"
+            : "Are you sure you want to leave the exam?"
+        }
       >
-        {testType === "practice"
-          ? "You won't be able to resume this test again."
-          : "You won't be able to answer this section again."}
+        {starGuard.shouldWarn ? (
+          <PracticeStarExitAlertContent
+            totalQuestions={starGuard.totalQuestions}
+            attemptedCount={starGuard.attemptedCount}
+            remainingCount={starGuard.remainingCount}
+            isFinishFlow={false}
+          />
+        ) : testType === "practice" ? (
+          "You won't be able to resume this test again."
+        ) : (
+          "You won't be able to answer this section again."
+        )}
       </Modal>
 
       {/* Feedback Modal */}

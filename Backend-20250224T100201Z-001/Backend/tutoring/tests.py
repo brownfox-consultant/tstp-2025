@@ -504,6 +504,31 @@ class TestTutoringAPIAndPermissions:
         assert res.status_code == 200
         assert res.data['balance'] == 3500
 
+    def test_admin_credits_students_exact_balance_with_multiple_1to1_enrollments(self, api_client, setup_tutoring_data):
+        admin = setup_tutoring_data['admin_user']
+        student = setup_tutoring_data['student_1to1']
+
+        # Give student an exact ledger adjustment and enroll in multiple 1-on-1 courses
+        initial_bal = get_balance(student)
+        adjust(admin=admin, student=student, amount=500, reason='Exact balance check')
+        expected_balance = initial_bal + 500
+
+        course2 = Course.objects.create(name="SAT Extra", is_active=True)
+        course3 = Course.objects.create(name="ACT Prep", is_active=True)
+        CourseEnrollment.objects.create(student=student, course=course2, is_one_to_one=True, is_group=False)
+        CourseEnrollment.objects.create(student=student, course=course3, is_one_to_one=True, is_group=False)
+
+        api_client.force_authenticate(user=admin)
+        res = api_client.get('/api/tutoring/credits/students/')
+        assert res.status_code == 200
+        matching = [item for item in res.data['results'] if item['id'] == student.id]
+        assert len(matching) == 1
+        assert matching[0]['balance'] == expected_balance
+
+        ledger_res = api_client.get(f'/api/tutoring/credits/students/{student.id}/ledger/')
+        assert ledger_res.status_code == 200
+        assert ledger_res.data['balance'] == expected_balance
+
     def test_bookable_options_api(self, api_client, setup_tutoring_data):
         student = setup_tutoring_data['student_1to1']
         api_client.force_authenticate(user=student)
