@@ -86,6 +86,13 @@ def resolve_participant(session, payload_participant, payload_object=None):
         if stu:
             return stu, 'student', False, ''
 
+    match_admin = re.search(r'\[TSTP_A:(\d+)\]', user_name)
+    if match_admin:
+        adm_id = int(match_admin.group(1))
+        adm = User.objects.filter(id=adm_id).first()
+        if adm:
+            return adm, 'admin', False, ''
+
     match_generic = re.search(r'\[(?:ID|U):(\d+)\]', user_name)
     if match_generic:
         u_id = int(match_generic.group(1))

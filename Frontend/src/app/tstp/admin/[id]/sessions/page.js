@@ -73,11 +73,16 @@ import SessionOverviewTab from "@/components/SessionOverviewTab";
 import SessionReportsTab from "@/components/SessionReportsTab";
 import SessionFilterBar from "@/components/SessionFilterBar";
 import useSessionModuleControls from "@/hooks/useSessionModuleControls";
-import LiveClassPanel from "@/components/liveclass/LiveClassPanel";
+import SessionDetailsView from "@/components/SessionDetailsView";
+import {
+  SESSION_BTN_PRIMARY,
+  SESSION_BTN_SECONDARY,
+  SESSION_BTN_DANGER_SOFT,
+  SESSION_BTN_DANGER_OUTLINE,
+} from "@/components/sessionViewTheme";
 import SessionDateTimeSelector from "@/components/SessionDateTimeSelector";
 import SeriesDetailModal from "@/components/SeriesDetailModal";
 import RecurringSessionsGroupTable from "@/components/RecurringSessionsGroupTable";
-import SessionParticipantCredits from "@/components/SessionParticipantCredits";
 import { encodeSessionToken, decodeSessionToken } from "@/utils/secureSessionUrl";
 import {
   sortSessionsTodayUpcomingFirst,
@@ -1316,392 +1321,75 @@ export default function AdminSessionsPage() {
         </div>
       ) : (
         /* ================= DEDICATED FULL SESSION VIEW PAGE ================= */
-        <div className="space-y-3">
-          {/* Header with Back button like Credits module */}
-          <div className="flex items-center gap-2 mb-4 justify-between">
-            <div className="text-xl font-bold text-gray-800 flex items-center gap-2">
-              <CalendarOutlined className="text-[#F59403]" /> Tutoring Session Details
-            </div>
-            <div
-              onClick={backToSessionsList}
-              className="cursor-pointer bg-white px-3 py-1.5 rounded-lg shadow-sm border border-gray-200 hover:bg-gray-50 transition-colors flex items-center text-sm font-medium text-gray-700"
-            >
-              <ArrowLeftOutlined className="text-gray-600 text-sm me-2" />
-              Back
-            </div>
-          </div>
-
-          {sessionLoading && !activeSession ? (
-            <div className="py-20 flex justify-center items-center">
-              <Spin size="large" tip="Loading session details..." />
-            </div>
-          ) : activeSession ? (
-            <>
-              {/* Modern, Compact Session Overview Hero Card */}
-              <div className="bg-white rounded-lg border border-gray-100 p-5 shadow-xs space-y-4">
-                {/* Header Row: Title, Badges & Actions */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-gray-100">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-xl font-bold text-[#F59403] shrink-0 shadow-2xs">
-                      {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE" ? (
-                        <VideoCameraOutlined />
-                      ) : (
-                        <EnvironmentOutlined />
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <h2 className="text-lg sm:text-xl font-bold text-gray-800 m-0">
-                          {activeSession.title || activeSession.course_name || "Tutoring Session"}
-                        </h2>
-                        <Tag
-                          color={
-                            activeSession.status === "COMPLETED"
-                              ? "success"
-                              : activeSession.status === "LIVE"
-                                ? "processing"
-                                : activeSession.status === "CANCELLED"
-                                  ? "error"
-                                  : activeSession.status === "MISSED"
-                                    ? "default"
-                                    : "warning"
-                          }
-                          className="rounded-lg font-semibold text-xs sm:text-[13px] px-3 py-1 m-0 capitalize"
-                        >
-                          {activeSession.status_display || activeSession.status}
-                        </Tag>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-xs text-gray-500">
-                        <span>
-                          {activeSession.course_name}
-                          {activeSession.subject_name ? ` — ${activeSession.subject_name}` : ""}
-                        </span>
-                        {activeSession.topic_name && (
-                          <Tag className="rounded-md text-[11px] font-semibold bg-amber-50 border-amber-200 text-amber-800 m-0">
-                            Topic: {activeSession.topic_name}
-                            {activeSession.subtopic_name ? ` / ${activeSession.subtopic_name}` : ""}
-                          </Tag>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Actions on Top Right */}
-                  <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    {/* End Session Button (Offline Sessions Only - visible during scheduled session duration) */}
-                    {(activeSession.session_mode === "OFFLINE" || activeSession.mode === "OFFLINE") &&
-                      (activeSession.status === "SCHEDULED" || activeSession.status === "LIVE") &&
-                      dayjs().diff(dayjs(activeSession.start_at), "second") >= 0 &&
-                      dayjs().diff(dayjs(activeSession.end_at), "second") <= 0 && (
-                        <Button
-                          danger
-                          icon={<PoweroffOutlined />}
-                          loading={endingSessionId === activeSession.id}
-                          onClick={() => handleInitiateEndSession(activeSession)}
-                          className="rounded-xl h-9 px-3.5 text-xs font-semibold border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100 hover:border-rose-400"
-                        >
-                          End Session
-                        </Button>
-                      )}
-
-                    {/* Edit Session Button */}
-                    {activeSession.status === "SCHEDULED" && dayjs(activeSession.start_at).isAfter(dayjs()) && (
-                      <Button
-                        icon={<EditOutlined />}
-                        onClick={() => handleOpenEdit(activeSession)}
-                        className="rounded-xl h-9 px-3.5 text-xs font-medium border-gray-300 text-gray-700 hover:text-[#F59403] hover:border-[#F59403]"
-                      >
-                        Edit
-                      </Button>
-                    )}
-
-                    {/* Adjust Minutes Button (Admin) - Only for Completed sessions */}
-                    {activeSession.status === "COMPLETED" && (
-                      <Button
-                        icon={<ClockCircleOutlined />}
-                        onClick={() => handleOpenAdjustMinutes(activeSession)}
-                        className="rounded-xl h-9 px-3.5 text-xs font-semibold border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 hover:border-amber-400"
-                      >
-                        Adjust Minutes
-                      </Button>
-                    )}
-
-
-                    {/* Cancel Button */}
-                    {activeSession.status === "SCHEDULED" && dayjs(activeSession.start_at).isAfter(dayjs()) && (
-                      <Button
-                        danger
-                        icon={<CloseCircleOutlined />}
-                        onClick={() => handleCancelClick(activeSession)}
-                        className="rounded-xl h-9 px-3.5 text-xs font-medium"
-                      >
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Compact Info Strip: 4 neat columns in less vertical space */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {/* Tile 1: Session Type */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 text-sm">
-                      <CheckCircleOutlined />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Session Type</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {(activeSession.session_type_display && activeSession.session_type_display.replace(/1:1/g, "1 on 1")) ||
-                          (activeSession.session_type === "GROUP" ? "Group Session" : "1 on 1 Session")}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate mt-0.5 font-medium">
-                        {activeSession.completed_minutes !== null && activeSession.completed_minutes !== undefined
-                          ? `${activeSession.completed_minutes}m`
-                          : `${activeSession.scheduled_minutes || activeSession.duration_minutes || 60}m`}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Tile 2: Date & Time */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-amber-50 text-[#F59403] flex items-center justify-center shrink-0 text-sm">
-                      <CalendarOutlined />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Date & Time</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {dayjs(activeSession.start_at).format("DD MMM YYYY")}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate flex items-center gap-1 flex-wrap mt-0.5">
-                        <span>{dayjs(activeSession.start_at).format("hh:mm A")} – {dayjs(activeSession.end_at).format("hh:mm A")}</span>
-                        {activeSession.zoom_reconciled ? (
-                          <Tag color="cyan" className="text-[10px] py-0 px-1 font-semibold rounded m-0">
-                            Actual Time ({activeSession.actual_duration_minutes ?? activeSession.completed_minutes}m)
-                          </Tag>
-                        ) : activeSession.is_duration_adjusted ? (
-                          <Tag color="orange" className="text-[10px] py-0 px-1 font-semibold rounded m-0">
-                            Adjusted
-                          </Tag>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Tile 3: Mode */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 text-sm">
-                      {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE" ? (
-                        <VideoCameraOutlined />
-                      ) : (
-                        <EnvironmentOutlined />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Classroom Mode</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE"
-                          ? "Online Class"
-                          : "In-Person"}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate">
-                        {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE"
-                          ? "Zoom Meeting"
-                          : activeSession.location || "On-campus"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Tile 4: Faculty */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 text-sm">
-                      <UserOutlined />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Faculty</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {activeSession.faculty_name || "Unassigned"}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate">
-                        {activeSession.faculty_email || "Assigned Faculty"}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Cancellation Alert Banner */}
-              {activeSession.status === "CANCELLED" && activeSession.cancel_reason && (() => {
-                const isLeave = /faculty leave/i.test(activeSession.cancel_reason);
-                const isHoliday = /holiday/i.test(activeSession.cancel_reason);
-
-                if (isLeave) {
-                  return (
-                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1 shadow-sm">
-                      <div className="font-semibold flex items-center gap-1.5 text-amber-800 text-sm">
-                        <InfoCircleOutlined className="text-amber-600" />
-                        Cancelled due to Faculty Leave
-                      </div>
-                      <p className="text-amber-700 m-0">
-                        This session was automatically cancelled because the assigned faculty is on leave.
-                      </p>
-                    </div>
-                  );
-                }
-
-                if (isHoliday) {
-                  const holidayName = activeSession.cancel_reason.replace(/^Institute Holiday\s*[:-]?\s*/i, "").trim();
-                  return (
-                    <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl text-xs text-blue-900 space-y-1 shadow-sm">
-                      <div className="font-semibold flex items-center gap-1.5 text-blue-800 text-sm">
-                        <InfoCircleOutlined className="text-blue-600" />
-                        Cancelled due to Institute Holiday{holidayName ? `: ${holidayName}` : ""}
-                      </div>
-                      <p className="text-blue-700 m-0">
-                        This session was automatically cancelled due to an institute holiday.
-                      </p>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 space-y-1 shadow-sm">
-                    <span className="font-semibold text-sm">Cancellation Reason:</span> {activeSession.cancel_reason}
-                  </div>
-                );
-              })()}
-
-              {/* Live Class Panel - Full Width with high visibility */}
-              <LiveClassPanel
-                session={activeSession}
-                role="admin"
-                onSessionUpdated={async () => {
-                  fetchSessions(pagination.current);
-                  try {
-                    const res = await getSessionDetail(activeSession.id);
-                    setActiveSession(res.data);
-                  } catch (_) { }
-                }}
-              />
-
-              {/* Participants & Ledger Section */}
-              {activeSession.session_type === "GROUP" ? (
-                <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                        <TeamOutlined className="text-[#F59403]" /> Enrolled Participants ({activeSession.participants?.length || 0})
-                      </h3>
-                      <p className="text-xs text-gray-500">Students participating in this group session</p>
-                    </div>
-                    {activeSession.status === "SCHEDULED" && dayjs(activeSession.start_at).isAfter(dayjs()) && (
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => handleOpenAddParticipant(activeSession)}
-                        className="bg-[#f59403] hover:bg-[#e08500] text-white rounded-xl text-xs border-none font-medium shadow-sm h-9 px-4"
-                      >
-                        Add Participant
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {activeSession.participants && activeSession.participants.length > 0 ? (
-                      activeSession.participants.map((p) => (
-                        <div
-                          key={p.id}
-                          className="p-4 border border-gray-100 rounded-xl flex items-center justify-between hover:bg-gray-50 transition bg-gray-50/40"
-                        >
-                          <div>
-                            <div className="font-semibold text-gray-800 text-sm">{p.student_name}</div>
-                            <div className="text-xs text-gray-400">{p.student_email}</div>
-                            <div className="mt-2">
-                              <Tag color={p.status === "BOOKED" ? "success" : "default"} className="text-xs rounded-md">
-                                {p.status}
-                              </Tag>
-                              <SessionParticipantCredits participant={p} fallbackCharged={0} compact />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="primary"
-                              onClick={() => handleOpenStudentLedger(p.student_id)}
-                              className="bg-[#f59403] hover:bg-[#e08500] text-white border-none rounded-xl font-medium h-9 text-xs"
-                            >
-                              View Student Ledger
-                            </Button>
-                            {p.status === "BOOKED" && activeSession.status === "SCHEDULED" && (
-                              <Popconfirm
-                                title="Remove Participant?"
-                                description="If this student was charged credits, they will receive a full refund automatically."
-                                onConfirm={() => handleRemoveParticipant(p.student_id)}
-                                okText="Yes, Remove"
-                                cancelText="No"
-                                okButtonProps={{ danger: true }}
-                              >
-                                <Button danger size="small" icon={<DeleteOutlined />} className="rounded-lg text-xs">
-                                  Remove
-                                </Button>
-                              </Popconfirm>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="col-span-full py-8 text-center">
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description="No participants added to this group session yet."
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-4">
-                  <div>
-                    <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                      <UserOutlined className="text-purple-600" /> 1 on 1 Student Details
-                    </h3>
-                    <p className="text-xs text-gray-500">Enrolled student and credit consumption for this 1 on 1 session</p>
-                  </div>
-                  {activeSession.participants?.[0] ? (
-                    <div className="p-4 border border-gray-100 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gray-50/50">
-                      <div className="space-y-1">
-                        <div className="font-semibold text-gray-900 text-sm">
-                          {activeSession.participants[0].student_name}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {activeSession.participants[0].student_email}
-                        </div>
-                        <SessionParticipantCredits
-                          participant={activeSession.participants[0]}
-                          fallbackCharged={60}
-                        />
-                      </div>
-                      <div>
-                        <Button
-                          type="primary"
-                          onClick={() =>
-                            handleOpenStudentLedger(
-                              activeSession.participants[0].student_id
-                            )
-                          }
-                          className="bg-[#f59403] hover:bg-[#e08500] text-white border-none rounded-xl font-medium h-9 text-xs"
-                        >
-                          View Student Ledger
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-gray-400">No student enrolled</span>
+        <SessionDetailsView
+          session={activeSession}
+          loading={sessionLoading}
+          role="admin"
+          onBack={backToSessionsList}
+          onSessionUpdated={async () => {
+            fetchSessions(pagination.current);
+            if (!activeSession?.id) return;
+            try {
+              const res = await getSessionDetail(activeSession.id);
+              setActiveSession(res.data);
+            } catch (_) { }
+          }}
+          onAddParticipant={(sessionObj) => handleOpenAddParticipant(sessionObj)}
+          onRemoveParticipant={(studentId) => handleRemoveParticipant(studentId)}
+          onViewStudentLedger={(studentId) => handleOpenStudentLedger(studentId)}
+          headerActions={
+            activeSession ? (
+              <>
+                {(activeSession.session_mode === "OFFLINE" || activeSession.mode === "OFFLINE") &&
+                  (activeSession.status === "SCHEDULED" || activeSession.status === "LIVE") &&
+                  dayjs().diff(dayjs(activeSession.start_at), "second") >= 0 &&
+                  dayjs().diff(dayjs(activeSession.end_at), "second") <= 0 && (
+                    <Button
+                      danger
+                      icon={<PoweroffOutlined />}
+                      loading={endingSessionId === activeSession.id}
+                      onClick={() => handleInitiateEndSession(activeSession)}
+                      className={`${SESSION_BTN_DANGER_SOFT} !h-9 !px-4`}
+                    >
+                      End Session
+                    </Button>
                   )}
-                </div>
-              )}
-            </>
-          ) : null}
-        </div>
+
+                {activeSession.status === "SCHEDULED" && dayjs(activeSession.start_at).isAfter(dayjs()) && (
+                  <Button
+                    icon={<EditOutlined />}
+                    onClick={() => handleOpenEdit(activeSession)}
+                    className={`${SESSION_BTN_SECONDARY} !h-9 !px-4`}
+                  >
+                    Edit
+                  </Button>
+                )}
+
+                {activeSession.status === "COMPLETED" && (
+                  <Button
+                    type="primary"
+                    icon={<ClockCircleOutlined />}
+                    onClick={() => handleOpenAdjustMinutes(activeSession)}
+                    className={`${SESSION_BTN_PRIMARY} !h-9 !px-4`}
+                  >
+                    Adjust Minutes
+                  </Button>
+                )}
+
+                {activeSession.status === "SCHEDULED" && dayjs(activeSession.start_at).isAfter(dayjs()) && (
+                  <Button
+                    danger
+                    icon={<CloseCircleOutlined />}
+                    onClick={() => handleCancelClick(activeSession)}
+                    className={`${SESSION_BTN_DANGER_OUTLINE} !h-9 !px-4`}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </>
+            ) : null
+          }
+        />
       )}
 
       {/* Session Schedule Modal */}

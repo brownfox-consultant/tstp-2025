@@ -288,7 +288,7 @@ export default function PayoutFilterBar({
               value={ledgerDateRange}
               onChange={onLedgerDateRangeChange}
               format="YYYY-MM-DD"
-              className={`!w-full sm:!w-56 shrink-0 ${pickerCls}`}
+              className={`!w-full sm:!w-[264px] shrink-0 ${pickerCls}`}
             />
           </>
         )}

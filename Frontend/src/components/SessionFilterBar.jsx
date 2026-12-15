@@ -327,7 +327,7 @@ export default function SessionFilterBar({
               }}
               format="YYYY-MM-DD"
               allowClear
-              className={`!w-full sm:!w-52 shrink-0 ${pickerCls}`}
+              className={`!w-full sm:!w-[264px] shrink-0 ${pickerCls}`}
             />
             {showFaculty && (
               <Select

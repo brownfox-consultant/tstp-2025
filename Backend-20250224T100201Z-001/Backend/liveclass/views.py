@@ -634,7 +634,7 @@ class SessionJoinView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         # Enforce atomic start/join lock
-        role_for_lock = 'faculty' if is_session_faculty else 'student'
+        role_for_lock = 'faculty' if is_session_faculty else ('admin' if is_admin_user else 'student')
         from liveclass.attendance_service import acquire_join_lock, AttendanceServiceException
         try:
             acquire_join_lock(session, user, role=role_for_lock)
@@ -661,7 +661,7 @@ class SessionJoinView(APIView):
 
         # Append uname tag to join_url
         import urllib.parse
-        role_prefix = "TSTP_F" if is_session_faculty else "TSTP_S"
+        role_prefix = "TSTP_F" if is_session_faculty else ("TSTP_A" if is_admin_user else "TSTP_S")
         uname_tag = f"{user.name or user.email} [{role_prefix}:{user.id}]"
         join_url = meeting.join_url
         sep = "&" if "?" in join_url else "?"

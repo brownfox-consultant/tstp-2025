@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Button,
   Empty,
@@ -13,7 +12,6 @@ import {
   Tooltip,
 } from "antd";
 import {
-  ArrowLeftOutlined,
   BookOutlined,
   ClockCircleOutlined,
   EyeOutlined,
@@ -28,7 +26,6 @@ import { getMyCredits } from "@/app/services/tutoringService";
 import CreditUtilizationSection, { formatIndianMinutes } from "@/components/CreditUtilizationSection";
 
 export default function CreditLedgerView({ subtitle = "View tutoring credit balance and credit ledger." }) {
-  const router = useRouter();
   const [dashboardData, setDashboardData] = useState(null);
   const [childrenList, setChildrenList] = useState([]);
   const [selectedChildId, setSelectedChildId] = useState(null);
@@ -97,12 +94,6 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
     setHistorySearch("");
     setHistoryType("ALL");
     setSelectedChildId(childRecord.id);
-  };
-
-  const handleBackToChildrenList = () => {
-    setSelectedChildId(null);
-    setHistorySearch("");
-    setHistoryType("ALL");
   };
 
   const isMultiChildParentList = childrenList.length > 1 && !selectedChildId;
@@ -332,26 +323,17 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
 
   return (
     <div className="max-w-7xl mx-auto space-y-3">
-      {/* Header with Back button matching Admin Student Credits */}
+      {/* Header */}
       <div className="flex items-center gap-2 justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-gray-800 flex items-center gap-2 m-0">
             <WalletOutlined className="text-[#F59403]" />
-            {isMultiChildParentList ? "Student Credits" : "Student Credits"}
+            Student Credits
           </h1>
           {isMultiChildParentList && subtitle && (
             <p className="text-sm text-gray-500 mt-1 mb-0">{subtitle}</p>
           )}
         </div>
-        {!isMultiChildParentList && (
-          <div
-            onClick={() => (childrenList.length > 1 ? handleBackToChildrenList() : router.back())}
-            className="cursor-pointer bg-white px-3 py-1.5 rounded-lg shadow-sm border border-gray-200 hover:bg-gray-50 transition-colors flex items-center text-sm font-medium text-gray-700"
-          >
-            <ArrowLeftOutlined className="text-gray-600 text-sm me-2" />
-            Back
-          </div>
-        )}
       </div>
 
       {isMultiChildParentList ? (

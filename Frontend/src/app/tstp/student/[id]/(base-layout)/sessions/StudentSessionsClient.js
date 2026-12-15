@@ -61,10 +61,10 @@ import SessionOverviewTab from "@/components/SessionOverviewTab";
 import SessionReportsTab from "@/components/SessionReportsTab";
 import SessionFilterBar from "@/components/SessionFilterBar";
 import useSessionModuleControls from "@/hooks/useSessionModuleControls";
-import LiveClassPanel from "@/components/liveclass/LiveClassPanel";
 import SeriesDetailModal from "@/components/SeriesDetailModal";
 import RecurringSessionsGroupTable from "@/components/RecurringSessionsGroupTable";
-import SessionParticipantCredits from "@/components/SessionParticipantCredits";
+import SessionDetailsView from "@/components/SessionDetailsView";
+import { SESSION_BTN_PRIMARY } from "@/components/sessionViewTheme";
 import { ENABLE_REQUEST_MODULE } from "@/app/constants/featureFlags";
 import { encodeSessionToken, decodeSessionToken } from "@/utils/secureSessionUrl";
 import {
@@ -151,25 +151,37 @@ export default function StudentSessionsClient({
     email: "",
   });
 
+  const paramStudentId = params?.id ? String(params.id) : null;
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const stored1to1 = window.localStorage.getItem("student_is_1to1");
       const storedBal = window.localStorage.getItem("student_credit_balance");
       if (stored1to1 !== null) {
-        setIsOneToOne(stored1to1 === "true");
+        const next1to1 = stored1to1 === "true";
+        setIsOneToOne((prev) => (prev === next1to1 ? prev : next1to1));
         document.cookie = `student_is_1to1=${stored1to1}; path=/; max-age=31536000; SameSite=Lax`;
         if (storedBal !== null) {
-          setBalance(Number(storedBal));
+          const nextBal = Number(storedBal);
+          setBalance((prev) => (prev === nextBal ? prev : nextBal));
           document.cookie = `student_credit_balance=${storedBal}; path=/; max-age=31536000; SameSite=Lax`;
         }
       }
-      setStudentInfo({
-        id: params?.id || window.localStorage.getItem("id") || null,
-        name: window.localStorage.getItem("name") || "Student",
-        email: window.localStorage.getItem("email") || "",
+      const nextId = paramStudentId || window.localStorage.getItem("id") || null;
+      const nextName = window.localStorage.getItem("name") || "Student";
+      const nextEmail = window.localStorage.getItem("email") || "";
+      setStudentInfo((prev) => {
+        if (prev.id === nextId && prev.name === nextName && prev.email === nextEmail) {
+          return prev;
+        }
+        return {
+          id: nextId,
+          name: nextName,
+          email: nextEmail,
+        };
       });
     }
-  }, [params]);
+  }, [paramStudentId]);
 
   const studentUserForModal = useMemo(
     () => ({
@@ -202,7 +214,11 @@ export default function StudentSessionsClient({
       url.searchParams.delete("sessionId");
       url.searchParams.delete("session_id");
       url.searchParams.set("session", token);
-      window.history.pushState({ viewMode: "VIEW", session: token }, "", url.toString());
+      window.history.pushState(
+        { ...(window.history.state || {}), viewMode: "VIEW", session: token },
+        "",
+        url.toString()
+      );
     }
     try {
       const res = await getSessionDetail(sessionRecord.id);
@@ -224,7 +240,11 @@ export default function StudentSessionsClient({
       url.searchParams.delete("session");
       url.searchParams.delete("sessionId");
       url.searchParams.delete("session_id");
-      window.history.pushState({ viewMode: "LIST" }, "", url.toString());
+      window.history.pushState(
+        { ...(window.history.state || {}), viewMode: "LIST" },
+        "",
+        url.toString()
+      );
     }
   };
 
@@ -280,8 +300,15 @@ export default function StudentSessionsClient({
         url.searchParams.delete("session_id");
         url.searchParams.delete("sessionId");
         url.searchParams.set("session", encodeSessionToken(targetId));
-        window.history.replaceState({ viewMode: "VIEW", session: encodeSessionToken(targetId) }, "", url.toString());
+        window.history.replaceState(
+          { ...(window.history.state || {}), viewMode: "VIEW", session: encodeSessionToken(targetId) },
+          "",
+          url.toString()
+        );
       }
+    } else {
+      setViewMode((prev) => (prev === "LIST" ? prev : "LIST"));
+      setActiveSession((prev) => (prev === null ? prev : null));
     }
   }, [searchParams, openSessionById]);
 
@@ -1000,396 +1027,130 @@ export default function StudentSessionsClient({
   return (
     <div className="max-w-7xl mx-auto space-y-4">
       {viewMode === "VIEW" ? (
-        <div className="space-y-6">
-          {/* Top Bar with Back Button */}
-          <div className="flex items-center justify-between">
-            <div className="text-xl sm:text-2xl font-bold text-gray-800 flex items-center gap-2">
-              <CalendarOutlined className="text-[#F59403]" /> Tutoring Session Details
-            </div>
-            <div
-              onClick={backToSessionsList}
-              className="cursor-pointer bg-white px-3 py-1.5 rounded-lg shadow-sm border border-gray-200 hover:bg-gray-50 transition-colors flex items-center text-sm font-medium text-gray-700"
-            >
-              <ArrowLeftOutlined className="text-gray-600 text-sm me-2" />
-              Back
-            </div>
-          </div>
-
-          {loadingDetail && !activeSession ? (
-            <div className="py-20 flex justify-center items-center">
-              <Spin size="large" tip="Loading session details..." />
-            </div>
-          ) : activeSession ? (
-            <>
-              {/* Modern, Compact Session Overview Hero Card */}
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-xs space-y-4">
-                {/* Header Row: Title, Badges & Actions */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-gray-100">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-xl font-bold text-[#F59403] shrink-0 shadow-2xs">
-                      {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE" ? (
-                        <VideoCameraOutlined />
-                      ) : (
-                        <EnvironmentOutlined />
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <h2 className="text-lg sm:text-xl font-bold text-gray-800 m-0">
-                          {activeSession.title || activeSession.course_name || "Tutoring Session"}
-                        </h2>
-                        <Tag
-                          color={
-                            activeSession.status === "COMPLETED"
-                              ? "success"
-                              : activeSession.status === "LIVE"
-                              ? "processing"
-                              : activeSession.status === "CANCELLED"
-                              ? "error"
-                              : activeSession.status === "MISSED"
-                              ? "default"
-                              : "warning"
-                          }
-                          className="rounded-lg font-semibold text-xs sm:text-[13px] px-3 py-1 m-0 capitalize"
-                        >
-                          {activeSession.status_display || activeSession.status}
-                        </Tag>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-xs text-gray-500">
-                        <span>
-                          {activeSession.course_name}
-                          {activeSession.subject_name ? ` — ${activeSession.subject_name}` : ""}
-                        </span>
-                        {activeSession.topic_name && (
-                          <Tag className="rounded-md text-[11px] font-semibold bg-amber-50 border-amber-200 text-amber-800 m-0">
-                            Topic: {activeSession.topic_name}
-                            {activeSession.subtopic_name ? ` / ${activeSession.subtopic_name}` : ""}
-                          </Tag>
-                        )}
-                      </div>
-                    </div>
+        <SessionDetailsView
+          session={activeSession}
+          loading={loadingDetail}
+          role="student"
+          onBack={backToSessionsList}
+          onSessionUpdated={async () => {
+            fetchSessions(activeTab, pagination.current);
+            try {
+              const res = await getSessionDetail(activeSession.id);
+              setActiveSession(res.data);
+            } catch (_) {}
+          }}
+          headerActions={
+            activeSession &&
+            activeSession.status === "COMPLETED" &&
+            (activeSession.refund_request ? (
+              <Tag
+                color={
+                  activeSession.refund_request.status === "APPROVED"
+                    ? "success"
+                    : activeSession.refund_request.status === "PENDING"
+                    ? "orange"
+                    : "error"
+                }
+                className="px-3 py-1.5 text-xs rounded-xl font-semibold m-0 flex items-center gap-1.5"
+              >
+                <WalletOutlined />
+                {activeSession.refund_request.status === "APPROVED"
+                  ? `Refund Approved (+${activeSession.refund_request.refund_credits} credits)`
+                  : activeSession.refund_request.status === "PENDING"
+                  ? `Refund Pending (${activeSession.refund_request.requested_minutes}m / ${activeSession.refund_request.refund_credits} credits)`
+                  : "Refund Request Rejected"}
+              </Tag>
+            ) : activeSession.can_request_refund !== false ? (
+              <Button
+                type="primary"
+                icon={<WalletOutlined />}
+                onClick={() => handleOpenRefundModal(activeSession)}
+                className={`${SESSION_BTN_PRIMARY} !h-9 !px-4`}
+              >
+                Request Credit Refund
+              </Button>
+            ) : null)
+          }
+          extraBanners={
+            activeSession?.refund_request ? (
+              <div
+                className={`p-4 rounded-2xl border text-xs space-y-2.5 shadow-xs ${
+                  activeSession.refund_request.status === "APPROVED"
+                    ? "bg-emerald-50/70 border-emerald-200 text-emerald-950"
+                    : activeSession.refund_request.status === "PENDING"
+                    ? "bg-amber-50/70 border-amber-200 text-amber-950"
+                    : "bg-rose-50/70 border-rose-200 text-rose-950"
+                }`}
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2 font-bold text-sm">
+                    <WalletOutlined
+                      className={
+                        activeSession.refund_request.status === "APPROVED"
+                          ? "text-emerald-600"
+                          : activeSession.refund_request.status === "PENDING"
+                          ? "text-[#F59403]"
+                          : "text-rose-600"
+                      }
+                    />
+                    <span>Credit Refund Request</span>
+                    <Tag
+                      color={
+                        activeSession.refund_request.status === "APPROVED"
+                          ? "success"
+                          : activeSession.refund_request.status === "PENDING"
+                          ? "orange"
+                          : "error"
+                      }
+                      className="font-semibold text-[11px] rounded-md m-0"
+                    >
+                      {activeSession.refund_request.status}
+                    </Tag>
                   </div>
-
-                  {/* Actions on Top Right */}
-                  <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    {/* Refund Request Status or Button for COMPLETED Session */}
-                    {activeSession.status === "COMPLETED" && (
-                      activeSession.refund_request ? (
-                        <Tag
-                          color={
-                            activeSession.refund_request.status === "APPROVED"
-                              ? "success"
-                              : activeSession.refund_request.status === "PENDING"
-                              ? "orange"
-                              : "error"
-                          }
-                          className="px-3 py-1 text-xs rounded-xl font-semibold m-0 flex items-center gap-1.5"
-                        >
-                          <WalletOutlined />
-                          {activeSession.refund_request.status === "APPROVED"
-                            ? `Refund Approved (+${activeSession.refund_request.refund_credits} credits)`
-                            : activeSession.refund_request.status === "PENDING"
-                            ? `Refund Pending (${activeSession.refund_request.requested_minutes}m / ${activeSession.refund_request.refund_credits} credits)`
-                            : "Refund Request Rejected"}
-                        </Tag>
-                      ) : activeSession.can_request_refund !== false ? (
-                        <Button
-                          type="primary"
-                          icon={<WalletOutlined />}
-                          onClick={() => handleOpenRefundModal(activeSession)}
-                          className="rounded-xl h-9 px-4 text-xs font-semibold bg-[#F59403] hover:bg-[#e08500] text-white border-none shadow-sm flex items-center gap-1.5"
-                        >
-                          Request Credit Refund
-                        </Button>
-                      ) : null
-                    )}
+                  <div className="text-gray-500 font-medium text-xs">
+                    Submitted on {dayjs(activeSession.refund_request.created_at).format("DD MMM YYYY, hh:mm A")}
                   </div>
                 </div>
-
-                {/* Compact Info Strip: 4 neat columns in less vertical space */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {/* Tile 1: Session Type */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 text-sm">
-                      <CheckCircleOutlined />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Session Type</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {(activeSession.session_type_display && activeSession.session_type_display.replace(/1:1/g, "1 on 1")) ||
-                          (activeSession.session_type === "GROUP" ? "Group Session" : "1 on 1 Session")}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate mt-0.5 font-medium">
-                        {activeSession.completed_minutes !== null && activeSession.completed_minutes !== undefined
-                          ? `${activeSession.completed_minutes}m`
-                          : `${activeSession.scheduled_minutes || activeSession.duration_minutes || 60}m`}
-                      </div>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-gray-100">
+                    <span className="text-gray-500 block text-[11px]">Requested Duration:</span>
+                    <strong className="text-gray-800 text-xs">
+                      {activeSession.refund_request.requested_minutes} minutes
+                    </strong>
                   </div>
-
-                  {/* Tile 2: Date & Time */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-amber-50 text-[#F59403] flex items-center justify-center shrink-0 text-sm">
-                      <CalendarOutlined />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Date & Time</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {dayjs(activeSession.start_at).format("DD MMM YYYY")}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate flex items-center gap-1 flex-wrap mt-0.5">
-                        <span>{dayjs(activeSession.start_at).format("hh:mm A")} – {dayjs(activeSession.end_at).format("hh:mm A")}</span>
-                      </div>
-                    </div>
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-gray-100">
+                    <span className="text-gray-500 block text-[11px]">Refund Credit Amount:</span>
+                    <strong className="text-gray-800 text-xs">
+                      {activeSession.refund_request.refund_credits} credits
+                    </strong>
                   </div>
-
-                  {/* Tile 3: Mode */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 text-sm">
-                      {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE" ? (
-                        <VideoCameraOutlined />
-                      ) : (
-                        <EnvironmentOutlined />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Classroom Mode</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE"
-                          ? "Online Class"
-                          : "In-Person Classroom"}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate">
-                        {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE"
-                          ? "Zoom Meeting"
-                          : activeSession.location || "On-campus Facility"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Tile 4: Faculty */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
-                    <span className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 text-sm">
-                      <UserOutlined />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Faculty</div>
-                      <div className="text-xs font-bold text-gray-900 truncate">
-                        {activeSession.faculty_name || "Assigned Faculty"}
-                      </div>
-                      <div className="text-[11px] text-gray-500 truncate">
-                        {activeSession.faculty_email || "Faculty"}
-                      </div>
-                    </div>
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-gray-100">
+                    <span className="text-gray-500 block text-[11px]">Status:</span>
+                    <strong className="text-gray-800 text-xs">
+                      {activeSession.refund_request.status === "PENDING"
+                        ? "Pending Admin Review"
+                        : `${activeSession.refund_request.status} on ${dayjs(
+                            activeSession.refund_request.decided_at
+                          ).format("DD MMM YYYY")}`}
+                    </strong>
                   </div>
                 </div>
+                <div className="pt-1">
+                  <span className="text-gray-600 font-medium">Your Reason:</span>{" "}
+                  <span className="text-gray-800">{activeSession.refund_request.reason}</span>
+                </div>
+                {activeSession.refund_request.admin_remarks && (
+                  <div className="pt-0.5">
+                    <span className="text-gray-600 font-medium">Admin Remarks:</span>{" "}
+                    <span className="text-gray-800 font-medium">
+                      {activeSession.refund_request.admin_remarks}
+                    </span>
+                  </div>
+                )}
               </div>
-
-              {/* Cancellation Alert Banner */}
-              {activeSession.status === "CANCELLED" && activeSession.cancel_reason && (() => {
-                const isLeave = /faculty leave/i.test(activeSession.cancel_reason);
-                const isHoliday = /holiday/i.test(activeSession.cancel_reason);
-
-                if (isLeave) {
-                  return (
-                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1 shadow-sm">
-                      <div className="font-semibold flex items-center gap-1.5 text-amber-800 text-sm">
-                        <InfoCircleOutlined className="text-amber-600" />
-                        Cancelled due to Faculty Leave
-                      </div>
-                      <p className="text-amber-700 m-0">
-                        This session was automatically cancelled because the assigned faculty is on leave.
-                      </p>
-                    </div>
-                  );
-                }
-
-                if (isHoliday) {
-                  const holidayName = activeSession.cancel_reason.replace(/^Institute Holiday\s*[:-]?\s*/i, "").trim();
-                  return (
-                    <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl text-xs text-blue-900 space-y-1 shadow-sm">
-                      <div className="font-semibold flex items-center gap-1.5 text-blue-800 text-sm">
-                        <InfoCircleOutlined className="text-blue-600" />
-                        Cancelled due to Institute Holiday{holidayName ? `: ${holidayName}` : ""}
-                      </div>
-                      <p className="text-blue-700 m-0">
-                        This session was automatically cancelled due to an institute holiday.
-                      </p>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 space-y-1 shadow-sm">
-                    <span className="font-semibold text-sm">Cancellation Reason:</span> {activeSession.cancel_reason}
-                  </div>
-                );
-              })()}
-
-              {/* Credit Refund Details Banner */}
-              {activeSession.refund_request && (
-                <div
-                  className={`p-4 rounded-2xl border text-xs space-y-2.5 shadow-xs ${
-                    activeSession.refund_request.status === "APPROVED"
-                      ? "bg-emerald-50/70 border-emerald-200 text-emerald-950"
-                      : activeSession.refund_request.status === "PENDING"
-                      ? "bg-amber-50/70 border-amber-200 text-amber-950"
-                      : "bg-rose-50/70 border-rose-200 text-rose-950"
-                  }`}
-                >
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-2 font-bold text-sm">
-                      <WalletOutlined
-                        className={
-                          activeSession.refund_request.status === "APPROVED"
-                            ? "text-emerald-600"
-                            : activeSession.refund_request.status === "PENDING"
-                            ? "text-[#F59403]"
-                            : "text-rose-600"
-                        }
-                      />
-                      <span>Credit Refund Request</span>
-                      <Tag
-                        color={
-                          activeSession.refund_request.status === "APPROVED"
-                            ? "success"
-                            : activeSession.refund_request.status === "PENDING"
-                            ? "orange"
-                            : "error"
-                        }
-                        className="font-semibold text-[11px] rounded-md m-0"
-                      >
-                        {activeSession.refund_request.status}
-                      </Tag>
-                    </div>
-                    <div className="text-gray-500 font-medium text-xs">
-                      Submitted on {dayjs(activeSession.refund_request.created_at).format("DD MMM YYYY, hh:mm A")}
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                    <div className="bg-white/90 p-2.5 rounded-xl border border-gray-100">
-                      <span className="text-gray-500 block text-[11px]">Requested Duration:</span>
-                      <strong className="text-gray-800 text-xs">
-                        {activeSession.refund_request.requested_minutes} minutes
-                      </strong>
-                    </div>
-                    <div className="bg-white/90 p-2.5 rounded-xl border border-gray-100">
-                      <span className="text-gray-500 block text-[11px]">Refund Credit Amount:</span>
-                      <strong className="text-gray-800 text-xs">
-                        {activeSession.refund_request.refund_credits} credits
-                      </strong>
-                    </div>
-                    <div className="bg-white/90 p-2.5 rounded-xl border border-gray-100">
-                      <span className="text-gray-500 block text-[11px]">Status:</span>
-                      <strong className="text-gray-800 text-xs">
-                        {activeSession.refund_request.status === "PENDING"
-                          ? "Pending Admin Review"
-                          : `${activeSession.refund_request.status} on ${dayjs(
-                              activeSession.refund_request.decided_at
-                            ).format("DD MMM YYYY")}`}
-                      </strong>
-                    </div>
-                  </div>
-                  <div className="pt-1">
-                    <span className="text-gray-600 font-medium">Your Reason:</span>{" "}
-                    <span className="text-gray-800">{activeSession.refund_request.reason}</span>
-                  </div>
-                  {activeSession.refund_request.admin_remarks && (
-                    <div className="pt-0.5">
-                      <span className="text-gray-600 font-medium">Admin Remarks:</span>{" "}
-                      <span className="text-gray-800 font-medium">
-                        {activeSession.refund_request.admin_remarks}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Live Class Panel - Full Width with high visibility */}
-              <LiveClassPanel
-                session={activeSession}
-                role="student"
-                onSessionUpdated={async () => {
-                  fetchSessions(activeTab, pagination.current);
-                  try {
-                    const res = await getSessionDetail(activeSession.id);
-                    setActiveSession(res.data);
-                  } catch (_) {}
-                }}
-              />
-
-              {/* Participants / 1:1 Student Details Section */}
-              {activeSession.session_type === "GROUP" ? (
-                <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                        <TeamOutlined className="text-[#F59403]" /> Enrolled Participants ({activeSession.participants?.length || 0})
-                      </h3>
-                      <p className="text-xs text-gray-500">Students participating in this group session</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {activeSession.participants && activeSession.participants.length > 0 ? (
-                      activeSession.participants.map((p) => (
-                        <div
-                          key={p.id}
-                          className="p-4 border border-gray-100 rounded-xl flex items-center justify-between hover:bg-gray-50 transition bg-gray-50/40"
-                        >
-                          <div>
-                            <div className="font-semibold text-gray-800 text-sm">{p.student_name}</div>
-                            <div className="text-xs text-gray-400">{p.student_email}</div>
-                            <div className="mt-2">
-                              <Tag color={p.status === "BOOKED" ? "success" : "default"} className="text-xs rounded-md">
-                                {p.status}
-                              </Tag>
-                              <SessionParticipantCredits participant={p} fallbackCharged={0} compact />
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="col-span-full py-8 text-center">
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description="No participants enrolled in this group session yet."
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-4">
-                  <div>
-                    <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                      <UserOutlined className="text-purple-600" /> 1 on 1 Student Details
-                    </h3>
-                    <p className="text-xs text-gray-500">Enrolled student and credit consumption for this 1 on 1 session</p>
-                  </div>
-                  {activeSession.participants?.[0] ? (
-                    <div className="p-4 border border-gray-100 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gray-50/50">
-                      <div className="space-y-1">
-                        <div className="font-semibold text-gray-900 text-sm">
-                          {activeSession.participants[0].student_name}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {activeSession.participants[0].student_email}
-                        </div>
-                        <SessionParticipantCredits
-                          participant={activeSession.participants[0]}
-                          fallbackCharged={60}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-gray-400">No student enrolled</span>
-                  )}
-                </div>
-              )}
-            </>
-          ) : null}
-        </div>
+            ) : null
+          }
+        />
       ) : (
         <>
           {/* Header & Balance Banner */}
