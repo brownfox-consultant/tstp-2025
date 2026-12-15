@@ -49,6 +49,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from .filters import CourseFilter
 from .utils import build_question_availability_map, get_question_signature
 from .utils import has_answer_changed, filter_questions_by_signature
+from .ai_question_files import extract_source_material
 from test_manager.re_evaluate import re_evaluate_question_answers_sync
 from test_manager.re_evaluate import re_evaluate_question_answers_sync
 from test_manager.models import QuestionAnswer, PracticeQuestionAnswer
@@ -700,6 +701,14 @@ class QuestionViewSet(viewsets.ModelViewSet):
         sub_topic_name = (request.data.get("sub_topic") or "").strip()
         user_prompt = (request.data.get("prompt") or "").strip()
         source_material = (request.data.get("source_material") or "").strip()
+        uploaded_files = getattr(request, "FILES", None)
+        uploaded_files = uploaded_files.getlist("source_files") if uploaded_files else []
+        if uploaded_files:
+            try:
+                uploaded_material = extract_source_material(uploaded_files)
+            except ValueError as error:
+                return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+            source_material = "\n\n".join(part for part in (source_material, uploaded_material) if part)
         if len(user_prompt) > 4000:
             return Response({"detail": "The prompt must be 4,000 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
         if len(source_material) > 50000:
@@ -710,7 +719,15 @@ class QuestionViewSet(viewsets.ModelViewSet):
         if sub_topic_name and not topic.subtopics.filter(name=sub_topic_name).exists():
             return Response({"detail": "Select a valid sub topic for this topic."}, status=status.HTTP_400_BAD_REQUEST)
 
-        filters = dict(request.data.get("filters") or {})
+        filters = request.data.get("filters") or {}
+        if isinstance(filters, str):
+            try:
+                filters = json.loads(filters)
+            except json.JSONDecodeError:
+                return Response({"detail": "filters must be a valid JSON object."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(filters, dict):
+            return Response({"detail": "filters must be a JSON object."}, status=status.HTTP_400_BAD_REQUEST)
+        filters = dict(filters)
         filters.setdefault("difficulty", Question.MODERATE_DIFFICULTY)
         filters.setdefault("test_type", Question.SELF_PRACTICE_TEST_TYPE)
         allowed = {

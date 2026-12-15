@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Input, Select, Spin, Tag, notification } from "antd";
+import { Alert, Button, Checkbox, Input, InputNumber, Select, Spin, Tag, notification } from "antd";
 import {
   CheckCircleOutlined,
   DeleteOutlined,
@@ -27,6 +27,8 @@ export default function AiGeneratedQuestions() {
   const [course, setCourse] = useState();
   const [subject, setSubject] = useState();
   const [topic, setTopic] = useState();
+  const [subTopic, setSubTopic] = useState();
+  const [difficulty, setDifficulty] = useState("MODERATE");
   const [subjectId, setSubjectId] = useState(null);
   const [prompt, setPrompt] = useState("");
   const [files, setFiles] = useState([]);
@@ -66,46 +68,48 @@ export default function AiGeneratedQuestions() {
 
   const selectedCourse = courses.find((item) => item.name === course);
   const subjectOptions = (selectedCourse?.subjects || []).map((item) => option(item.name));
+  const selectedTopic = topics.find((item) => item.name === topic);
+  const subTopicOptions = (selectedTopic?.subtopics || []).map((item) => option(item.name));
+  const difficultyOptions = [
+    option("VERY_EASY", "Very Easy"),
+    option("EASY", "Easy"),
+    option("MODERATE", "Moderate"),
+    option("HARD", "Hard"),
+    option("VERY_HARD", "Very Hard"),
+  ];
 
   const selectCourse = (value) => {
-    setCourse(value); setSubject(undefined); setTopic(undefined); setSubjectId(null); setTopics([]);
+    setCourse(value); setSubject(undefined); setTopic(undefined); setSubTopic(undefined); setSubjectId(null); setTopics([]);
   };
 
   const selectSubject = (value) => {
     const selected = selectedCourse?.subjects?.find((item) => item.name === value);
-    setSubject(value); setTopic(undefined); setSubjectId(selected?.course_subject_id || null); setTopics([]);
+    setSubject(value); setTopic(undefined); setSubTopic(undefined); setSubjectId(selected?.course_subject_id || null); setTopics([]);
   };
 
-  const processFiles = async (selected) => {
+  const processFiles = (selected) => {
     if (!selected.length) return;
-    const unsupported = selected.find((file) => !/\.(txt|md|markdown)$/i.test(file.name));
+    const supportedExtensions = /\.(txt|md|markdown|docx|pdf|xlsx|xls|csv)$/i;
+    const unsupported = selected.find((file) => !supportedExtensions.test(file.name));
     if (unsupported) {
-      setError("Upload text or Markdown files (.txt, .md). Other file types are not supported yet.");
+      setError("Supported files: .txt, .md, .docx, .pdf, .xlsx, .xls, and .csv.");
       return;
     }
-    try {
-      const contents = await Promise.all(selected.map(async (file) => ({
-        name: file.name,
-        text: await file.text(),
-      })));
-      setFiles((current) => [...current, ...contents]);
-      setError("");
-    } catch {
-      setError("Could not read one of the selected files.");
-    }
+    setFiles((current) => [...current, ...selected]);
+    setError("");
   };
 
   const addFiles = async (event) => {
     const selected = Array.from(event.target.files || []);
     event.target.value = "";
-    await processFiles(selected);
+    processFiles(selected);
   };
 
   const handleDrop = async (event) => {
     event.preventDefault();
     setIsDragging(false);
     const dropped = Array.from(event.dataTransfer?.files || []);
-    await processFiles(dropped);
+    processFiles(dropped);
   };
 
   const generateQuestions = async (event) => {
@@ -115,22 +119,24 @@ export default function AiGeneratedQuestions() {
       return;
     }
     if (!prompt.trim() && files.length === 0) {
-      setError("Enter a prompt or attach a text file to get started.");
+      setError("Enter a prompt or attach a source file to get started.");
       return;
     }
     setGenerating(true); setError(""); setQuestions([]); setVerified({}); setTransferred({}); setEditingId(null);
     try {
-      const response = await axios.post(`${BASE_URL}/api/question/generate-ai/`, {
-        course_subject_id: subjectId,
-        topic,
-        count,
-        prompt: prompt.trim(),
-        source_material: files.map((file) => `File: ${file.name}\n${file.text}`).join("\n\n"),
-      }, {
+      const formData = new FormData();
+      formData.append("course_subject_id", subjectId);
+      formData.append("topic", topic);
+      formData.append("sub_topic", subTopic || "");
+      formData.append("count", count);
+      formData.append("prompt", prompt.trim());
+      formData.append("filters", JSON.stringify({ difficulty }));
+      files.forEach((file) => formData.append("source_files", file));
+      const response = await axios.post(`${BASE_URL}/api/question/generate-ai/`, formData, {
         withCredentials: true,
         headers: { "X-CSRFToken": window.localStorage.getItem("csrfToken") },
       });
-      const destination = { subjectId, course, subject, topic };
+      const destination = { subjectId, course, subject, topic, subTopic, difficulty };
       setQuestions((response.data?.questions || []).map((question, index) => ({ ...question, id: `${Date.now()}-${index}`, destination })));
     } catch (err) {
       setError(err?.response?.data?.detail || "Could not generate questions. Please try again.");
@@ -149,7 +155,15 @@ export default function AiGeneratedQuestions() {
     const payload = {
       description: item.question, options, question_type: item.question_type, question_subtype: item.question_subtype,
       reading_comprehension_passage: item.passage || null, explanation: item.explanation || "",
-      questions_data: [{ course_subject: item.destination.subjectId, topic: item.destination.topic, difficulty: "MODERATE", test_type: "SELF_PRACTICE_TEST", is_active: true, show_calculator: false }],
+      questions_data: [{
+        course_subject: item.destination.subjectId,
+        topic: item.destination.topic,
+        sub_topic: item.destination.subTopic || null,
+        difficulty: item.destination.difficulty,
+        test_type: "SELF_PRACTICE_TEST",
+        is_active: true,
+        show_calculator: false,
+      }],
     };
     setTransferring((current) => ({ ...current, [item.id]: true }));
     try {
@@ -261,18 +275,46 @@ export default function AiGeneratedQuestions() {
                   placeholder="Select topic"
                   value={topic}
                   options={topics.map((item) => option(item.name))}
-                  onChange={setTopic}
+                  onChange={(value) => { setTopic(value); setSubTopic(undefined); }}
                   disabled={!subject || generating}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Question Count</label>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Subtopic</label>
                 <Select
+                  className="w-full"
+                  aria-label="Subtopic"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select subtopic (optional)"
+                  value={subTopic}
+                  options={subTopicOptions}
+                  onChange={setSubTopic}
+                  disabled={!topic || subTopicOptions.length === 0 || generating}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Difficulty Level</label>
+                <Select
+                  className="w-full"
+                  aria-label="Difficulty level"
+                  value={difficulty}
+                  options={difficultyOptions}
+                  onChange={setDifficulty}
+                  disabled={generating}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Question Count</label>
+                <InputNumber
                   className="w-full"
                   aria-label="Number of questions"
                   value={count}
-                  options={[1, 5, 10, 15, 20, 25, 30].map((value) => option(value, `${value} ${value === 1 ? "question" : "questions"}`))}
-                  onChange={setCount}
+                  min={1}
+                  max={30}
+                  precision={0}
+                  step={1}
+                  onChange={(value) => setCount(value ?? 1)}
                   disabled={generating}
                 />
               </div>
@@ -287,7 +329,7 @@ export default function AiGeneratedQuestions() {
               <Input.TextArea
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
-                placeholder="Describe the questions you want… e.g., Create 10 medium-difficulty questions about photosynthesis."
+                placeholder="Describe the questions you want… e.g., Create questions about photosynthesis."
                 autoSize={{ minRows: 4, maxRows: 8 }}
                 maxLength={4000}
                 aria-label="Describe the questions to generate"
@@ -309,9 +351,9 @@ export default function AiGeneratedQuestions() {
               >
                 <InboxOutlined className="text-xl text-amber-600 mb-1" />
                 <p className="text-xs font-medium text-gray-700">
-                  Click or drag &amp; drop <span className="text-amber-600">.txt</span> or <span className="text-amber-600">.md</span> files
+                  Click or drag &amp; drop text, Word (.docx), PDF, Excel, or CSV files
                 </p>
-                <input ref={fileInput} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple className="hidden" onChange={addFiles} />
+                <input ref={fileInput} type="file" accept=".txt,.md,.markdown,.docx,.pdf,.xlsx,.xls,.csv" multiple className="hidden" onChange={addFiles} />
               </div>
 
               {files.length > 0 && (
@@ -329,7 +371,7 @@ export default function AiGeneratedQuestions() {
                 </div>
               )}
               <p className="mt-2 text-[11px] text-gray-400">
-                Prompt and uploaded text are sent to OpenAI. Avoid sensitive data.
+                Prompt and extracted file contents are sent to OpenAI. Avoid sensitive data.
               </p>
             </div>
 
