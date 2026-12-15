@@ -947,31 +947,39 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
         />
       )}
 
-      {/* Recordings Section (Part 2) */}
-      {isOnline && liveData?.recordings && liveData.recordings.length > 0 && (
-        <div className="pt-2 border-t border-blue-100/70 space-y-2">
-          <div className="text-xs font-bold text-gray-700 flex items-center justify-between">
-            <span className="flex items-center gap-1.5">
-              <VideoCameraOutlined className="text-[#0071BC]" /> Session Recordings & Media
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {liveData.recordings.map((rec) => {
-              const isVideo = rec.file_type === "VIDEO";
-              const isStored = rec.status === "STORED";
-              const isPending = rec.status === "PENDING" || rec.status === "DOWNLOADING";
-              const isFailed = rec.status === "FAILED";
+      {/* Recordings Section (Video first, followed by Speech-to-Text) */}
+      {isOnline && liveData?.recordings && liveData.recordings.length > 0 && (() => {
+        const FILE_ORDER = { VIDEO: 0, TRANSCRIPT: 1 };
+        const orderedRecordings = [...liveData.recordings].sort(
+          (a, b) => (FILE_ORDER[a?.file_type] ?? 99) - (FILE_ORDER[b?.file_type] ?? 99)
+        );
+        return (
+          <div className="pt-3 border-t border-gray-100 space-y-2.5">
+            <div className="text-xs font-bold text-gray-800 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <VideoCameraOutlined className="text-[#F59403]" /> Session Recordings &amp; Media
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {orderedRecordings.map((rec) => {
+                const isVideo = rec.file_type === "VIDEO";
+                const isStored = rec.status === "STORED";
+                const isFailed = rec.status === "FAILED";
 
-              return (
-                <div
-                  key={rec.id}
-                  className="p-2.5 rounded-xl border border-gray-100 bg-white shadow-2xs flex items-center justify-between gap-2"
-                >
-                  <div className="text-xs space-y-0.5">
-                    <div className="font-semibold text-gray-800 flex items-center gap-1.5">
-                      {isVideo ? <VideoCameraOutlined className="text-blue-600" /> : <FileTextOutlined className="text-purple-600" />}
-                      <span>{isVideo ? "Video" : "Speech-to-Text"}</span>
-                    </div>
+                return (
+                  <div
+                    key={rec.id}
+                    className="p-3 rounded-xl border border-gray-200/80 bg-gray-50/40 shadow-2xs flex items-center justify-between gap-2"
+                  >
+                    <div className="text-xs space-y-0.5">
+                      <div className="font-semibold text-gray-800 flex items-center gap-1.5">
+                        {isVideo ? (
+                          <VideoCameraOutlined className="text-[#F59403]" />
+                        ) : (
+                          <FileTextOutlined className="text-[#F59403]" />
+                        )}
+                        <span>{isVideo ? "Recording Video" : "Speech-to-Text"}</span>
+                      </div>
                     {!isStored && (
                       <div className="text-[11px] text-gray-500 flex items-center gap-2">
                         <Tag
@@ -1032,10 +1040,10 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
 
       {/* AI Session Summary Section (Half-preview + Read Full Summary + identical Copy position) */}
       {liveData?.ai_summary && (
-        <div className="space-y-2 pt-2 border-t border-gray-100">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-              <RobotOutlined className="text-purple-600" /> AI Session Summary
+        <div className="pt-3 border-t border-gray-100 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+              <RobotOutlined className="text-[#F59403]" /> AI Session Summary
             </span>
             <div className="flex items-center gap-2">
               <Tag
@@ -1050,52 +1058,40 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     ? "error"
                     : "default"
                 }
-                className="rounded text-[10px] font-medium px-2 py-0.5"
+                className="rounded text-[10px] font-medium px-2 py-0.5 m-0"
               >
                 {liveData.ai_summary.status === "GENERATING" && <Spin size="small" className="mr-1" />}
                 {liveData.ai_summary.status}
               </Tag>
-
-              {role === "admin" && (
-                <Button
-                  size="small"
-                  icon={<ReloadOutlined />}
-                  loading={regeneratingSummary}
-                  onClick={handleRegenerateSummary}
-                  className="rounded-lg text-xs h-7 px-2"
-                >
-                  Regenerate
-                </Button>
-              )}
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50/40 via-white to-indigo-50/20 shadow-2xs space-y-2">
-            {liveData.ai_summary.status === "READY" && (
+          <div className="border border-gray-200/80 rounded-xl p-4 bg-white shadow-2xs space-y-3">
+            {liveData.ai_summary.status === "READY" && liveData.ai_summary.summary_text ? (
               <>
                 {liveData.ai_summary.ai_title && (
-                  <div className="text-xs font-bold text-gray-900 border-b border-purple-50 pb-1.5">
+                  <div className="text-xs sm:text-sm font-bold text-gray-900 border-b border-gray-100 pb-2">
                     {liveData.ai_summary.ai_title}
                   </div>
                 )}
                 <div className="max-h-36 overflow-hidden relative">
-                  <SafeMarkdownViewer content={liveData.ai_summary.summary_text} />
-                  <div className="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-white to-transparent pointer-events-none" />
+                  <FormattedSummary text={liveData.ai_summary.summary_text} />
+                  <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none" />
                 </div>
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-gray-100">
                   <Button
                     type="link"
                     onClick={() => setSummaryModalOpen(true)}
-                    className="p-0 text-xs text-purple-700 font-semibold h-auto"
+                    className="!p-0 !h-auto !text-xs !font-semibold !text-[#F59403] hover:!text-[#e08500]"
                   >
                     Read Full Summary →
                   </Button>
                   <Button
                     icon={<CopyOutlined />}
                     onClick={() => handleCopySummary(liveData.ai_summary.summary_text)}
-                    className="rounded-lg text-[11px] h-6 px-2 text-gray-600"
+                    className={`${SESSION_BTN_SECONDARY} !h-8 !px-3.5`}
                   >
-                    Copy Summary
+                    Copy
                   </Button>
                 </div>
               </>
