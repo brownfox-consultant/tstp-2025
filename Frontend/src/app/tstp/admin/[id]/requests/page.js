@@ -349,8 +349,8 @@ export default function AdminRequestsPage() {
           r.status === "APPROVED"
             ? "success"
             : r.status === "PENDING"
-            ? "orange"
-            : "error";
+              ? "orange"
+              : "error";
         return (
           <div className="space-y-1">
             <Tag color={color} className="font-semibold rounded-md uppercase text-xs">
@@ -501,7 +501,7 @@ export default function AdminRequestsPage() {
               </div>
             )}
             {r.admin_note && (
-              <div className="text-[11px] text-gray-400 mt-0.5 max-w-xs truncate" title={r.admin_note}>
+              <div className="text-[13px] text-gray-400 mt-0.5 max-w-xs truncate" title={r.admin_note}>
                 Note: {r.admin_note}
               </div>
             )}
@@ -583,11 +583,10 @@ export default function AdminRequestsPage() {
         <button
           type="button"
           onClick={() => setActiveSection("REFUNDS")}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
-            activeSection === "REFUNDS"
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${activeSection === "REFUNDS"
               ? "bg-amber-50 text-[#F59403] border border-amber-200 shadow-xs"
               : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-          }`}
+            }`}
         >
           <span>Credit Refund Requests</span>
           {refundPendingCount > 0 && (
@@ -599,11 +598,10 @@ export default function AdminRequestsPage() {
         <button
           type="button"
           onClick={() => setActiveSection("SESSION_REQUESTS")}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
-            activeSection === "SESSION_REQUESTS"
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${activeSection === "SESSION_REQUESTS"
               ? "bg-amber-50 text-[#F59403] border border-amber-200 shadow-xs"
               : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-          }`}
+            }`}
         >
           Session Access Requests
         </button>
@@ -627,11 +625,10 @@ export default function AdminRequestsPage() {
                     setRefundStatusFilter(tab.key);
                     fetchRefundRequests(1, tab.key, refundSearch);
                   }}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                    refundStatusFilter === tab.key
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${refundStatusFilter === tab.key
                       ? "bg-[#F59403] text-white shadow-xs"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  }`}
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -860,7 +857,7 @@ export default function AdminRequestsPage() {
                     onChange={(v) => setCreditsToApply(v)}
                     className="w-full rounded-lg"
                   />
-                  <div className="text-[11px] text-gray-400 mt-1">Set 0 to skip credit grant.</div>
+                  <div className="text-[13px] text-gray-400 mt-1">Set 0 to skip credit grant.</div>
                 </div>
               </div>
             ) : (
@@ -888,7 +885,7 @@ export default function AdminRequestsPage() {
                     onChange={(v) => setCreditsToApply(v)}
                     className="w-full rounded-lg"
                   />
-                  <div className="text-[11px] text-gray-400 mt-1">40 credits will be deducted from the student's credit balance upon approval.</div>
+                  <div className="text-[13px] text-gray-400 mt-1">40 credits will be deducted from the student's credit balance upon approval.</div>
                 </div>
               </div>
             )}
@@ -946,13 +943,12 @@ export default function AdminRequestsPage() {
         </div>
       </Modal>
 
-{/* ================= CREDIT REFUND DECISION MODAL ================= */}
+      {/* ================= CREDIT REFUND DECISION MODAL ================= */}
       <Modal
         title={
           <div
-            className={`text-base font-bold flex items-center gap-2 ${
-              decisionType === "APPROVE" ? "text-emerald-600" : "text-rose-600"
-            }`}
+            className={`text-base font-bold flex items-center gap-2 ${decisionType === "APPROVE" ? "text-emerald-600" : "text-rose-600"
+              }`}
           >
             {decisionType === "APPROVE" ? (
               <>
@@ -975,11 +971,10 @@ export default function AdminRequestsPage() {
         {selectedRefundReq && (
           <div className="space-y-4 my-2 text-xs">
             <div
-              className={`p-4 rounded-xl border space-y-2 ${
-                decisionType === "APPROVE"
+              className={`p-4 rounded-xl border space-y-2 ${decisionType === "APPROVE"
                   ? "bg-emerald-50/60 border-emerald-200 text-emerald-950"
                   : "bg-rose-50/60 border-rose-200 text-rose-950"
-              }`}
+                }`}
             >
               <div className="flex items-center justify-between font-bold text-sm">
                 <span>Request #{selectedRefundReq.id}</span>

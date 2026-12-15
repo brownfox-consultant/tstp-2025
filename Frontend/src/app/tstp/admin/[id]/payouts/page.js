@@ -827,7 +827,7 @@ export default function AdminFacultyPayoutsPage() {
       if (err.response?.status === 409) {
         message.error(
           err.response?.data?.detail?.[0] ||
-            "Payout amount changed. Please review updated figures."
+          "Payout amount changed. Please review updated figures."
         );
         setPayModalVisible(false);
         fetchPayablePayouts();
@@ -1015,7 +1015,7 @@ export default function AdminFacultyPayoutsPage() {
       render: (_, r) => (
         <div className="truncate">
           <div className="font-semibold text-gray-900 leading-tight truncate">{r.faculty_name || "N/A"}</div>
-          <div className="text-xs text-gray-500 truncate">{r.faculty_email}</div>
+          <div className="text-sm text-gray-500 truncate">{r.faculty_email}</div>
         </div>
       ),
     },
@@ -1176,7 +1176,7 @@ export default function AdminFacultyPayoutsPage() {
       render: (_, r) => (
         <div className="truncate">
           <div className="font-semibold text-gray-900 leading-tight truncate">{r.faculty_name || "N/A"}</div>
-          <div className="text-xs text-gray-500 truncate">{r.faculty_email}</div>
+          <div className="text-sm text-gray-500 truncate">{r.faculty_email}</div>
         </div>
       ),
     },
@@ -1322,7 +1322,7 @@ export default function AdminFacultyPayoutsPage() {
       render: (_, r) => (
         <div className="truncate">
           <div className="font-semibold text-gray-900 leading-tight truncate">{r.faculty_name || "N/A"}</div>
-          <div className="text-xs text-gray-500 truncate">{r.faculty_email}</div>
+          <div className="text-sm text-gray-500 truncate">{r.faculty_email}</div>
         </div>
       ),
     },
@@ -1503,7 +1503,7 @@ export default function AdminFacultyPayoutsPage() {
       render: (name, r) => (
         <div>
           <div className="font-semibold text-gray-900 leading-tight">{name || "N/A"}</div>
-          <div className="text-xs text-gray-500 truncate max-w-[200px]">{r.faculty_email}</div>
+          <div className="text-sm text-gray-500 truncate max-w-[200px]">{r.faculty_email}</div>
         </div>
       ),
     },
@@ -1544,7 +1544,7 @@ export default function AdminFacultyPayoutsPage() {
       render: (_, r) => (
         <div>
           <div className="text-xs text-gray-700">{r.updated_by_name || "System"}</div>
-          <div className="text-[11px] text-gray-400">
+          <div className="text-[13px] text-gray-400">
             {r.updated_at ? dayjs(r.updated_at).format("DD MMM YYYY, HH:mm") : "—"}
           </div>
         </div>
@@ -1601,7 +1601,7 @@ export default function AdminFacultyPayoutsPage() {
       render: (_, r) => (
         <div className="truncate">
           <div className="font-semibold text-gray-900 text-sm truncate">{r.faculty_name || "N/A"}</div>
-          <div className="text-xs text-gray-500 truncate">{r.faculty_email}</div>
+          <div className="text-sm text-gray-500 truncate">{r.faculty_email}</div>
         </div>
       ),
     },
@@ -1692,11 +1692,10 @@ export default function AdminFacultyPayoutsPage() {
         return (
           <div className="text-right">
             <span
-              className={`font-semibold text-sm px-2.5 py-0.5 rounded inline-block font-mono ${
-                isCredit
-                  ? "text-emerald-700 bg-emerald-50 border border-emerald-200/60"
-                  : "text-rose-700 bg-rose-50 border border-rose-200/60"
-              }`}
+              className={`font-semibold text-sm px-2.5 py-0.5 rounded inline-block font-mono ${isCredit
+                ? "text-emerald-700 bg-emerald-50 border border-emerald-200/60"
+                : "text-rose-700 bg-rose-50 border border-rose-200/60"
+                }`}
             >
               {isCredit ? "+" : "-"}₹{formattedAmt}
             </span>
@@ -2382,7 +2381,7 @@ export default function AdminFacultyPayoutsPage() {
                       </span>
                       <span className="text-xs text-gray-500 font-medium ml-1">mins</span>
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-0.5">
+                    <div className="text-[13px] text-gray-400 mt-0.5">
                       {teachingSessions.length} {teachingSessions.length === 1 ? "session" : "sessions"}
                     </div>
                   </div>
@@ -2401,7 +2400,7 @@ export default function AdminFacultyPayoutsPage() {
                       </span>
                       <span className="text-xs text-gray-500 font-medium ml-1">mins</span>
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-0.5">
+                    <div className="text-[13px] text-gray-400 mt-0.5">
                       {deductionLines.length} {deductionLines.length === 1 ? "deduction" : "deductions"}
                     </div>
                   </div>
@@ -2929,8 +2928,8 @@ export default function AdminFacultyPayoutsPage() {
                                       {adj.adjustment_type === "AMOUNT"
                                         ? "Payout Amount Override"
                                         : adj.adjustment_type === "TOTAL_MINUTES"
-                                        ? "Total Completed Minutes"
-                                        : "Session Minutes"}
+                                          ? "Total Completed Minutes"
+                                          : "Session Minutes"}
                                       {adj.session_title && (
                                         <span className="text-gray-600 font-medium ml-1">
                                           ({adj.session_title}{adj.session_time ? ` · ${adj.session_time}` : ""})
@@ -3119,7 +3118,7 @@ export default function AdminFacultyPayoutsPage() {
                     Select Receipt File
                   </Button>
                 </Upload>
-                <span className="text-[11px] text-gray-400 block mt-1">
+                <span className="text-[13px] text-gray-400 block mt-1">
                   Max size: 10MB. Allowed: PNG, JPG, PDF.
                 </span>
               </div>
@@ -3258,7 +3257,7 @@ export default function AdminFacultyPayoutsPage() {
                     className="w-full rounded-xl"
                     placeholder="Enter amount to disburse"
                   />
-                  <p className="text-[11px] text-gray-400 mt-1">
+                  <p className="text-[13px] text-gray-400 mt-1">
                     Midway disbursement cannot exceed the faculty's eligible pending balance of ₹{maxPending}.
                   </p>
                 </div>
@@ -3325,7 +3324,7 @@ export default function AdminFacultyPayoutsPage() {
                       Select Receipt File
                     </Button>
                   </Upload>
-                  <span className="text-[11px] text-gray-400 block mt-1">
+                  <span className="text-[13px] text-gray-400 block mt-1">
                     Max size: 10MB. Allowed: PNG, JPG, PDF.
                   </span>
                 </div>
@@ -3502,7 +3501,7 @@ export default function AdminFacultyPayoutsPage() {
                 className="w-full rounded-xl"
                 placeholder="Enter adjusted amount"
               />
-              <p className="text-[11px] text-gray-400 mt-1">
+              <p className="text-[13px] text-gray-400 mt-1">
                 Directly sets the final payable amount for this payout record.
               </p>
             </div>

@@ -138,7 +138,7 @@ export default function CalendarComponent({
     if (role === "admin") {
       getFacultyList()
         .then((res) => setFacultyList(res.data?.results || res.data || []))
-        .catch(() => {});
+        .catch(() => { });
     }
     if (role === "admin" || role === "faculty") {
       getBookableOptions()
@@ -148,7 +148,7 @@ export default function CalendarComponent({
             : res.data?.courses || res.data?.results || [];
           setCoursesData(list);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [role]);
 
@@ -386,8 +386,8 @@ export default function CalendarComponent({
         s.session_type === "GROUP"
           ? `${s.course_name} (Group)`
           : s.participants?.[0]?.student_name
-          ? `${s.participants[0].student_name} (${s.faculty_name})`
-          : s.faculty_name;
+            ? `${s.participants[0].student_name} (${s.faculty_name})`
+            : s.faculty_name;
     }
 
     calendarEvents.push({
@@ -489,8 +489,8 @@ export default function CalendarComponent({
           gcalStatus?.connected
             ? `Google Calendar Sync: ${gcalStatus.google_email || "Connected"}`
             : gcalStatus?.status === "NEEDS_RECONNECT"
-            ? "Google Calendar Sync needs reconnect"
-            : "Connect Google Calendar Sync"
+              ? "Google Calendar Sync needs reconnect"
+              : "Connect Google Calendar Sync"
         }
       >
         <Button
@@ -603,206 +603,206 @@ export default function CalendarComponent({
               </Button>
             </Badge>
 
-          {/* Add Button (Admin, Student, Faculty) with unified theme blue styling and single '+' sign */}
-          {(role === "admin" || role === "student" || role === "faculty") && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setPrefilledDate(null);
-                setPrefilledTime(null);
-                setScheduleModalOpen(true);
-              }}
-              style={{ backgroundColor: "#0071BC", color: "#FFFFFF", borderColor: "#0071BC" }}
-              className="rounded-lg text-xs font-bold px-3.5 py-1.5 !bg-[#0071BC] hover:!bg-[#005a96] !text-white border-none flex items-center gap-1 shadow-sm"
-            >
-              Add
-            </Button>
-          )}
+            {/* Add Button (Admin, Student, Faculty) with unified theme blue styling and single '+' sign */}
+            {(role === "admin" || role === "student" || role === "faculty") && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setPrefilledDate(null);
+                  setPrefilledTime(null);
+                  setScheduleModalOpen(true);
+                }}
+                style={{ backgroundColor: "#0071BC", color: "#FFFFFF", borderColor: "#0071BC" }}
+                className="rounded-lg text-xs font-bold px-3.5 py-1.5 !bg-[#0071BC] hover:!bg-[#005a96] !text-white border-none flex items-center gap-1 shadow-sm"
+              >
+                Add
+              </Button>
+            )}
 
-          {/* Refresh button */}
-          <Tooltip title="Refresh Calendar">
+            {/* Refresh button */}
+            <Tooltip title="Refresh Calendar">
+              <Button
+                size="small"
+                type="text"
+                icon={<ReloadOutlined spin={loading} />}
+                onClick={() => fetchCalendar()}
+                className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500"
+              />
+            </Tooltip>
+          </div>
+        </div>
+
+        {/* Active Filters Summary Bar */}
+        {activeFilterCount > 0 && (
+          <div className="flex items-center flex-wrap gap-1.5 p-2.5 bg-blue-50/60 border border-blue-100 rounded-xl text-xs">
+            <span className="font-semibold text-gray-700 flex items-center gap-1">
+              <FilterOutlined className="text-[#0071BC]" /> Active Filters ({activeFilterCount}):
+            </span>
+            {selectedFacultyId && (
+              <Tag
+                closable
+                onClose={() => handleFacultyFilterChange(null)}
+                className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              >
+                Faculty: {facultyList.find((f) => String(f.id) === String(selectedFacultyId))?.name || "Selected"}
+              </Tag>
+            )}
+            {selectedCourseId && (
+              <Tag
+                closable
+                onClose={() => setSelectedCourseId(null)}
+                className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              >
+                Course: {coursesData.find((c) => String(c.course_id || c.id) === String(selectedCourseId))?.course_name || "Selected"}
+              </Tag>
+            )}
+            {selectedSubjectId && (
+              <Tag
+                closable
+                onClose={() => setSelectedSubjectId(null)}
+                className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              >
+                Subject: {subjectOptions.find((s) => String(s.value) === String(selectedSubjectId))?.label || "Selected"}
+              </Tag>
+            )}
+            {selectedSessionType && (
+              <Tag
+                closable
+                onClose={() => setSelectedSessionType(null)}
+                className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              >
+                Type: {selectedSessionType === "ONE_TO_ONE" ? "1 on 1 Session" : "Group Class"}
+              </Tag>
+            )}
+            {selectedMode && (
+              <Tag
+                closable
+                onClose={() => setSelectedMode(null)}
+                className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              >
+                Mode: {selectedMode === "ONLINE" ? "Online" : "Offline"}
+              </Tag>
+            )}
+            {selectedStatus && (
+              <Tag
+                closable
+                onClose={() => setSelectedStatus(null)}
+                className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              >
+                Status: {selectedStatus}
+              </Tag>
+            )}
             <Button
+              type="link"
               size="small"
-              type="text"
-              icon={<ReloadOutlined spin={loading} />}
-              onClick={() => fetchCalendar()}
-              className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500"
-            />
-          </Tooltip>
-        </div>
-      </div>
-
-      {/* Active Filters Summary Bar */}
-      {activeFilterCount > 0 && (
-        <div className="flex items-center flex-wrap gap-1.5 p-2.5 bg-blue-50/60 border border-blue-100 rounded-xl text-xs">
-          <span className="font-semibold text-gray-700 flex items-center gap-1">
-            <FilterOutlined className="text-[#0071BC]" /> Active Filters ({activeFilterCount}):
-          </span>
-          {selectedFacultyId && (
-            <Tag
-              closable
-              onClose={() => handleFacultyFilterChange(null)}
-              className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
+              onClick={() => {
+                setSelectedFacultyId(null);
+                setSelectedCourseId(null);
+                setSelectedSubjectId(null);
+                setSelectedSessionType(null);
+                setSelectedMode(null);
+                setSelectedStatus(null);
+                setSelectedChildId(null);
+              }}
+              className="text-xs text-red-600 hover:text-red-700 p-0 font-medium ml-1"
             >
-              Faculty: {facultyList.find((f) => String(f.id) === String(selectedFacultyId))?.name || "Selected"}
-            </Tag>
-          )}
-          {selectedCourseId && (
-            <Tag
-              closable
-              onClose={() => setSelectedCourseId(null)}
-              className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
-            >
-              Course: {coursesData.find((c) => String(c.course_id || c.id) === String(selectedCourseId))?.course_name || "Selected"}
-            </Tag>
-          )}
-          {selectedSubjectId && (
-            <Tag
-              closable
-              onClose={() => setSelectedSubjectId(null)}
-              className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
-            >
-              Subject: {subjectOptions.find((s) => String(s.value) === String(selectedSubjectId))?.label || "Selected"}
-            </Tag>
-          )}
-          {selectedSessionType && (
-            <Tag
-              closable
-              onClose={() => setSelectedSessionType(null)}
-              className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
-            >
-              Type: {selectedSessionType === "ONE_TO_ONE" ? "1 on 1 Session" : "Group Class"}
-            </Tag>
-          )}
-          {selectedMode && (
-            <Tag
-              closable
-              onClose={() => setSelectedMode(null)}
-              className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
-            >
-              Mode: {selectedMode === "ONLINE" ? "Online" : "Offline"}
-            </Tag>
-          )}
-          {selectedStatus && (
-            <Tag
-              closable
-              onClose={() => setSelectedStatus(null)}
-              className="bg-white border-blue-200 text-blue-700 text-xs rounded-md"
-            >
-              Status: {selectedStatus}
-            </Tag>
-          )}
-          <Button
-            type="link"
-            size="small"
-            onClick={() => {
-              setSelectedFacultyId(null);
-              setSelectedCourseId(null);
-              setSelectedSubjectId(null);
-              setSelectedSessionType(null);
-              setSelectedMode(null);
-              setSelectedStatus(null);
-              setSelectedChildId(null);
-            }}
-            className="text-xs text-red-600 hover:text-red-700 p-0 font-medium ml-1"
-          >
-            Clear All
-          </Button>
-        </div>
-      )}
-
-      {/* Main FullCalendar View */}
-      <div className="relative min-h-[580px]">
-        {loading && (
-          <div className="absolute inset-0 bg-white/60 z-20 flex items-center justify-center">
-            <Spin tip="Loading calendar sessions..." size="large" />
+              Clear All
+            </Button>
           </div>
         )}
 
-        <FullCalendar
-          ref={calendarRef}
-          plugins={[dayGridPlugin, timeGridPlugin, listPlugin]}
-          initialView={currentView}
-          headerToolbar={false}
-          firstDay={1} // Monday first
-          dayMaxEvents={3}
-          allDaySlot={true}
-          events={calendarEvents}
-          datesSet={handleDatesSet}
-          eventClick={handleEventClick}
-          dateClick={handleDateClick}
-          height="auto"
-          eventContent={(eventInfo) => {
-            const extended = eventInfo.event.extendedProps || {};
-            if (extended.isHoliday) {
+        {/* Main FullCalendar View */}
+        <div className="relative min-h-[580px]">
+          {loading && (
+            <div className="absolute inset-0 bg-white/60 z-20 flex items-center justify-center">
+              <Spin tip="Loading calendar sessions..." size="large" />
+            </div>
+          )}
+
+          <FullCalendar
+            ref={calendarRef}
+            plugins={[dayGridPlugin, timeGridPlugin, listPlugin]}
+            initialView={currentView}
+            headerToolbar={false}
+            firstDay={1} // Monday first
+            dayMaxEvents={3}
+            allDaySlot={true}
+            events={calendarEvents}
+            datesSet={handleDatesSet}
+            eventClick={handleEventClick}
+            dateClick={handleDateClick}
+            height="auto"
+            eventContent={(eventInfo) => {
+              const extended = eventInfo.event.extendedProps || {};
+              if (extended.isHoliday) {
+                return (
+                  <div className="flex items-center overflow-hidden w-full text-[11px] leading-tight font-semibold text-[#C2410C]">
+                    <span className="truncate">Holiday: {eventInfo.event.title}</span>
+                  </div>
+                );
+              }
+
+              const timeText = eventInfo.timeText || "";
+              const is1to1 = extended.is1to1;
+              const isCancelled = extended.isCancelled;
+
               return (
-                <div className="flex items-center overflow-hidden w-full text-[11px] leading-tight font-semibold text-[#C2410C]">
-                  <span className="truncate">Holiday: {eventInfo.event.title}</span>
+                <div className="flex items-center gap-1 overflow-hidden w-full text-[11px] leading-tight px-1 py-0.5">
+                  {is1to1 && !isCancelled && (
+                    <CheckCircleOutlined className="text-[10px] text-green-700 flex-shrink-0" />
+                  )}
+                  {timeText ? <span className="font-bold flex-shrink-0">{timeText}</span> : null}
+                  <span className="truncate">{eventInfo.event.title}</span>
                 </div>
               );
-            }
-
-            const timeText = eventInfo.timeText || "";
-            const is1to1 = extended.is1to1;
-            const isCancelled = extended.isCancelled;
-
-            return (
-              <div className="flex items-center gap-1 overflow-hidden w-full text-[11px] leading-tight px-1 py-0.5">
-                {is1to1 && !isCancelled && (
-                  <CheckCircleOutlined className="text-[10px] text-green-700 flex-shrink-0" />
-                )}
-                {timeText ? <span className="font-bold flex-shrink-0">{timeText}</span> : null}
-                <span className="truncate">{eventInfo.event.title}</span>
-              </div>
-            );
-          }}
-        />
-      </div>
-
-      {/* Visual Color Legend matching Reference UI */}
-      <div className="pt-3 border-t border-gray-100 flex items-center justify-between flex-wrap gap-3 text-xs text-gray-600">
-        <div className="flex items-center gap-4 flex-wrap">
-          <span className="font-semibold text-gray-800">Legend:</span>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#DCFCE7] border border-[#86EFAC]"></span>
-            <span>1 on 1 Sessions</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#E0F2FE] border border-[#7DD3FC]"></span>
-            <span>Group Sessions</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#FEE2E2] border border-[#FCA5A5]"></span>
-            <span className="line-through text-red-700">Cancelled</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#FEF3C7] border border-[#FCD34D]"></span>
-            <span className="text-amber-800">Missed / Not Started</span>
-          </div>
-          {(role === "admin" || role === "faculty") && (
-            <>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded bg-[#F0FDF4] border border-green-200"></span>
-                <span>Working Hours</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded bg-red-50 border border-red-200" style={{ backgroundImage: "repeating-linear-gradient(45deg, rgba(239, 68, 68, 0.2), rgba(239, 68, 68, 0.2) 2px, transparent 2px, transparent 4px)" }}></span>
-                <span>Leaves</span>
-              </div>
-            </>
-          )}
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-orange-100 border border-orange-300"></span>
-            <span>Holidays</span>
-          </div>
+            }}
+          />
         </div>
 
-        <div className="text-[11px] text-gray-400">
-          Timezone: {calendarData.timezone || "Institute Local"}
+        {/* Visual Color Legend matching Reference UI */}
+        <div className="pt-3 border-t border-gray-100 flex items-center justify-between flex-wrap gap-3 text-xs text-gray-600">
+          <div className="flex items-center gap-4 flex-wrap">
+            <span className="font-semibold text-gray-800">Legend:</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#DCFCE7] border border-[#86EFAC]"></span>
+              <span>1 on 1 Sessions</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#E0F2FE] border border-[#7DD3FC]"></span>
+              <span>Group Sessions</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#FEE2E2] border border-[#FCA5A5]"></span>
+              <span className="line-through text-red-700">Cancelled</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#FEF3C7] border border-[#FCD34D]"></span>
+              <span className="text-amber-800">Missed / Not Started</span>
+            </div>
+            {(role === "admin" || role === "faculty") && (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-[#F0FDF4] border border-green-200"></span>
+                  <span>Working Hours</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-red-50 border border-red-200" style={{ backgroundImage: "repeating-linear-gradient(45deg, rgba(239, 68, 68, 0.2), rgba(239, 68, 68, 0.2) 2px, transparent 2px, transparent 4px)" }}></span>
+                  <span>Leaves</span>
+                </div>
+              </>
+            )}
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-orange-100 border border-orange-300"></span>
+              <span>Holidays</span>
+            </div>
+          </div>
+
+          <div className="text-[13px] text-gray-400">
+            Timezone: {calendarData.timezone || "Institute Local"}
+          </div>
         </div>
       </div>
-    </div>
 
       {/* Filter Drawer */}
       <Drawer

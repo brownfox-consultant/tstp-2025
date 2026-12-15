@@ -721,9 +721,9 @@ export default function AdminSessionsPage() {
     const combinedStart = dayjs.isDayjs(editStartAt)
       ? editStartAt
       : (() => {
-          const [h, m] = (editTime || "10:00").split(":").map((v) => parseInt(v, 10));
-          return editDate.hour(h).minute(m).second(0);
-        })();
+        const [h, m] = (editTime || "10:00").split(":").map((v) => parseInt(v, 10));
+        return editDate.hour(h).minute(m).second(0);
+      })();
 
     if (combinedStart.isBefore(dayjs())) {
       message.error("Session start time must be in the future.");
@@ -978,13 +978,13 @@ export default function AdminSessionsPage() {
         const isHoliday = r.cancel_reason && /holiday/i.test(r.cancel_reason);
         return (
           <div className="max-w-[140px]">
-            <Tag color={color} className="rounded-md uppercase font-semibold text-[11px] m-0">{st}</Tag>
+            <Tag color={color} className="rounded-sm uppercase font-semibold text-[11px] m-0">{st}</Tag>
             {seriesMap[r.id] && (
               <div className="mt-1">
                 <Tag
                   color="purple"
                   icon={<SyncOutlined />}
-                  className="cursor-pointer rounded-md text-[10px] font-medium m-0"
+                  className="cursor-pointer rounded-sm text-[10px] font-medium m-0"
                   onClick={() => setSeriesModalId(seriesMap[r.id].series_id)}
                 >
                   Recurring {seriesMap[r.id].sequence} of {seriesMap[r.id].total}
@@ -994,11 +994,11 @@ export default function AdminSessionsPage() {
             {st === "CANCELLED" && r.cancel_reason && (
               <div className="mt-1">
                 {isLeave ? (
-                  <Tag color="orange" className="rounded-md text-[10px] font-medium border-amber-200 m-0">
+                  <Tag color="orange" className="rounded-sm text-[10px] font-medium border-amber-200 m-0">
                     Faculty Leave
                   </Tag>
                 ) : isHoliday ? (
-                  <Tag color="purple" className="rounded-md text-[10px] font-medium border-purple-200 m-0">
+                  <Tag color="purple" className="rounded-sm text-[10px] font-medium border-purple-200 m-0">
                     {r.cancel_reason}
                   </Tag>
                 ) : (
@@ -1028,7 +1028,7 @@ export default function AdminSessionsPage() {
                 size="small"
                 icon={<EyeOutlined />}
                 onClick={() => handleOpenDrawer(r)}
-                className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+                className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
               />
             </Tooltip>
             {isOffline && (r.status === "SCHEDULED" || r.status === "LIVE") &&
@@ -1041,17 +1041,17 @@ export default function AdminSessionsPage() {
                     icon={<PoweroffOutlined />}
                     loading={endingSessionId === r.id}
                     onClick={() => handleInitiateEndSession(r)}
-                    className="rounded-lg text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
+                    className="rounded-md text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
                   />
                 </Tooltip>
-            )}
+              )}
             {r.status === "COMPLETED" && (
               <Tooltip title="Adjust Completed Minutes">
                 <Button
                   size="small"
                   icon={<ClockCircleOutlined />}
                   onClick={() => handleOpenAdjustMinutes(r)}
-                  className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+                  className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
                 />
               </Tooltip>
             )}
@@ -1061,7 +1061,7 @@ export default function AdminSessionsPage() {
                   size="small"
                   icon={<EditOutlined />}
                   onClick={() => handleOpenEdit(r)}
-                  className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+                  className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
                 />
               </Tooltip>
             )}
@@ -1072,7 +1072,7 @@ export default function AdminSessionsPage() {
                   size="small"
                   icon={<CloseCircleOutlined />}
                   onClick={() => handleCancelClick(r)}
-                  className="rounded-lg"
+                  className="rounded-sm"
                 />
               </Tooltip>
             )}
@@ -1097,225 +1097,222 @@ export default function AdminSessionsPage() {
               </p>
             </div>
             <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => setScheduleModalVisible(true)}
-          className="bg-[#f59403] hover:bg-[#e08500] text-white rounded-xl h-10 px-5 font-medium shadow-sm transition border-none"
-        >
-          Session Schedule
-        </Button>
-      </div>
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setScheduleModalVisible(true)}
+              className="bg-[#f59403] hover:bg-[#e08500] text-white rounded-xl h-10 px-5 font-medium shadow-sm transition border-none"
+            >
+              Session Schedule
+            </Button>
+          </div>
 
-      <SessionFilterBar
-        activeTab={mainTab}
-        role="ADMIN"
-        monthValue={monthValue}
-        onMonthChange={setMonthValue}
-        facultyId={facultyId}
-        onFacultyChange={setFacultyId}
-        studentId={studentId}
-        onStudentChange={setStudentId}
-        search={search}
-        onSearchChange={setSearch}
-        sessionType={sessionTypeFilter}
-        onSessionTypeChange={setSessionTypeFilter}
-        status={statusFilter}
-        onStatusChange={setStatusFilter}
-        startDate={startDate}
-        onStartDateChange={setStartDate}
-        endDate={endDate}
-        onEndDateChange={setEndDate}
-        courseId={courseId}
-        onCourseChange={handleCourseChange}
-        courseSubjectId={courseSubjectId}
-        onCourseSubjectChange={handleCourseSubjectChange}
-        topicId={topicId}
-        onTopicChange={handleTopicChange}
-        subtopicId={subtopicId}
-        onSubtopicChange={setSubtopicId}
-        onExport={handleExportAnalytics}
-        exporting={exporting}
-        filterOptions={filterOptions}
-        onReset={handleReset}
-      />
+          <SessionFilterBar
+            activeTab={mainTab}
+            role="ADMIN"
+            monthValue={monthValue}
+            onMonthChange={setMonthValue}
+            facultyId={facultyId}
+            onFacultyChange={setFacultyId}
+            studentId={studentId}
+            onStudentChange={setStudentId}
+            search={search}
+            onSearchChange={setSearch}
+            sessionType={sessionTypeFilter}
+            onSessionTypeChange={setSessionTypeFilter}
+            status={statusFilter}
+            onStatusChange={setStatusFilter}
+            startDate={startDate}
+            onStartDateChange={setStartDate}
+            endDate={endDate}
+            onEndDateChange={setEndDate}
+            courseId={courseId}
+            onCourseChange={handleCourseChange}
+            courseSubjectId={courseSubjectId}
+            onCourseSubjectChange={handleCourseSubjectChange}
+            topicId={topicId}
+            onTopicChange={handleTopicChange}
+            subtopicId={subtopicId}
+            onSubtopicChange={setSubtopicId}
+            onExport={handleExportAnalytics}
+            exporting={exporting}
+            filterOptions={filterOptions}
+            onReset={handleReset}
+          />
 
-      <Card className="rounded-2xl shadow-sm border border-gray-100 p-0 overflow-hidden">
-        <Tabs
-          activeKey={mainTab}
-          onChange={setMainTab}
-          size="middle"
-          className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
-          items={[
-            {
-              key: "overview",
-              label: <span className="font-semibold px-1">Overview</span>,
-              children: (
-                <SessionOverviewTab
-                  role="ADMIN"
-                  monthValue={monthValue}
-                  facultyId={facultyId}
-                  studentId={studentId}
-                  onFilterOptionsLoaded={setFilterOptions}
-                />
-              ),
-            },
-            {
-              key: "sessions",
-              label: <span className="font-semibold px-1">Sessions</span>,
-              children: (
-                <div className="space-y-4 min-w-0">
-      {/* Sessions Table (All / Single / Recurring Groups) */}
-      {(() => {
-        const sortedSessions = sortSessionsTodayUpcomingFirst(sessions);
-        const allSessions = sortedSessions;
-        const singleSessions = sortedSessions.filter((s) => !seriesMap[s.id]);
-        const recurringSessions = sortedSessions.filter((s) => Boolean(seriesMap[s.id]));
-        const recurringGroupCount = new Set(recurringSessions.map((s) => seriesMap[s.id]?.series_id)).size;
+          <Card className="rounded-lg shadow-sm border border-gray-100 p-0 overflow-hidden">
+            <Tabs
+              activeKey={mainTab}
+              onChange={setMainTab}
+              size="middle"
+              className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
+              items={[
+                {
+                  key: "overview",
+                  label: <span className="font-semibold px-1">Overview</span>,
+                  children: (
+                    <SessionOverviewTab
+                      role="ADMIN"
+                      monthValue={monthValue}
+                      facultyId={facultyId}
+                      studentId={studentId}
+                      onFilterOptionsLoaded={setFilterOptions}
+                    />
+                  ),
+                },
+                {
+                  key: "sessions",
+                  label: <span className="font-semibold px-1">Sessions</span>,
+                  children: (
+                    <div className="space-y-4 min-w-0">
+                      {/* Sessions Table (All / Single / Recurring Groups) */}
+                      {(() => {
+                        const sortedSessions = sortSessionsTodayUpcomingFirst(sessions);
+                        const allSessions = sortedSessions;
+                        const singleSessions = sortedSessions.filter((s) => !seriesMap[s.id]);
+                        const recurringSessions = sortedSessions.filter((s) => Boolean(seriesMap[s.id]));
+                        const recurringGroupCount = new Set(recurringSessions.map((s) => seriesMap[s.id]?.series_id)).size;
 
-        const allCount = tabCounts?.all ?? pagination.total ?? allSessions.length;
-        const singleCount = tabCounts?.single ?? singleSessions.length;
-        const recurringCount = tabCounts?.recurring ?? recurringGroupCount;
+                        const allCount = tabCounts?.all ?? pagination.total ?? allSessions.length;
+                        const singleCount = tabCounts?.single ?? singleSessions.length;
+                        const recurringCount = tabCounts?.recurring ?? recurringGroupCount;
 
-        const tablePagination = {
-          current: pagination.current || 1,
-          total: pagination.total,
-          pageSize: pagination.pageSize,
-          showSizeChanger: false,
-          position: ["bottomRight"],
-          onChange: (p) => fetchSessions(p),
-          showTotal: (total, range) => {
-            let inputValue = "";
-            const maxPages = Math.ceil(total / pagination.pageSize) || 1;
+                        const tablePagination = {
+                          current: pagination.current || 1,
+                          total: pagination.total,
+                          pageSize: pagination.pageSize,
+                          showSizeChanger: false,
+                          position: ["bottomRight"],
+                          onChange: (p) => fetchSessions(p),
+                          showTotal: (total, range) => {
+                            let inputValue = "";
+                            const maxPages = Math.ceil(total / pagination.pageSize) || 1;
 
-            const handleGoToPage = () => {
-              const page = Number(inputValue);
-              if (page >= 1 && page <= maxPages) {
-                fetchSessions(page);
-              }
-            };
+                            const handleGoToPage = () => {
+                              const page = Number(inputValue);
+                              if (page >= 1 && page <= maxPages) {
+                                fetchSessions(page);
+                              }
+                            };
 
-            return (
-              <div className="flex items-center gap-2">
-                <span>
-                  Showing {range[0]}–{range[1]} of {total}
-                </span>
-                <span>| Go to page:</span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={maxPages}
-                  size="small"
-                  style={{ width: 70 }}
-                  onChange={(e) => (inputValue = e.target.value)}
-                  onPressEnter={handleGoToPage}
-                />
-                <Button type="primary" size="small" onClick={handleGoToPage}>
-                  Go
-                </Button>
-              </div>
-            );
-          },
-        };
+                            return (
+                              <div className="flex items-center gap-2">
+                                <span>
+                                  Showing {range[0]}–{range[1]} of {total}
+                                </span>
+                                <span>| Go to page:</span>
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  max={maxPages}
+                                  size="small"
+                                  style={{ width: 70 }}
+                                  onChange={(e) => (inputValue = e.target.value)}
+                                  onPressEnter={handleGoToPage}
+                                />
+                                <Button type="primary" size="small" onClick={handleGoToPage}>
+                                  Go
+                                </Button>
+                              </div>
+                            );
+                          },
+                        };
 
-        return (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSessionListView("ALL")}
-                    className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${
-                      sessionListView === "ALL"
-                        ? "bg-[#f59403] text-white shadow-sm"
-                        : "text-gray-600 hover:text-gray-900"
-                    }`}
-                  >
-                    All Sessions ({allCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSessionListView("SINGLE")}
-                    className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${
-                      sessionListView === "SINGLE"
-                        ? "bg-[#f59403] text-white shadow-sm"
-                        : "text-gray-600 hover:text-gray-900"
-                    }`}
-                  >
-                    Single Sessions ({singleCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSessionListView("RECURRING")}
-                    className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${
-                      sessionListView === "RECURRING"
-                        ? "bg-[#f59403] text-white shadow-sm"
-                        : "text-gray-600 hover:text-gray-900"
-                    }`}
-                  >
-                    Recurring Sessions ({recurringCount})
-                  </button>
-              </div>
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSessionListView("ALL")}
+                                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${sessionListView === "ALL"
+                                    ? "bg-[#f59403] text-white shadow-sm"
+                                    : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                  All Sessions ({allCount})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSessionListView("SINGLE")}
+                                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${sessionListView === "SINGLE"
+                                    ? "bg-[#f59403] text-white shadow-sm"
+                                    : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                  Single Sessions ({singleCount})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSessionListView("RECURRING")}
+                                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${sessionListView === "RECURRING"
+                                    ? "bg-[#f59403] text-white shadow-sm"
+                                    : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                  Recurring Sessions ({recurringCount})
+                                </button>
+                              </div>
 
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
-                <span className="w-3.5 h-3.5 rounded bg-amber-200 border border-amber-500 inline-block" />
-                <span>Today</span>
-              </div>
-            </div>
+                              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
+                                <span className="w-3.5 h-3.5 rounded bg-amber-200 border border-amber-500 inline-block" />
+                                <span>Today</span>
+                              </div>
+                            </div>
 
-            {sessionListView === "RECURRING" ? (
-              <RecurringSessionsGroupTable
-                sessions={recurringSessions}
-                seriesMap={seriesMap}
-                loading={loading}
-                role="admin"
-                pagination={tablePagination}
-                onViewSession={handleOpenSessionView}
-                onEditSession={handleOpenEdit}
-                onCancelSession={handleCancelClick}
-                onViewSeries={(sid) => setSeriesModalId(sid)}
-              />
-            ) : (
-              <Table
-                dataSource={sortedSessions}
-        columns={columns}
-        rowKey="id"
-        loading={loading}
-        size="small"
-        rowClassName={getSessionRowClassName}
-        className={`tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!px-1.5 [&_.ant-table-thead>tr>th]:!py-1.5 [&_.ant-table-thead>tr>th]:!px-1.5 [&_.ant-table]:!text-xs${SESSION_TABLE_ROW_CLASS_OVERRIDES}`}
-        pagination={tablePagination}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="No sessions found matching criteria."
+                            {sessionListView === "RECURRING" ? (
+                              <RecurringSessionsGroupTable
+                                sessions={recurringSessions}
+                                seriesMap={seriesMap}
+                                loading={loading}
+                                role="admin"
+                                pagination={tablePagination}
+                                onViewSession={handleOpenSessionView}
+                                onEditSession={handleOpenEdit}
+                                onCancelSession={handleCancelClick}
+                                onViewSeries={(sid) => setSeriesModalId(sid)}
+                              />
+                            ) : (
+                              <Table
+                                dataSource={sortedSessions}
+                                columns={columns}
+                                rowKey="id"
+                                loading={loading}
+                                size="small"
+                                rowClassName={getSessionRowClassName}
+                                className={`tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!px-1.5 [&_.ant-table-thead>tr>th]:!py-1.5 [&_.ant-table-thead>tr>th]:!px-1.5 [&_.ant-table]:!text-xs${SESSION_TABLE_ROW_CLASS_OVERRIDES}`}
+                                pagination={tablePagination}
+                                locale={{
+                                  emptyText: (
+                                    <Empty
+                                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                      description="No sessions found matching criteria."
+                                    />
+                                  ),
+                                }}
+                              />
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
+                  ),
+                },
+                {
+                  key: "analytics",
+                  label: <span className="font-semibold px-1">Analytics</span>,
+                  children: (
+                    <SessionReportsTab
+                      role="ADMIN"
+                      monthValue={monthValue}
+                      search={debouncedSearch}
+                      reportType={reportType}
+                      onReportTypeChange={setReportType}
+                    />
+                  ),
+                },
+              ]}
             />
-          ),
-        }}
-      />
-            )}
-          </>
-        );
-      })()}
-                </div>
-              ),
-            },
-            {
-              key: "analytics",
-              label: <span className="font-semibold px-1">Analytics</span>,
-              children: (
-                <SessionReportsTab
-                  role="ADMIN"
-                  monthValue={monthValue}
-                  search={debouncedSearch}
-                  reportType={reportType}
-                  onReportTypeChange={setReportType}
-                />
-              ),
-            },
-          ]}
-        />
-      </Card>
+          </Card>
         </div>
       ) : (
         /* ================= DEDICATED FULL SESSION VIEW PAGE ================= */
@@ -1362,12 +1359,12 @@ export default function AdminSessionsPage() {
                             activeSession.status === "COMPLETED"
                               ? "success"
                               : activeSession.status === "LIVE"
-                              ? "processing"
-                              : activeSession.status === "CANCELLED"
-                              ? "error"
-                              : activeSession.status === "MISSED"
-                              ? "default"
-                              : "warning"
+                                ? "processing"
+                                : activeSession.status === "CANCELLED"
+                                  ? "error"
+                                  : activeSession.status === "MISSED"
+                                    ? "default"
+                                    : "warning"
                           }
                           className="rounded-lg font-semibold text-xs sm:text-[13px] px-3 py-1 m-0 capitalize"
                         >
@@ -1582,7 +1579,7 @@ export default function AdminSessionsPage() {
                   try {
                     const res = await getSessionDetail(activeSession.id);
                     setActiveSession(res.data);
-                  } catch (_) {}
+                  } catch (_) { }
                 }}
               />
 
@@ -1981,15 +1978,15 @@ export default function AdminSessionsPage() {
                         options={
                           availableFaculties.length > 0
                             ? availableFaculties.map((f) => ({
-                                value: f.id,
-                                label: `${f.name || f.email} (${f.email})`,
-                              }))
+                              value: f.id,
+                              label: `${f.name || f.email} (${f.email})`,
+                            }))
                             : [
-                                {
-                                  value: sessionToEdit.faculty_id || sessionToEdit.faculty?.id,
-                                  label: `${sessionToEdit.faculty_name} (${sessionToEdit.faculty_email})`,
-                                },
-                              ]
+                              {
+                                value: sessionToEdit.faculty_id || sessionToEdit.faculty?.id,
+                                label: `${sessionToEdit.faculty_name} (${sessionToEdit.faculty_email})`,
+                              },
+                            ]
                         }
                       />
                     </div>
@@ -2125,10 +2122,10 @@ export default function AdminSessionsPage() {
                                 ? `+${totalDiffPerStudent} credits (${affectedSessionCount} sessions × ${diffPerStudent} cr)`
                                 : `+${totalDiffPerStudent} credits / 1 on 1 student`
                               : totalDiffPerStudent < 0
-                              ? affectedSessionCount > 1
-                                ? `${totalDiffPerStudent} credits refund (${affectedSessionCount} sessions)`
-                                : `${totalDiffPerStudent} credits refund / 1 on 1 student`
-                              : "0 credits difference"}
+                                ? affectedSessionCount > 1
+                                  ? `${totalDiffPerStudent} credits refund (${affectedSessionCount} sessions)`
+                                  : `${totalDiffPerStudent} credits refund / 1 on 1 student`
+                                : "0 credits difference"}
                           </Tag>
                         </div>
 
@@ -2139,19 +2136,18 @@ export default function AdminSessionsPage() {
                               ? `1 on 1 session duration changed from ${origDuration}m to ${editDuration}m across ${affectedSessionCount} scheduled sessions (1 credit/minute).`
                               : `1 on 1 session duration changed from ${origDuration}m to ${editDuration}m (1 credit/minute).`
                             : affectedSessionCount > 1
-                            ? `Session duration changed from ${origDuration}m to ${editDuration}m across ${affectedSessionCount} scheduled sessions. 1 on 1 students require ${standardGroupCostNew} credits per session (duration ÷ 2).`
-                            : `Session duration changed from ${origDuration}m to ${editDuration}m. 1 on 1 students require ${standardGroupCostNew} credits (duration ÷ 2).`}
+                              ? `Session duration changed from ${origDuration}m to ${editDuration}m across ${affectedSessionCount} scheduled sessions. 1 on 1 students require ${standardGroupCostNew} credits per session (duration ÷ 2).`
+                              : `Session duration changed from ${origDuration}m to ${editDuration}m. 1 on 1 students require ${standardGroupCostNew} credits (duration ÷ 2).`}
                         </p>
 
                         {/* Checkboxes with only two options */}
                         <div className="space-y-2 pt-1">
                           <div
                             onClick={() => setCreditAdjustmentMode("apply")}
-                            className={`p-3 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
-                              creditAdjustmentMode === "apply"
-                                ? "bg-amber-50/90 border-[#F59403]"
-                                : "bg-white border-gray-200 hover:border-gray-300"
-                            }`}
+                            className={`p-3 rounded-xl border cursor-pointer transition flex items-start gap-3 ${creditAdjustmentMode === "apply"
+                              ? "bg-amber-50/90 border-[#F59403]"
+                              : "bg-white border-gray-200 hover:border-gray-300"
+                              }`}
                           >
                             <Checkbox
                               checked={creditAdjustmentMode === "apply"}
@@ -2168,11 +2164,10 @@ export default function AdminSessionsPage() {
 
                           <div
                             onClick={() => setCreditAdjustmentMode("skip")}
-                            className={`p-3 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
-                              creditAdjustmentMode === "skip"
-                                ? "bg-amber-50/90 border-[#F59403]"
-                                : "bg-white border-gray-200 hover:border-gray-300"
-                            }`}
+                            className={`p-3 rounded-xl border cursor-pointer transition flex items-start gap-3 ${creditAdjustmentMode === "skip"
+                              ? "bg-amber-50/90 border-[#F59403]"
+                              : "bg-white border-gray-200 hover:border-gray-300"
+                              }`}
                           >
                             <Checkbox
                               checked={creditAdjustmentMode === "skip"}
@@ -2216,7 +2211,7 @@ export default function AdminSessionsPage() {
                                       1 on 1 Student
                                     </Tag>
                                   </div>
-                                  <div className="text-[11px] text-gray-400">{p.student_email}</div>
+                                  <div className="text-[13px] text-gray-400">{p.student_email}</div>
                                   <div className="text-[11px] text-gray-500 mt-0.5">
                                     Already Deducted: <strong>{alreadyDeducted} cr</strong> • Required ({is1to1Session ? "1 cr/min" : "duration ÷ 2"}
                                     {affectedSessionCount > 1 ? ` × ${affectedSessionCount} sessions` : ""}): <strong>{newRequiredCredits} cr</strong>
@@ -2229,20 +2224,20 @@ export default function AdminSessionsPage() {
                                       creditAdjustmentMode === "skip"
                                         ? "default"
                                         : additional > 0
-                                        ? "warning"
-                                        : additional < 0
-                                        ? "success"
-                                        : "default"
+                                          ? "warning"
+                                          : additional < 0
+                                            ? "success"
+                                            : "default"
                                     }
                                     className="font-semibold text-xs m-0"
                                   >
                                     {creditAdjustmentMode === "skip"
                                       ? "No deduction (Skipped)"
                                       : additional > 0
-                                      ? `+${additional} cr to deduct`
-                                      : additional < 0
-                                      ? `${additional} cr refund`
-                                      : "No change (0 cr)"}
+                                        ? `+${additional} cr to deduct`
+                                        : additional < 0
+                                          ? `${additional} cr refund`
+                                          : "No change (0 cr)"}
                                   </Tag>
                                   <div className={`text-[11px] font-medium ${hasSufficient ? "text-gray-500" : "text-rose-600 font-semibold"}`}>
                                     Balance: {currentBal} cr → {resultingBal} cr
@@ -2297,7 +2292,7 @@ export default function AdminSessionsPage() {
                                       {isStudent1to1 ? "1 on 1 Student" : "Group"}
                                     </Tag>
                                   </div>
-                                  <div className="text-[11px] text-gray-400 truncate">{p.student_email}</div>
+                                  <div className="text-[13px] text-gray-400 truncate">{p.student_email}</div>
                                   <div className="text-[11px] text-gray-500 mt-0.5">
                                     Status: <span className="font-medium text-emerald-600">{p.status}</span> • Charged: <strong>{p.credits_charged}</strong> cr
                                   </div>
@@ -2517,7 +2512,7 @@ export default function AdminSessionsPage() {
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-gray-400 mt-1">
+                <p className="text-[13px] text-gray-400 mt-1">
                   Add-on minutes will be added directly into the current completed duration and will update faculty payout.
                 </p>
               </div>
@@ -2644,8 +2639,8 @@ export default function AdminSessionsPage() {
           const chargedCredits = sessionToEnd.participants?.[0]?.credits_charged || schedMinutes;
           const refundCredits = isEarly
             ? (sessionToEnd.session_type === "ONE_TO_ONE" || sessionToEnd.session_type === "1 on 1"
-                ? unusedMinutes
-                : (schedMinutes > 0 ? Math.round((unusedMinutes / schedMinutes) * chargedCredits) : unusedMinutes))
+              ? unusedMinutes
+              : (schedMinutes > 0 ? Math.round((unusedMinutes / schedMinutes) * chargedCredits) : unusedMinutes))
             : 0;
 
           return (

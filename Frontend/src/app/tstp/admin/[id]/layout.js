@@ -89,12 +89,12 @@ const flatItemsTop = [
   // },
   ...(ENABLE_REQUEST_MODULE
     ? [
-        {
-          key: "requests",
-          icon: <PullRequestOutlined />,
-          label: "Requests",
-        },
-      ]
+      {
+        key: "requests",
+        icon: <PullRequestOutlined />,
+        label: "Requests",
+      },
+    ]
     : []),
 ];
 
@@ -150,7 +150,7 @@ const flatItemsBottom = [
     icon: <UnorderedListOutlined />,
     label: "Test List",
   },
- 
+
 ];
 
 // Grouped submenu items
@@ -240,10 +240,9 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
         className={`
           flex items-center h-9 rounded-lg cursor-pointer
           transition-all duration-200 ease-in-out select-none
-          ${
-            !open && isGroupActive
-              ? "bg-primary-light-color text-primary-color font-semibold"
-              : isGroupActive
+          ${!open && isGroupActive
+            ? "bg-primary-light-color text-primary-color font-semibold"
+            : isGroupActive
               ? "text-primary-color font-semibold hover:bg-orange-50/50"
               : "text-gray-700 hover:bg-gray-100 font-medium"
           }
@@ -437,7 +436,7 @@ function DashboardLayout({ children }) {
             .then((res) => {
               setPendingRequestsCount(res.data?.pending_count || 0);
             })
-            .catch(() => {});
+            .catch(() => { });
         }
         if (canAccessSessionModules) {
           getPendingPayoutsCount()
@@ -485,7 +484,7 @@ function DashboardLayout({ children }) {
                 }
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       } else {
         router.replace("/tstp");
@@ -512,10 +511,10 @@ function DashboardLayout({ children }) {
   const visibleMenuGroups = canAccessSessionModules
     ? AdminMenuGroups
     : AdminMenuGroups.map((group) =>
-        group.groupKey === "support"
-          ? { ...group, children: group.children.filter((c) => c.key !== "ai-summary") }
-          : group
-      );
+      group.groupKey === "support"
+        ? { ...group, children: group.children.filter((c) => c.key !== "ai-summary") }
+        : group
+    );
   // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
 
@@ -665,8 +664,8 @@ function DashboardLayout({ children }) {
                     item.key === "requests" && pendingRequestsCount > 0
                       ? `${item.label} (${pendingRequestsCount})`
                       : item.key === "payouts" && pendingPayoutsCount > 0
-                      ? `${item.label} (${pendingPayoutsCount})`
-                      : item.label
+                        ? `${item.label} (${pendingPayoutsCount})`
+                        : item.label
                   }
                   placement="right"
                   mouseEnterDelay={0.1}
@@ -837,7 +836,7 @@ function DashboardLayout({ children }) {
                 <div className="text-sm font-medium text-gray-900 truncate">
                   {name}
                 </div>
-                <div className="text-xs text-gray-500 truncate">{email}</div>
+                <div className="text-sm text-gray-500 truncate">{email}</div>
               </div>
 
               <div

@@ -58,14 +58,14 @@ const { TextArea } = Input;
 const sanitizeTableColumns = (cols) =>
   Array.isArray(cols)
     ? cols
-        .filter((c) => c && typeof c === "object")
-        .map((c) => {
-          if ("children" in c && !Array.isArray(c.children)) {
-            const { children, ...rest } = c;
-            return rest;
-          }
-          return c;
-        })
+      .filter((c) => c && typeof c === "object")
+      .map((c) => {
+        if ("children" in c && !Array.isArray(c.children)) {
+          const { children, ...rest } = c;
+          return rest;
+        }
+        return c;
+      })
     : [];
 
 function YearMonthPayoutCollapse({
@@ -827,7 +827,7 @@ export default function FacultyMyPayoutsPage() {
           <div className="text-right whitespace-nowrap">
             <span className="text-base font-bold text-emerald-600">₹{formattedAmt}</span>
             {hasMidway && (
-              <div className="text-[11px] text-gray-400">
+              <div className="text-[13px] text-gray-400">
                 Inc. Midway: ₹{formattedMidway}
               </div>
             )}
@@ -1153,11 +1153,10 @@ export default function FacultyMyPayoutsPage() {
         return (
           <div className="text-right">
             <span
-              className={`font-semibold text-xs px-2.5 py-0.5 rounded inline-block font-mono ${
-                isCredit
+              className={`font-semibold text-xs px-2.5 py-0.5 rounded inline-block font-mono ${isCredit
                   ? "text-emerald-700 bg-emerald-50 border border-emerald-200/60"
                   : "text-rose-700 bg-rose-50 border border-rose-200/60"
-              }`}
+                }`}
             >
               {isCredit ? "+" : "-"}₹{formattedAmt}
             </span>
@@ -1235,7 +1234,7 @@ export default function FacultyMyPayoutsPage() {
         <div className="space-y-3">
           {/* Compact Total & Refresh Strip */}
           <div className="flex items-center justify-end gap-2">
-     
+
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600">
               <span className="font-medium text-gray-700">Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -1291,7 +1290,7 @@ export default function FacultyMyPayoutsPage() {
         <div className="space-y-3">
           {/* Compact Total & Refresh Strip */}
           <div className="flex items-center justify-end gap-2">
-        
+
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600">
               <span>Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -1327,7 +1326,7 @@ export default function FacultyMyPayoutsPage() {
         <div className="space-y-3">
           {/* Compact Total & Refresh Strip */}
           <div className="flex items-center justify-end gap-2">
-  
+
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-50 border border-gray-200/80 rounded-lg text-xs text-gray-600 shrink-0">
               <span>Total:</span>
               <strong className="text-sm font-bold text-emerald-600">
@@ -1417,7 +1416,7 @@ export default function FacultyMyPayoutsPage() {
             </div>
           </div>
 
-      
+
           {/* Ledger Table */}
           <div className="w-full overflow-x-auto rounded-xl border border-gray-200/80 bg-white shadow-2xs">
             <Table
@@ -1542,7 +1541,7 @@ export default function FacultyMyPayoutsPage() {
           onChange={(key) => setActiveTab(key)}
           items={tabItems}
           size="middle"
-          // className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
+        // className="px-4 py-2 [&_.ant-tabs-tab]:!pt-0"
         />
       </Card>
 
@@ -1659,7 +1658,7 @@ export default function FacultyMyPayoutsPage() {
                       </span>
                       <span className="text-xs text-gray-500 font-medium ml-1">mins</span>
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-0.5">
+                    <div className="text-[13px] text-gray-400 mt-0.5">
                       {teachingSessions.length} {teachingSessions.length === 1 ? "session" : "sessions"}
                     </div>
                   </div>
@@ -1678,7 +1677,7 @@ export default function FacultyMyPayoutsPage() {
                       </span>
                       <span className="text-xs text-gray-500 font-medium ml-1">mins</span>
                     </div>
-                    <div className="text-[11px] text-gray-400 mt-0.5">
+                    <div className="text-[13px] text-gray-400 mt-0.5">
                       {deductionLines.length} {deductionLines.length === 1 ? "deduction" : "deductions"}
                     </div>
                   </div>

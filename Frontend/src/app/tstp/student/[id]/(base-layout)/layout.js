@@ -125,14 +125,14 @@ function DashboardLayout({ children }) {
       label: "Full-Length Test",
       disabled: false,
     },
-     {
-        key: "mentoring",
-        icon: <LinkOutlined />,
-        label: "Mentoring",
-        external: true,
-        url: "https://cadence-scheduler.vercel.app/",
-      },
-     {
+    {
+      key: "mentoring",
+      icon: <LinkOutlined />,
+      label: "Mentoring",
+      external: true,
+      url: "https://cadence-scheduler.vercel.app/",
+    },
+    {
       key: "attempted-questions",
       icon: <CheckSquareOutlined />,
       label: "Attempted Questions",
@@ -175,7 +175,7 @@ function DashboardLayout({ children }) {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const router = useRouter();
   const [csrfToken, setCsrfToken] = useState(undefined);
-  
+
   const isLoggingOut = React.useRef(false);
 
   const { id } = useParams();
@@ -209,7 +209,7 @@ function DashboardLayout({ children }) {
   const handleLogout = useCallback(async () => {
     if (isLoggingOut.current) return;
     isLoggingOut.current = true;
-    
+
     setLogoutLoading(true);
     try {
       await logoutService(csrfToken);
@@ -241,34 +241,34 @@ function DashboardLayout({ children }) {
   }, [isMobile, mobileMenuOpen, collapsed, setCollapsed]);
 
   const handleMenuClick = useCallback(
-  (item) => {
-    if (item.disabled) return;
+    (item) => {
+      if (item.disabled) return;
 
-    // Open external link
-    if (item.external) {
-      window.open(item.url, "_blank", "noopener,noreferrer");
+      // Open external link
+      if (item.external) {
+        window.open(item.url, "_blank", "noopener,noreferrer");
+
+        if (isMobile) {
+          setMobileMenuOpen(false);
+        }
+
+        return;
+      }
+
+      // Internal pages
+      router.push(`/tstp/student/${id}/${item.key}`);
 
       if (isMobile) {
         setMobileMenuOpen(false);
       }
-
-      return;
-    }
-
-    // Internal pages
-    router.push(`/tstp/student/${id}/${item.key}`);
-
-    if (isMobile) {
-      setMobileMenuOpen(false);
-    }
-  },
-  [router, id, isMobile]
-);
+    },
+    [router, id, isMobile]
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       if (isLoggingOut.current) return;
-      
+
       const storedName = window.localStorage.getItem("name");
       if (storedName == null) {
         handleLogout();
@@ -289,13 +289,13 @@ function DashboardLayout({ children }) {
         return;
       }
 
-      const isRestrictedRoute = StudentMenuItems.some(item => 
+      const isRestrictedRoute = StudentMenuItems.some(item =>
         item.disabled && (tab === item.key || tab.startsWith(`${item.key}/`))
       );
 
       if (isFreeUser && isRestrictedRoute) {
-         router.replace(`/tstp/student/${id}/dashboard`);
-         return;
+        router.replace(`/tstp/student/${id}/dashboard`);
+        return;
       }
 
       // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs & filter sidebar items
@@ -349,7 +349,7 @@ function DashboardLayout({ children }) {
               transition-all duration-300 ease-in-out
               focus:outline-none focus:ring-2 focus:ring-primary-color focus:ring-opacity-50
             `}
-            style={{ 
+            style={{
               right: -16,
             }}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -411,8 +411,8 @@ function DashboardLayout({ children }) {
                 className={`
                   flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
-                  ${isActive 
-                    ? 'bg-primary-light-color text-primary-color' 
+                  ${isActive
+                    ? 'bg-primary-light-color text-primary-color'
                     : 'text-gray-700 hover:bg-gray-100'
                   }
                   ${item.disabled ? 'opacity-50 cursor-not-allowed' : ''}
@@ -434,12 +434,12 @@ function DashboardLayout({ children }) {
                 `}>
                   {item.icon}
                 </span>
-       
+
                 <span className={`
                   flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
                   transition-all duration-300 ease-in-out
-                  ${collapsed && !isMobile 
-                    ? 'w-0 opacity-0 ml-0' 
+                  ${collapsed && !isMobile
+                    ? 'w-0 opacity-0 ml-0'
                     : 'opacity-100'
                   }
                 `}>
@@ -535,16 +535,16 @@ function DashboardLayout({ children }) {
               <div className="flex-shrink-0">
                 <UserProfileIcon />
               </div>
-              
+
               <div className="flex-1 min-w-0 overflow-hidden">
                 <div className="text-sm font-medium text-gray-900 truncate">
                   {name}
                 </div>
-                <div className="text-xs text-gray-500 truncate">
+                <div className="text-sm text-gray-500 truncate">
                   {email}
                 </div>
               </div>
-              
+
               <div
                 onClick={(e) => {
                   e.stopPropagation();

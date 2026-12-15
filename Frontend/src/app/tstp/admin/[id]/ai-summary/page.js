@@ -126,7 +126,7 @@ export default function AISummarySettingsPage() {
         </div>
 
         {settingsData?.updated_at && (
-          <div className="text-right text-[11px] text-gray-400 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-100">
+          <div className="text-right text-[13px] text-gray-400 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-100">
             <div className="flex items-center gap-1.5 justify-end">
               <ClockCircleOutlined /> Last updated:{" "}
               <span className="font-medium text-gray-600">

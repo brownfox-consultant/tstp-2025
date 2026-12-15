@@ -183,10 +183,9 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
         className={`
           flex items-center h-9 rounded-lg cursor-pointer
           transition-all duration-200 ease-in-out select-none
-          ${
-            !open && isGroupActive
-              ? "bg-primary-light-color text-primary-color font-semibold"
-              : isGroupActive
+          ${!open && isGroupActive
+            ? "bg-primary-light-color text-primary-color font-semibold"
+            : isGroupActive
               ? "text-primary-color font-semibold hover:bg-orange-50/50"
               : "text-gray-700 hover:bg-gray-100 font-medium"
           }
@@ -289,7 +288,7 @@ function DashboardLayout({ children }) {
   const router = useRouter();
   const [csrfToken, setCsrfToken] = useState(undefined);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
-  
+
   // Ref to track if logout is in progress to prevent duplicate logout calls
   const isLoggingOut = React.useRef(false);
 
@@ -303,7 +302,7 @@ function DashboardLayout({ children }) {
     // Prevent duplicate logout calls
     if (isLoggingOut.current) return;
     isLoggingOut.current = true;
-    
+
     setLogoutLoading(true);
     try {
       await logoutService(csrfToken);
@@ -334,28 +333,28 @@ function DashboardLayout({ children }) {
     }
   }, [isMobile, mobileMenuOpen, collapsed]);
 
- const handleMenuClick = useCallback((item) => {
-  if (item.external) {
-    window.open(item.url, "_blank", "noopener,noreferrer");
+  const handleMenuClick = useCallback((item) => {
+    if (item.external) {
+      window.open(item.url, "_blank", "noopener,noreferrer");
+
+      if (isMobile) {
+        setMobileMenuOpen(false);
+      }
+      return;
+    }
+
+    router.push(`/tstp/faculty/${id}/${item.key}`);
 
     if (isMobile) {
       setMobileMenuOpen(false);
     }
-    return;
-  }
-
-  router.push(`/tstp/faculty/${id}/${item.key}`);
-
-  if (isMobile) {
-    setMobileMenuOpen(false);
-  }
-}, [router, id, isMobile]);
+  }, [router, id, isMobile]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       // Skip if already logging out
       if (isLoggingOut.current) return;
-      
+
       const storedName = window.localStorage.getItem("name");
       if (storedName == null) {
         handleLogout();
@@ -458,7 +457,7 @@ function DashboardLayout({ children }) {
                 }
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       } else {
         router.replace("/tstp");
@@ -515,7 +514,7 @@ function DashboardLayout({ children }) {
               transition-all duration-300 ease-in-out
               focus:outline-none focus:ring-2 focus:ring-primary-color focus:ring-opacity-50
             `}
-            style={{ 
+            style={{
               right: -16,
             }}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -583,8 +582,8 @@ function DashboardLayout({ children }) {
                 className={`
                   flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
-                  ${isActive 
-                    ? 'bg-primary-light-color text-primary-color' 
+                  ${isActive
+                    ? 'bg-primary-light-color text-primary-color'
                     : 'text-gray-700 hover:bg-gray-100'
                   }
                 `}
@@ -604,12 +603,12 @@ function DashboardLayout({ children }) {
                 `}>
                   {item.icon}
                 </span>
-       
+
                 <span className={`
                   flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
                   transition-all duration-300 ease-in-out flex items-center justify-between pr-2
-                  ${collapsed && !isMobile 
-                    ? 'w-0 opacity-0 ml-0' 
+                  ${collapsed && !isMobile
+                    ? 'w-0 opacity-0 ml-0'
                     : 'opacity-100'
                   }
                 `}>
@@ -663,8 +662,8 @@ function DashboardLayout({ children }) {
                 className={`
                   flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
-                  ${isActive 
-                    ? 'bg-primary-light-color text-primary-color' 
+                  ${isActive
+                    ? 'bg-primary-light-color text-primary-color'
                     : 'text-gray-700 hover:bg-gray-100'
                   }
                 `}
@@ -684,12 +683,12 @@ function DashboardLayout({ children }) {
                 `}>
                   {item.icon}
                 </span>
-       
+
                 <span className={`
                   flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
                   transition-all duration-300 ease-in-out flex items-center justify-between pr-2
-                  ${collapsed && !isMobile 
-                    ? 'w-0 opacity-0 ml-0' 
+                  ${collapsed && !isMobile
+                    ? 'w-0 opacity-0 ml-0'
                     : 'opacity-100'
                   }
                 `}>
@@ -792,16 +791,16 @@ function DashboardLayout({ children }) {
               <div className="flex-shrink-0">
                 <UserProfileIcon />
               </div>
-              
+
               <div className="flex-1 min-w-0 overflow-hidden">
                 <div className="text-sm font-medium text-gray-900 truncate">
                   {name}
                 </div>
-                <div className="text-xs text-gray-500 truncate">
+                <div className="text-sm text-gray-500 truncate">
                   {email}
                 </div>
               </div>
-              
+
               <div
                 onClick={(e) => {
                   e.stopPropagation();

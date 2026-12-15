@@ -277,8 +277,8 @@ export default function AdminCreditsPage() {
           res.data?.student?.balance !== undefined
             ? res.data.student.balance
             : res.data?.balance !== undefined
-            ? res.data.balance
-            : student?.balance;
+              ? res.data.balance
+              : student?.balance;
         const studentInfo = {
           ...student,
           ...(res.data?.student || {}),
@@ -339,7 +339,7 @@ export default function AdminCreditsPage() {
       searchParams?.get("studentId") ||
       (typeof window !== "undefined"
         ? new URLSearchParams(window.location.search).get("student_id") ||
-          new URLSearchParams(window.location.search).get("studentId")
+        new URLSearchParams(window.location.search).get("studentId")
         : null);
 
     if (studentIdParam) {
@@ -876,9 +876,8 @@ export default function AdminCreditsPage() {
       },
       render: (bal) => (
         <span
-          className={`font-bold text-base ${
-            bal >= 60 ? "text-emerald-600" : bal > 0 ? "text-[#F59403]" : "text-rose-600"
-          }`}
+          className={`font-bold text-base ${bal >= 60 ? "text-emerald-600" : bal > 0 ? "text-[#F59403]" : "text-rose-600"
+            }`}
         >
           {bal} Credits
         </span>
@@ -896,7 +895,7 @@ export default function AdminCreditsPage() {
               size="small"
               icon={<EyeOutlined />}
               onClick={() => openStudentDashboard(r)}
-              className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+              className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
             />
           </Tooltip>
           <Tooltip title="Add Credits">
@@ -904,7 +903,7 @@ export default function AdminCreditsPage() {
               size="small"
               icon={<PlusOutlined />}
               onClick={() => openAddCreditsModal(r)}
-              className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+              className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
             />
           </Tooltip>
           <Tooltip title="Adjust Balance">
@@ -912,7 +911,7 @@ export default function AdminCreditsPage() {
               size="small"
               icon={<EditOutlined />}
               onClick={() => openAdjustModal(r)}
-              className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+              className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
             />
           </Tooltip>
           <Tooltip title="Export Credit Ledger">
@@ -921,7 +920,7 @@ export default function AdminCreditsPage() {
               icon={<DownloadOutlined />}
               loading={exportingStudentId === r.id}
               onClick={() => handleExportStudentLedger(r)}
-              className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+              className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
             />
           </Tooltip>
         </div>
@@ -1030,8 +1029,8 @@ export default function AdminCreditsPage() {
           r.status === "APPROVED"
             ? "success"
             : r.status === "PENDING"
-            ? "orange"
-            : "error";
+              ? "orange"
+              : "error";
         return (
           <div className="space-y-1">
             <Tag color={color} className="font-semibold rounded-md uppercase text-xs">
@@ -1100,7 +1099,7 @@ export default function AdminCreditsPage() {
       render: (dt) => (
         <div className="text-xs">
           <div className="font-medium text-gray-800">{dayjs(dt).format("DD MMM YYYY")}</div>
-          <div className="text-[11px] text-gray-400">{dayjs(dt).format("hh:mm A")}</div>
+          <div className="text-[13px] text-gray-400">{dayjs(dt).format("hh:mm A")}</div>
         </div>
       ),
     },
@@ -1158,7 +1157,7 @@ export default function AdminCreditsPage() {
               </div>
             ) : null}
             {(r.session_by_name || r.created_by_name) && (
-              <div className="text-[11px] text-gray-400">By: {r.session_by_name || r.created_by_name}</div>
+              <div className="text-[13px] text-gray-400">By: {r.session_by_name || r.created_by_name}</div>
             )}
           </div>
         );
@@ -1201,9 +1200,8 @@ export default function AdminCreditsPage() {
       sorter: (a, b) => (a.amount || 0) - (b.amount || 0),
       render: (amt) => (
         <span
-          className={`font-semibold text-xs px-2 py-0.5 rounded ${
-            amt > 0 ? "text-emerald-700 bg-emerald-50" : "text-rose-700 bg-rose-50"
-          }`}
+          className={`font-semibold text-xs px-2 py-0.5 rounded ${amt > 0 ? "text-emerald-700 bg-emerald-50" : "text-rose-700 bg-rose-50"
+            }`}
         >
           {amt > 0 ? `+${amt} min` : `${amt} min`}
         </span>
@@ -1267,7 +1265,7 @@ export default function AdminCreditsPage() {
                     value={search}
                     onChange={handleSearchChange}
                     allowClear
-                    className="rounded-xl h-10 border-gray-200 shadow-sm"
+                    className="rounded-md h-10 border-gray-200 shadow-sm"
                   />
                 </div>
 
@@ -1276,7 +1274,7 @@ export default function AdminCreditsPage() {
                   type="primary"
                   icon={<PlusOutlined />}
                   onClick={() => openAddCreditsModal()}
-                  className="h-10 px-5 rounded-xl font-semibold bg-[#F59403] hover:bg-[#e08500] text-white border-none shadow-sm transition-colors flex items-center"
+                  className="h-10 px-5 rounded-lg font-semibold bg-[#F59403] hover:bg-[#e08500] text-white border-none shadow-sm transition-colors flex items-center"
                 >
                   Add Credits
                 </Button>
@@ -1356,7 +1354,7 @@ export default function AdminCreditsPage() {
             <>
               {/* Selected Students Banner */}
               {selectedStudentIds.length > 0 && (
-                <div className="flex items-center justify-between bg-amber-50/80 border border-amber-200/80 rounded-xl px-4 py-2 text-xs text-amber-900 shadow-sm">
+                <div className="flex items-center justify-between bg-amber-50/80 border border-amber-200/80 rounded-md px-4 py-2 text-xs text-amber-900 shadow-sm">
                   <div className="flex items-center gap-2">
                     <CheckCircleOutlined className="text-[#F59403]" />
                     <span>
@@ -1382,6 +1380,7 @@ export default function AdminCreditsPage() {
                 rowKey="id"
                 loading={loading}
                 size="small"
+                scroll={{ x: "max-content" }}
                 rowClassName="hover:bg-gray-100 transition-colors"
                 className="tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-thead>tr>th]:!py-1.5"
                 pagination={{
@@ -1453,11 +1452,10 @@ export default function AdminCreditsPage() {
                         setRefundStatusFilter(tab.key);
                         fetchRefundRequests(1, tab.key, refundSearch);
                       }}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                        refundStatusFilter === tab.key
-                          ? "bg-[#F59403] text-white shadow-xs"
-                          : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                      }`}
+                      className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all ${refundStatusFilter === tab.key
+                        ? "bg-[#F59403] text-white shadow-xs"
+                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                        }`}
                     >
                       {tab.label}
                     </button>
@@ -1476,22 +1474,15 @@ export default function AdminCreditsPage() {
                         fetchRefundRequests(1, refundStatusFilter, val);
                       }}
                       allowClear
-                      className="rounded-xl h-9 border-gray-200 shadow-xs"
+                      className="rounded-md h-9 border-gray-200 shadow-xs"
                     />
                   </div>
-                  <Button
-                    icon={<HistoryOutlined />}
-                    onClick={() => fetchRefundRequests(refundPagination.current, refundStatusFilter, refundSearch)}
-                    loading={loadingRefunds}
-                    className="rounded-xl h-9 text-xs font-medium"
-                  >
-                    Refresh
-                  </Button>
+
                 </div>
               </div>
 
               {/* Tutor Payout Deduction Notice Banner */}
-              <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs text-blue-900 flex items-start gap-2.5">
+              <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-md text-xs text-blue-900 flex items-start gap-2.5">
                 <DollarCircleOutlined className="text-blue-600 text-sm mt-0.5 shrink-0" />
                 <div className="space-y-0.5">
                   <span className="font-semibold text-blue-950">Tutor Payouts Integration Notice:</span>
@@ -1508,6 +1499,7 @@ export default function AdminCreditsPage() {
                 rowKey="id"
                 loading={loadingRefunds}
                 size="small"
+                scroll={{ x: "max-content" }}
                 rowClassName="hover:bg-gray-50 transition-colors"
                 className="tablestyles mt-2 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-2 [&_.ant-table-thead>tr>th]:!py-2"
                 pagination={{
@@ -1571,7 +1563,7 @@ export default function AdminCreditsPage() {
 
                   {/* Right Prominent Credit Balance Box */}
                   <div className="bg-gradient-to-br from-amber-50/60 to-orange-50/40 border border-amber-200/80 rounded-2xl p-3.5 sm:px-5 flex items-center gap-3.5 min-w-[210px] shrink-0">
-                    <div className="w-11 h-11 rounded-xl bg-[#F59403] text-white flex items-center justify-center text-lg shadow-sm shrink-0">
+                    <div className="w-11 h-11 rounded-md bg-[#F59403] text-white flex items-center justify-center text-lg shadow-sm shrink-0">
                       <WalletOutlined />
                     </div>
                     <div>
@@ -1590,8 +1582,8 @@ export default function AdminCreditsPage() {
                   const coursesList = Array.isArray(currentStudent.courses) && currentStudent.courses.length > 0
                     ? currentStudent.courses
                     : typeof currentStudent.courses === "string" && currentStudent.courses.trim()
-                    ? currentStudent.courses.split(",").map((s) => s.trim())
-                    : [currentStudent.grade || "SAT"];
+                      ? currentStudent.courses.split(",").map((s) => s.trim())
+                      : [currentStudent.grade || "SAT"];
                   const sessionTypeLabel = currentStudent.session_type
                     ? currentStudent.session_type.replace(/1:1/g, "1 on 1")
                     : "1 on 1 Session";
@@ -1657,14 +1649,14 @@ export default function AdminCreditsPage() {
                   type="primary"
                   icon={<PlusOutlined />}
                   onClick={() => openAddCreditsModal(currentStudent || activeStudent)}
-                  className="rounded-xl h-10 px-5 font-semibold bg-[#F59403] hover:bg-[#e08500] text-white border-none shadow-sm transition-colors"
+                  className="rounded-md h-10 px-5 font-semibold bg-[#F59403] hover:bg-[#e08500] text-white border-none shadow-sm transition-colors"
                 >
                   Add Credits
                 </Button>
                 <Button
                   icon={<EditOutlined />}
                   onClick={() => openAdjustModal(currentStudent || activeStudent)}
-                  className="rounded-xl h-10 px-5 font-medium border-gray-300 text-gray-700 hover:text-[#F59403] hover:border-[#F59403]"
+                  className="rounded-md h-10 px-5 font-medium border-gray-300 text-gray-700 hover:text-[#F59403] hover:border-[#F59403]"
                 >
                   Adjust Balance
                 </Button>
@@ -1680,7 +1672,7 @@ export default function AdminCreditsPage() {
 
                   <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     {/* Combined Search & Filter Box: no dropdown wrapping below */}
-                    <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden bg-white shadow-sm focus-within:border-[#F59403] h-10 flex-1 sm:flex-initial">
+                    <div className="flex items-center border border-gray-200 rounded-md overflow-hidden bg-white shadow-sm focus-within:border-[#F59403] h-10 flex-1 sm:flex-initial">
                       <div className="flex items-center flex-1 px-3">
                         <SearchOutlined className="text-gray-400 mr-2 text-xs" />
                         <input
@@ -1727,6 +1719,7 @@ export default function AdminCreditsPage() {
                   rowKey="id"
                   loading={historyLoading}
                   size="small"
+                  scroll={{ x: "max-content" }}
                   rowClassName="hover:bg-gray-100 transition-colors"
                   className="tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-thead>tr>th]:!py-1.5"
                   pagination={{
@@ -1815,9 +1808,9 @@ export default function AdminCreditsPage() {
         >
           {/* Student Selection / Dropdown */}
           {isPreselectedStudent && adjustTargetStudent ? (
-            <div className="bg-amber-50/80 border border-amber-200/60 rounded-xl p-3.5 mb-4 text-xs text-amber-900 flex justify-between items-center">
+            <div className="bg-amber-50/80 border border-amber-200/60 rounded-md p-3.5 mb-4 text-xs text-amber-900 flex justify-between items-center">
               <div>
-                <div className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Selected Student</div>
+                <div className="text-[13px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Selected Student</div>
                 <div className="font-bold text-gray-800 text-sm">{adjustTargetStudent.name || `Student #${adjustTargetStudent.id}`}</div>
                 <div className="text-gray-500 text-xs">{adjustTargetStudent.email || "No email"}</div>
               </div>
@@ -1857,7 +1850,7 @@ export default function AdminCreditsPage() {
               </Form.Item>
 
               {adjustTargetStudent && (
-                <div className="bg-amber-50/80 border border-amber-200/60 rounded-xl p-3.5 mb-4 text-xs text-amber-900 flex justify-between items-center">
+                <div className="bg-amber-50/80 border border-amber-200/60 rounded-md p-3.5 mb-4 text-xs text-amber-900 flex justify-between items-center">
                   <div>
                     <div className="font-semibold">{adjustTargetStudent.name}</div>
                     <div className="text-gray-500">{adjustTargetStudent.email}</div>
@@ -1957,7 +1950,7 @@ export default function AdminCreditsPage() {
                 <div className="flex justify-between items-center w-full">
                   <span className="font-semibold text-gray-700 text-xs">Credits to Deduct (Minutes)</span>
                   {adjustTargetStudent && (
-                    <span className="text-[11px] text-gray-400 font-normal">
+                    <span className="text-[13px] text-gray-400 font-normal">
                       Max: {getStudentCurrentBalance(adjustTargetStudent)} min
                     </span>
                   )}
@@ -1985,7 +1978,7 @@ export default function AdminCreditsPage() {
                 min={1}
                 size="large"
                 style={{ width: "100%" }}
-                className="!w-full rounded-xl [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
+                className="!w-full rounded-md [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
                 placeholder="e.g. 10"
               />
             </Form.Item>
@@ -2002,7 +1995,7 @@ export default function AdminCreditsPage() {
                 min={1}
                 size="large"
                 style={{ width: "100%" }}
-                className="!w-full rounded-xl [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
+                className="!w-full rounded-md [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
                 placeholder="e.g. 10"
               />
             </Form.Item>
@@ -2071,9 +2064,9 @@ export default function AdminCreditsPage() {
         >
           {/* Student Dropdown / Selection */}
           {isPreselectedAdjustStudent && adjustTargetStudent ? (
-            <div className="bg-amber-50/80 border border-amber-200/60 rounded-xl p-3.5 mb-4 text-xs text-amber-900 flex justify-between items-center">
+            <div className="bg-amber-50/80 border border-amber-200/60 rounded-md p-3.5 mb-4 text-xs text-amber-900 flex justify-between items-center">
               <div>
-                <div className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Selected Student</div>
+                <div className="text-[13px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Selected Student</div>
                 <div className="font-bold text-gray-800 text-sm">{adjustTargetStudent.name || `Student #${adjustTargetStudent.id}`}</div>
                 <div className="text-gray-500 text-xs">{adjustTargetStudent.email || "No email"}</div>
               </div>
@@ -2113,7 +2106,7 @@ export default function AdminCreditsPage() {
               </Form.Item>
 
               {adjustTargetStudent && (
-                <div className="bg-amber-50/80 border border-amber-200/60 rounded-xl p-3 mb-4 text-xs text-amber-900 flex justify-between items-center">
+                <div className="bg-amber-50/80 border border-amber-200/60 rounded-md p-3 mb-4 text-xs text-amber-900 flex justify-between items-center">
                   <div>
                     <span className="font-semibold">{adjustTargetStudent.name}</span> ({adjustTargetStudent.email})
                   </div>
@@ -2138,7 +2131,7 @@ export default function AdminCreditsPage() {
               min={0}
               size="large"
               style={{ width: "100%" }}
-              className="!w-full rounded-xl [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
+              className="!w-full rounded-md [&_.ant-input-number-input-wrap]:!w-full [&_input]:!w-full"
               placeholder="e.g. 300"
             />
           </Form.Item>
@@ -2194,7 +2187,7 @@ export default function AdminCreditsPage() {
               Please review the details below before confirming.
             </p>
 
-            <div className="border border-gray-200 rounded-xl divide-y divide-gray-100 bg-white text-xs">
+            <div className="border border-gray-200 rounded-md divide-y divide-gray-100 bg-white text-xs">
               <div className="flex items-center justify-between px-3.5 py-2.5 gap-3">
                 <span className="text-gray-500 font-medium">Transaction Type</span>
                 <Tag color={pendingTransaction.tagColor} className="m-0 font-semibold text-xs rounded">
@@ -2206,7 +2199,7 @@ export default function AdminCreditsPage() {
                 <span className="text-gray-500 font-medium">Student</span>
                 <div className="text-right min-w-0">
                   <div className="font-semibold text-gray-800 truncate">{pendingTransaction.studentName}</div>
-                  <div className="text-[11px] text-gray-400 truncate">{pendingTransaction.studentEmail}</div>
+                  <div className="text-[13px] text-gray-400 truncate">{pendingTransaction.studentEmail}</div>
                 </div>
               </div>
 
@@ -2264,9 +2257,8 @@ export default function AdminCreditsPage() {
       <Modal
         title={
           <div
-            className={`text-base font-bold flex items-center gap-2 ${
-              decisionType === "APPROVE" ? "text-emerald-600" : "text-rose-600"
-            }`}
+            className={`text-base font-bold flex items-center gap-2 ${decisionType === "APPROVE" ? "text-emerald-600" : "text-rose-600"
+              }`}
           >
             {decisionType === "APPROVE" ? (
               <>
@@ -2289,11 +2281,10 @@ export default function AdminCreditsPage() {
         {selectedRefundReq && (
           <div className="space-y-4 my-2 text-xs">
             <div
-              className={`p-4 rounded-xl border space-y-2 ${
-                decisionType === "APPROVE"
-                  ? "bg-emerald-50/60 border-emerald-200 text-emerald-950"
-                  : "bg-rose-50/60 border-rose-200 text-rose-950"
-              }`}
+              className={`p-4 rounded-md border space-y-2 ${decisionType === "APPROVE"
+                ? "bg-emerald-50/60 border-emerald-200 text-emerald-950"
+                : "bg-rose-50/60 border-rose-200 text-rose-950"
+                }`}
             >
               <div className="flex items-center justify-between font-bold text-sm">
                 <span>Request #{selectedRefundReq.id}</span>
@@ -2330,13 +2321,13 @@ export default function AdminCreditsPage() {
               </div>
             </div>
 
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-1">
+            <div className="bg-gray-50 p-3 rounded-md border border-gray-200 space-y-1">
               <span className="font-semibold text-gray-700 block">Student's Explanation:</span>
               <p className="text-gray-600 m-0 italic">"{selectedRefundReq.reason}"</p>
             </div>
 
             {decisionType === "APPROVE" && (
-              <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl space-y-1 text-blue-900">
+              <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-md space-y-1 text-blue-900">
                 <div className="font-semibold flex items-center gap-1.5 text-blue-950">
                   <DollarCircleOutlined className="text-blue-600" />
                   Credit Ledger & Tutor Payout Impact
@@ -2371,7 +2362,7 @@ export default function AdminCreditsPage() {
                 }
                 maxLength={500}
                 showCount
-                className="rounded-xl text-xs"
+                className="rounded-md text-xs"
               />
             </div>
 
@@ -2379,7 +2370,7 @@ export default function AdminCreditsPage() {
               <Button
                 onClick={() => setDecisionModalVisible(false)}
                 disabled={submittingDecision}
-                className="rounded-xl"
+                className="rounded-md"
               >
                 Cancel
               </Button>
@@ -2390,8 +2381,8 @@ export default function AdminCreditsPage() {
                 onClick={handleConfirmDecision}
                 className={
                   decisionType === "APPROVE"
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-xl font-semibold px-5"
-                    : "rounded-xl font-semibold px-5"
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-md font-semibold px-5"
+                    : "rounded-md font-semibold px-5"
                 }
               >
                 {decisionType === "APPROVE" ? "Confirm & Refund Credits" : "Confirm Rejection"}

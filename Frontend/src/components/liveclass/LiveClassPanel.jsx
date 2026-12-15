@@ -305,7 +305,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
       if (storedTranscript?.id) {
         getRecordingTranscript(storedTranscript.id)
           .then((tRes) => setPlaySubtitleText(tRes?.data?.content || ""))
-          .catch(() => {});
+          .catch(() => { });
       }
     } catch (err) {
       notification.error({
@@ -463,8 +463,8 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
   const sessionEndAt = session.end_at
     ? dayjs(session.end_at)
     : sessionStartAt
-    ? sessionStartAt.add(session.duration_minutes || session.scheduled_minutes || 15, "minute")
-    : null;
+      ? sessionStartAt.add(session.duration_minutes || session.scheduled_minutes || 15, "minute")
+      : null;
   const isBeforeOpen = opensAt ? now.isBefore(opensAt) : false;
   const endAt = session.end_at ? dayjs(session.end_at) : (liveData?.end_at ? dayjs(liveData.end_at) : null);
   const isPastEnd = endAt ? now.isAfter(endAt) : false;
@@ -654,21 +654,20 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         loading={starting}
                         disabled={!liveData?.can_start}
                         onClick={handleStart}
-                        className={`rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm ${
-                          liveData?.can_start
+                        className={`rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm ${liveData?.can_start
                             ? "bg-[#0071BC] hover:bg-[#005a96] text-white"
                             : "bg-gray-100 text-gray-400"
-                        }`}
+                          }`}
                       >
                         {liveData?.can_start
                           ? "Start Class"
                           : isBeforeOpen
-                          ? `Opens at ${opensAtStr}`
-                          : liveData?.meeting_status === "PENDING"
-                          ? "Preparing Link..."
-                          : !liveData?.meeting_status || liveData?.meeting_status === "FAILED"
-                          ? "Link Not Ready"
-                          : "Start Class"}
+                            ? `Opens at ${opensAtStr}`
+                            : liveData?.meeting_status === "PENDING"
+                              ? "Preparing Link..."
+                              : !liveData?.meeting_status || liveData?.meeting_status === "FAILED"
+                                ? "Link Not Ready"
+                                : "Start Class"}
                       </Button>
                     )}
                   </>
@@ -739,11 +738,10 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         loading={starting}
                         disabled={!liveData?.can_start}
                         onClick={handleStart}
-                        className={`rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm ${
-                          liveData?.can_start
+                        className={`rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm ${liveData?.can_start
                             ? "bg-[#0071BC] hover:bg-[#005a96] text-white"
                             : "bg-gray-100 text-gray-400"
-                        }`}
+                          }`}
                       >
                         {liveData?.can_start ? "Start Class" : "Start Class"}
                       </Button>
@@ -801,7 +799,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
             <span className="flex items-center gap-1.5">
               <UserOutlined className="text-[#0071BC]" /> Live Participant Attendance Roster
             </span>
-            <span className="text-[11px] text-gray-400 font-normal">
+            <span className="text-[13px] text-gray-400 font-normal">
               {liveData.participants_attendance.filter((p) => p.is_in_meeting).length} / {liveData.participants_attendance.length} in meeting
             </span>
           </div>
@@ -825,7 +823,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         {p.role === "faculty" ? "Host" : "Student"}
                       </Tag>
                     </div>
-                    <div className="text-[11px] text-gray-400 truncate">{p.email}</div>
+                    <div className="text-[13px] text-gray-400 truncate">{p.email}</div>
                   </div>
 
                   <div className="flex flex-col items-end gap-1 shrink-0">
@@ -961,12 +959,12 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                   liveData.ai_summary.status === "READY"
                     ? "success"
                     : liveData.ai_summary.status === "GENERATING"
-                    ? "processing"
-                    : liveData.ai_summary.status === "SKIPPED"
-                    ? "warning"
-                    : liveData.ai_summary.status === "FAILED"
-                    ? "error"
-                    : "default"
+                      ? "processing"
+                      : liveData.ai_summary.status === "SKIPPED"
+                        ? "warning"
+                        : liveData.ai_summary.status === "FAILED"
+                          ? "error"
+                          : "default"
                 }
                 className="rounded text-[10px] font-medium px-2 py-0.5"
               >
@@ -1191,7 +1189,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
           <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 max-h-[480px] overflow-y-auto">
             <SafeMarkdownViewer content={liveData?.ai_summary?.summary_text} />
           </div>
-          <div className="text-[11px] text-gray-400 flex justify-between">
+          <div className="text-[13px] text-gray-400 flex justify-between">
             <span>{session.course_name ? `${session.course_name}${session.subject_name ? ` — ${session.subject_name}` : ""}` : "Tutoring Session"}</span>
             {liveData?.ai_summary?.generated_at && (
               <span>Generated {dayjs(liveData.ai_summary.generated_at).format("DD MMM YYYY, hh:mm A")}</span>

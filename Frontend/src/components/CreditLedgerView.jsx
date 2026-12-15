@@ -165,9 +165,8 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
       sorter: (a, b) => (a.balance || 0) - (b.balance || 0),
       render: (bal) => (
         <span
-          className={`font-bold ${
-            bal >= 60 ? "text-emerald-600" : bal > 0 ? "text-[#F59403]" : "text-rose-600"
-          }`}
+          className={`font-bold ${bal >= 60 ? "text-emerald-600" : bal > 0 ? "text-[#F59403]" : "text-rose-600"
+            }`}
         >
           {formatIndianMinutes(bal)}
         </span>
@@ -202,7 +201,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
       render: (dt) => (
         <div className="text-xs">
           <div className="font-medium text-gray-800">{dayjs(dt).format("DD MMM YYYY")}</div>
-          <div className="text-[11px] text-gray-400">{dayjs(dt).format("hh:mm A")}</div>
+          <div className="text-[13px] text-gray-400">{dayjs(dt).format("hh:mm A")}</div>
         </div>
       ),
     },
@@ -262,7 +261,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
               </div>
             ) : null}
             {(r.session_by_name || r.created_by_name) && (
-              <div className="text-[11px] text-gray-400">
+              <div className="text-[14px] text-gray-400">
                 By: {r.session_by_name || r.created_by_name}
               </div>
             )}
@@ -307,9 +306,8 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
       sorter: (a, b) => (a.amount || 0) - (b.amount || 0),
       render: (amt) => (
         <span
-          className={`font-semibold text-xs px-2 py-0.5 rounded ${
-            amt > 0 ? "text-emerald-700 bg-emerald-50" : "text-rose-700 bg-rose-50"
-          }`}
+          className={`font-semibold text-xs px-2 py-0.5 rounded ${amt > 0 ? "text-emerald-700 bg-emerald-50" : "text-rose-700 bg-rose-50"
+            }`}
         >
           {amt > 0 ? `+${amt} min` : `${amt} min`}
         </span>
@@ -378,6 +376,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
             rowKey="id"
             loading={historyLoading}
             size="small"
+            scroll={{ x: "max-content" }}
             pagination={filteredChildren.length > 15 ? { pageSize: 15, showSizeChanger: false } : false}
             locale={{
               emptyText: (
@@ -435,8 +434,8 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
                 Array.isArray(rawCourses) && rawCourses.length > 0
                   ? rawCourses
                   : typeof rawCourses === "string" && rawCourses.trim()
-                  ? rawCourses.split(",").map((s) => s.trim())
-                  : [currentStudent.grade || "SAT"];
+                    ? rawCourses.split(",").map((s) => s.trim())
+                    : [currentStudent.grade || "SAT"];
               const sessionTypeLabel = currentStudent.session_type
                 ? currentStudent.session_type.replace(/1:1/g, "1 on 1")
                 : "1 on 1 Session";
@@ -538,6 +537,7 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
               rowKey="id"
               loading={historyLoading}
               size="small"
+              scroll={{ x: "max-content" }}
               rowClassName="hover:bg-gray-100 transition-colors"
               className="tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-thead>tr>th]:!py-1.5"
               pagination={{

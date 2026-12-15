@@ -654,15 +654,7 @@ export default function RecurringSeriesModalSection({
               <span className="text-xs font-semibold text-gray-700">
                 Occurrence Preview
               </span>
-              <Button
-                size="small"
-                icon={<ReloadOutlined />}
-                onClick={runPreview}
-                loading={loading}
-                disabled={!canPreview}
-              >
-                Refresh Preview
-              </Button>
+             
             </div>
 
             {!canPreview && (

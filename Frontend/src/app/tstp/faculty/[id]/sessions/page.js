@@ -685,9 +685,9 @@ export default function FacultySessionsPage() {
     const combinedStart = dayjs.isDayjs(editStartAt)
       ? editStartAt
       : (() => {
-          const [h, m] = (editTime || "10:00").split(":").map((v) => parseInt(v, 10));
-          return editDate.hour(h).minute(m).second(0);
-        })();
+        const [h, m] = (editTime || "10:00").split(":").map((v) => parseInt(v, 10));
+        return editDate.hour(h).minute(m).second(0);
+      })();
 
     if (combinedStart.isBefore(dayjs())) {
       message.error("Session start time must be in the future.");
@@ -1009,7 +1009,7 @@ export default function FacultySessionsPage() {
                     className="rounded-lg text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
                   />
                 </Tooltip>
-            )}
+              )}
             {r.status === "COMPLETED" && (
               <Tooltip title="Adjust Completed Minutes">
                 <Button
@@ -1126,139 +1126,136 @@ export default function FacultySessionsPage() {
                   label: <span className="font-semibold px-1">Sessions</span>,
                   children: (
                     <div className="space-y-4 min-w-0">
-          {/* Sessions Table (All / Single / Recurring Groups) */}
-          {(() => {
-            const sortedSessions = sortSessionsTodayUpcomingFirst(sessions);
-            const allSessions = sortedSessions;
-            const singleSessions = sortedSessions.filter((s) => !seriesMap[s.id]);
-            const recurringSessions = sortedSessions.filter((s) => Boolean(seriesMap[s.id]));
-            const recurringGroupCount = new Set(recurringSessions.map((s) => seriesMap[s.id]?.series_id)).size;
+                      {/* Sessions Table (All / Single / Recurring Groups) */}
+                      {(() => {
+                        const sortedSessions = sortSessionsTodayUpcomingFirst(sessions);
+                        const allSessions = sortedSessions;
+                        const singleSessions = sortedSessions.filter((s) => !seriesMap[s.id]);
+                        const recurringSessions = sortedSessions.filter((s) => Boolean(seriesMap[s.id]));
+                        const recurringGroupCount = new Set(recurringSessions.map((s) => seriesMap[s.id]?.series_id)).size;
 
-            const allCount = tabCounts?.all ?? pagination.total ?? allSessions.length;
-            const singleCount = tabCounts?.single ?? singleSessions.length;
-            const recurringCount = tabCounts?.recurring ?? recurringGroupCount;
+                        const allCount = tabCounts?.all ?? pagination.total ?? allSessions.length;
+                        const singleCount = tabCounts?.single ?? singleSessions.length;
+                        const recurringCount = tabCounts?.recurring ?? recurringGroupCount;
 
-            const tablePagination = {
-              current: pagination.current || 1,
-              total: pagination.total,
-              pageSize: pagination.pageSize,
-              showSizeChanger: false,
-              position: ["bottomRight"],
-              onChange: (p) => fetchSessions(p),
-              showTotal: (total, range) => {
-                let inputValue = "";
-                const maxPages = Math.ceil(total / pagination.pageSize) || 1;
+                        const tablePagination = {
+                          current: pagination.current || 1,
+                          total: pagination.total,
+                          pageSize: pagination.pageSize,
+                          showSizeChanger: false,
+                          position: ["bottomRight"],
+                          onChange: (p) => fetchSessions(p),
+                          showTotal: (total, range) => {
+                            let inputValue = "";
+                            const maxPages = Math.ceil(total / pagination.pageSize) || 1;
 
-                const handleGoToPage = () => {
-                  const page = Number(inputValue);
-                  if (page >= 1 && page <= maxPages) {
-                    fetchSessions(page);
-                  }
-                };
+                            const handleGoToPage = () => {
+                              const page = Number(inputValue);
+                              if (page >= 1 && page <= maxPages) {
+                                fetchSessions(page);
+                              }
+                            };
 
-                return (
-                  <div className="flex items-center gap-2">
-                    <span>
-                      Showing {range[0]}–{range[1]} of {total}
-                    </span>
-                    <span>| Go to page:</span>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={maxPages}
-                      size="small"
-                      style={{ width: 70 }}
-                      onChange={(e) => (inputValue = e.target.value)}
-                      onPressEnter={handleGoToPage}
-                    />
-                    <Button type="primary" size="small" onClick={handleGoToPage}>
-                      Go
-                    </Button>
-                  </div>
-                );
-              },
-            };
+                            return (
+                              <div className="flex items-center gap-2">
+                                <span>
+                                  Showing {range[0]}–{range[1]} of {total}
+                                </span>
+                                <span>| Go to page:</span>
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  max={maxPages}
+                                  size="small"
+                                  style={{ width: 70 }}
+                                  onChange={(e) => (inputValue = e.target.value)}
+                                  onPressEnter={handleGoToPage}
+                                />
+                                <Button type="primary" size="small" onClick={handleGoToPage}>
+                                  Go
+                                </Button>
+                              </div>
+                            );
+                          },
+                        };
 
-            return (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
-                      <button
-                        type="button"
-                        onClick={() => setSessionListView("ALL")}
-                        className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${
-                          sessionListView === "ALL"
-                            ? "bg-[#f59403] text-white shadow-sm"
-                            : "text-gray-600 hover:text-gray-900"
-                        }`}
-                      >
-                        All Sessions ({allCount})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSessionListView("SINGLE")}
-                        className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${
-                          sessionListView === "SINGLE"
-                            ? "bg-[#f59403] text-white shadow-sm"
-                            : "text-gray-600 hover:text-gray-900"
-                        }`}
-                      >
-                        Single Sessions ({singleCount})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSessionListView("RECURRING")}
-                        className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${
-                          sessionListView === "RECURRING"
-                            ? "bg-[#f59403] text-white shadow-sm"
-                            : "text-gray-600 hover:text-gray-900"
-                        }`}
-                      >
-                        Recurring Sessions ({recurringCount})
-                      </button>
-                  </div>
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSessionListView("ALL")}
+                                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${sessionListView === "ALL"
+                                      ? "bg-[#f59403] text-white shadow-sm"
+                                      : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                  All Sessions ({allCount})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSessionListView("SINGLE")}
+                                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${sessionListView === "SINGLE"
+                                      ? "bg-[#f59403] text-white shadow-sm"
+                                      : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                  Single Sessions ({singleCount})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSessionListView("RECURRING")}
+                                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition ${sessionListView === "RECURRING"
+                                      ? "bg-[#f59403] text-white shadow-sm"
+                                      : "text-gray-600 hover:text-gray-900"
+                                    }`}
+                                >
+                                  Recurring Sessions ({recurringCount})
+                                </button>
+                              </div>
 
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
-                    <span className="w-3.5 h-3.5 rounded bg-amber-200 border border-amber-500 inline-block" />
-                    <span>Today</span>
-                  </div>
-                </div>
+                              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
+                                <span className="w-3.5 h-3.5 rounded bg-amber-200 border border-amber-500 inline-block" />
+                                <span>Today</span>
+                              </div>
+                            </div>
 
-                {sessionListView === "RECURRING" ? (
-                  <RecurringSessionsGroupTable
-                    sessions={recurringSessions}
-                    seriesMap={seriesMap}
-                    loading={loading}
-                    role="faculty"
-                    pagination={tablePagination}
-                    onViewSession={handleOpenSessionView}
-                    onEditSession={handleOpenEdit}
-                    onCancelSession={handleCancelClick}
-                    onViewSeries={(sid) => setSeriesModalId(sid)}
-                  />
-                ) : (
-                  <Table
-                    dataSource={sortedSessions}
-            columns={columns}
-            rowKey="id"
-            loading={loading}
-            size="small"
-            rowClassName={getSessionRowClassName}
-            className={`tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!px-1.5 [&_.ant-table-thead>tr>th]:!py-1.5 [&_.ant-table-thead>tr>th]:!px-1.5 [&_.ant-table]:!text-xs${SESSION_TABLE_ROW_CLASS_OVERRIDES}`}
-            pagination={tablePagination}
-            locale={{
-              emptyText: (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="No sessions found matching criteria."
-                />
-              ),
-            }}
-          />
-                )}
-              </>
-            );
-          })()}
+                            {sessionListView === "RECURRING" ? (
+                              <RecurringSessionsGroupTable
+                                sessions={recurringSessions}
+                                seriesMap={seriesMap}
+                                loading={loading}
+                                role="faculty"
+                                pagination={tablePagination}
+                                onViewSession={handleOpenSessionView}
+                                onEditSession={handleOpenEdit}
+                                onCancelSession={handleCancelClick}
+                                onViewSeries={(sid) => setSeriesModalId(sid)}
+                              />
+                            ) : (
+                              <Table
+                                dataSource={sortedSessions}
+                                columns={columns}
+                                rowKey="id"
+                                loading={loading}
+                                size="small"
+                                rowClassName={getSessionRowClassName}
+                                className={`tablestyles mt-4 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-1 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!px-1.5 [&_.ant-table-thead>tr>th]:!py-1.5 [&_.ant-table-thead>tr>th]:!px-1.5 [&_.ant-table]:!text-xs${SESSION_TABLE_ROW_CLASS_OVERRIDES}`}
+                                pagination={tablePagination}
+                                locale={{
+                                  emptyText: (
+                                    <Empty
+                                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                      description="No sessions found matching criteria."
+                                    />
+                                  ),
+                                }}
+                              />
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   ),
                 },
@@ -1324,12 +1321,12 @@ export default function FacultySessionsPage() {
                             activeSession.status === "COMPLETED"
                               ? "success"
                               : activeSession.status === "LIVE"
-                              ? "processing"
-                              : activeSession.status === "CANCELLED"
-                              ? "error"
-                              : activeSession.status === "MISSED"
-                              ? "default"
-                              : "warning"
+                                ? "processing"
+                                : activeSession.status === "CANCELLED"
+                                  ? "error"
+                                  : activeSession.status === "MISSED"
+                                    ? "default"
+                                    : "warning"
                           }
                           className="rounded-lg font-semibold text-xs sm:text-[13px] px-3 py-1 m-0 capitalize"
                         >
@@ -1543,7 +1540,7 @@ export default function FacultySessionsPage() {
                   try {
                     const res = await getSessionDetail(activeSession.id);
                     setActiveSession(res.data);
-                  } catch (_) {}
+                  } catch (_) { }
                 }}
               />
 
@@ -1920,15 +1917,15 @@ export default function FacultySessionsPage() {
                         options={
                           availableFaculties.length > 0
                             ? availableFaculties.map((f) => ({
-                                value: f.id,
-                                label: `${f.name || f.email} (${f.email})`,
-                              }))
+                              value: f.id,
+                              label: `${f.name || f.email} (${f.email})`,
+                            }))
                             : [
-                                {
-                                  value: sessionToEdit.faculty_id || sessionToEdit.faculty?.id,
-                                  label: `${sessionToEdit.faculty_name} (${sessionToEdit.faculty_email})`,
-                                },
-                              ]
+                              {
+                                value: sessionToEdit.faculty_id || sessionToEdit.faculty?.id,
+                                label: `${sessionToEdit.faculty_name} (${sessionToEdit.faculty_email})`,
+                              },
+                            ]
                         }
                       />
                     </div>
@@ -2044,11 +2041,11 @@ export default function FacultySessionsPage() {
                       <p className="text-xs text-amber-800 leading-relaxed">
                         {is1to1Session
                           ? (editDuration > origDuration
-                              ? "The 1 on 1 session duration is increasing from 60 to 120 minutes. Standard 1 on 1 rate is 60 credits/hr (120 credits for 2 hours). Choose how to handle the 60-credit difference:"
-                              : "The 1 on 1 session duration is decreasing from 120 to 60 minutes. Choose how to handle the 60-credit refund difference:")
+                            ? "The 1 on 1 session duration is increasing from 60 to 120 minutes. Standard 1 on 1 rate is 60 credits/hr (120 credits for 2 hours). Choose how to handle the 60-credit difference:"
+                            : "The 1 on 1 session duration is decreasing from 120 to 60 minutes. Choose how to handle the 60-credit refund difference:")
                           : (editDuration > origDuration
-                              ? "The session duration is increasing from 60 to 120 minutes. 1 on 1 students joining group classes are billed 40 cr for 60m and 80 cr for 120m. Choose how to handle the 40-credit difference:"
-                              : "The session duration is decreasing from 120 to 60 minutes. Choose how to handle the credit refund difference:")}
+                            ? "The session duration is increasing from 60 to 120 minutes. 1 on 1 students joining group classes are billed 40 cr for 60m and 80 cr for 120m. Choose how to handle the 40-credit difference:"
+                            : "The session duration is decreasing from 120 to 60 minutes. Choose how to handle the credit refund difference:")}
                       </p>
 
                       <Radio.Group
@@ -2063,11 +2060,11 @@ export default function FacultySessionsPage() {
                           <div className="text-[11px] text-gray-500 pl-6">
                             {is1to1Session
                               ? (editDuration > origDuration
-                                  ? "Automatically deduct +60 credits from the student's credit balance."
-                                  : "Automatically refund 60 credits to the student's credit balance.")
+                                ? "Automatically deduct +60 credits from the student's credit balance."
+                                : "Automatically refund 60 credits to the student's credit balance.")
                               : (editDuration > origDuration
-                                  ? "Automatically deduct +40 credits from each enrolled 1 on 1 student (pure group students charged 0 cr)."
-                                  : "Automatically refund 40 credits to each enrolled 1 on 1 student (pure group students charged 0 cr).")}
+                                ? "Automatically deduct +40 credits from each enrolled 1 on 1 student (pure group students charged 0 cr)."
+                                : "Automatically refund 40 credits to each enrolled 1 on 1 student (pure group students charged 0 cr).")}
                           </div>
                         </Radio>
                         <Radio value="skip">
@@ -2127,7 +2124,7 @@ export default function FacultySessionsPage() {
                                     {is1to1Session ? "1 on 1 Session" : (isStudent1to1 ? "1 on 1 Student" : "Group Student")}
                                   </Tag>
                                 </div>
-                                <div className="text-[11px] text-gray-400">{p.student_email}</div>
+                                <div className="text-[13px] text-gray-400">{p.student_email}</div>
                                 <div className="text-[11px] text-gray-500 mt-0.5">
                                   Currently Charged: <strong>{currentCharged} cr</strong> • Balance: <strong>{currentBal} cr</strong>
                                 </div>
@@ -2303,8 +2300,8 @@ export default function FacultySessionsPage() {
           const chargedCredits = sessionToEnd.participants?.[0]?.credits_charged || schedMinutes;
           const refundCredits = isEarly
             ? (sessionToEnd.session_type === "ONE_TO_ONE" || sessionToEnd.session_type === "1 on 1"
-                ? unusedMinutes
-                : (schedMinutes > 0 ? Math.round((unusedMinutes / schedMinutes) * chargedCredits) : unusedMinutes))
+              ? unusedMinutes
+              : (schedMinutes > 0 ? Math.round((unusedMinutes / schedMinutes) * chargedCredits) : unusedMinutes))
             : 0;
 
           return (
@@ -2480,7 +2477,7 @@ export default function FacultySessionsPage() {
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-gray-400 mt-1">
+                <p className="text-[13px] text-gray-400 mt-1">
                   Add-on minutes will be added directly into the current completed duration and will update faculty payout.
                 </p>
               </div>

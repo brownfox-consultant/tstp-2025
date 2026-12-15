@@ -334,7 +334,7 @@ export default function AiGeneratedQuestions() {
                 maxLength={4000}
                 aria-label="Describe the questions to generate"
               />
-   
+
             </div>
 
             {/* Source Material Upload */}
@@ -345,9 +345,8 @@ export default function AiGeneratedQuestions() {
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
                 onClick={() => fileInput.current?.click()}
-                className={`flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-3 text-center cursor-pointer transition ${
-                  isDragging ? "border-amber-500 bg-amber-50/60" : "border-gray-300 bg-gray-50/50 hover:border-amber-400 hover:bg-amber-50/30"
-                }`}
+                className={`flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-3 text-center cursor-pointer transition ${isDragging ? "border-amber-500 bg-amber-50/60" : "border-gray-300 bg-gray-50/50 hover:border-amber-400 hover:bg-amber-50/30"
+                  }`}
               >
                 <InboxOutlined className="text-xl text-amber-600 mb-1" />
                 <p className="text-xs font-medium text-gray-700">
@@ -370,7 +369,7 @@ export default function AiGeneratedQuestions() {
                   ))}
                 </div>
               )}
-              <p className="mt-2 text-[11px] text-gray-400">
+              <p className="mt-2 text-[13px] text-gray-400">
                 Prompt and extracted file contents are sent to OpenAI. Avoid sensitive data.
               </p>
             </div>
@@ -469,9 +468,8 @@ export default function AiGeneratedQuestions() {
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl border bg-white p-5 shadow-sm transition ${
-                        verified[item.id] ? "border-amber-300 ring-1 ring-amber-100" : "border-gray-200"
-                      }`}
+                      className={`rounded-xl border bg-white p-5 shadow-sm transition ${verified[item.id] ? "border-amber-300 ring-1 ring-amber-100" : "border-gray-200"
+                        }`}
                     >
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
@@ -539,11 +537,10 @@ export default function AiGeneratedQuestions() {
                             return (
                               <div
                                 key={`${answer}-${answerIndex}`}
-                                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
-                                  isCorrect
+                                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${isCorrect
                                     ? "border-emerald-300 bg-emerald-50 text-emerald-900 font-medium"
                                     : "border-gray-200 bg-gray-50/60 text-gray-700"
-                                }`}
+                                  }`}
                               >
                                 <span className={`font-semibold ${isCorrect ? "text-emerald-700" : "text-gray-500"}`}>
                                   {letter}.

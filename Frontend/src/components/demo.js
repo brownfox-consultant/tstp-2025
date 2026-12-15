@@ -77,7 +77,7 @@ function timeAgo(dateString) {
   const now = new Date();
   const date = new Date(dateString);
   const seconds = Math.floor((now - date) / 1000);
-  
+
   if (seconds < 60) return "Just now";
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
@@ -93,7 +93,7 @@ function formatActivityTime(dateString) {
   if (!dateString) return "";
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return "-";
-  
+
   return date.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -123,7 +123,7 @@ function Sparkline({ data, width = 80, height = 30, color = "#F59403" }) {
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
   const range = max - min;
-  
+
   const points = data.map((val, index) => {
     const x = (index / (data.length - 1)) * width;
     const y = height - ((val - min) / range) * (height - 6) - 3;
@@ -185,11 +185,10 @@ function StatCard({
   return (
     <div
       onClick={handleViewAll}
-      className={`relative bg-white rounded-xl p-4 md:p-5 border transition-all duration-300 ${
-        isMuted
+      className={`relative bg-white rounded-xl p-4 md:p-5 border transition-all duration-300 ${isMuted
           ? "border-gray-200 bg-gray-50/50 cursor-default"
           : "border-gray-100 shadow-sm hover:shadow-md cursor-pointer hover:-translate-y-0.5 hover:border-gray-200"
-      }`}
+        }`}
     >
       {!isMuted && (
         <div
@@ -239,57 +238,57 @@ const getActivityIcon = (type, isHighlighted) => {
       </div>
     );
   }
-  
+
   switch (type) {
     case "fl-test":
-        return (
-            <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center">
-                <BookOpenNodeIcon className="w-4 h-4"/>
-            </div>
-        );
+      return (
+        <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center">
+          <BookOpenNodeIcon className="w-4 h-4" />
+        </div>
+      );
 
     case "pr-test":
-        return (
-            <div className="w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center">
-                <CheckCircleNodeIcon className="w-4 h-4"/>
-            </div>
-        );
+      return (
+        <div className="w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center">
+          <CheckCircleNodeIcon className="w-4 h-4" />
+        </div>
+      );
 
     case "issue":
-        return (
-            <div className="w-8 h-8 rounded-full bg-red-500 text-white flex items-center justify-center">
-                <IssueIcon className="w-4 h-4"/>
-            </div>
-        );
+      return (
+        <div className="w-8 h-8 rounded-full bg-red-500 text-white flex items-center justify-center">
+          <IssueIcon className="w-4 h-4" />
+        </div>
+      );
 
     case "meeting":
-        return (
-            <div className="w-8 h-8 rounded-full bg-cyan-500 text-white flex items-center justify-center">
-                <MeetingIcon className="w-4 h-4"/>
-            </div>
-        );
+      return (
+        <div className="w-8 h-8 rounded-full bg-cyan-500 text-white flex items-center justify-center">
+          <MeetingIcon className="w-4 h-4" />
+        </div>
+      );
 
     case "concern":
-        return (
-            <div className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center">
-                <ConcernIcon className="w-4 h-4"/>
-            </div>
-        );
+      return (
+        <div className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center">
+          <ConcernIcon className="w-4 h-4" />
+        </div>
+      );
 
     case "suggestion":
-        return (
-            <div className="w-8 h-8 rounded-full bg-purple-500 text-white flex items-center justify-center">
-                <SuggestionIcon className="w-4 h-4"/>
-            </div>
-        );
+      return (
+        <div className="w-8 h-8 rounded-full bg-purple-500 text-white flex items-center justify-center">
+          <SuggestionIcon className="w-4 h-4" />
+        </div>
+      );
 
     default:
-        return (
-            <div className="w-8 h-8 rounded-full bg-gray-500 text-white flex items-center justify-center">
-                <PlusCircleNodeIcon className="w-4 h-4"/>
-            </div>
-        );
-}
+      return (
+        <div className="w-8 h-8 rounded-full bg-gray-500 text-white flex items-center justify-center">
+          <PlusCircleNodeIcon className="w-4 h-4" />
+        </div>
+      );
+  }
 };
 
 export default function Dashboard() {
@@ -306,31 +305,31 @@ export default function Dashboard() {
   const datePickerRef = React.useRef(null);
 
   const activityConfig = {
-  "fl-test": {
-    label: "Full Length Test",
-    badge: "bg-blue-50 text-blue-700 border border-blue-200",
-  },
-  "pr-test": {
-    label: "Practice Test",
-    badge: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-  },
-  issue: {
-    label: "Issue",
-    badge: "bg-red-50 text-red-700 border border-red-200",
-  },
-  concern: {
-    label: "Concern",
-    badge: "bg-amber-50 text-amber-700 border border-amber-200",
-  },
-  suggestion: {
-    label: "Suggestion",
-    badge: "bg-purple-50 text-purple-700 border border-purple-200",
-  },
-  meeting: {
-    label: "Meeting",
-    badge: "bg-cyan-50 text-cyan-700 border border-cyan-200",
-  },
-};
+    "fl-test": {
+      label: "Full Length Test",
+      badge: "bg-blue-50 text-blue-700 border border-blue-200",
+    },
+    "pr-test": {
+      label: "Practice Test",
+      badge: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+    },
+    issue: {
+      label: "Issue",
+      badge: "bg-red-50 text-red-700 border border-red-200",
+    },
+    concern: {
+      label: "Concern",
+      badge: "bg-amber-50 text-amber-700 border border-amber-200",
+    },
+    suggestion: {
+      label: "Suggestion",
+      badge: "bg-purple-50 text-purple-700 border border-purple-200",
+    },
+    meeting: {
+      label: "Meeting",
+      badge: "bg-cyan-50 text-cyan-700 border border-cyan-200",
+    },
+  };
 
 
 
@@ -353,16 +352,16 @@ export default function Dashboard() {
   const [notificationCounts, setNotificationCounts] = useState({});
   const [unreadDoubtComments, setUnreadDoubtComments] = useState(0);
   const [todayCounts, setTodayCounts] = useState({});
-const [activityFeed, setActivityFeed] = useState({
-  activities: [],
-  start_date: null,
-  end_date: null,
-  count: 0,
-});
+  const [activityFeed, setActivityFeed] = useState({
+    activities: [],
+    start_date: null,
+    end_date: null,
+    count: 0,
+  });
 
-const [loadingActivity, setLoadingActivity] = useState(false);
+  const [loadingActivity, setLoadingActivity] = useState(false);
 
-const displayActivities = activityFeed.activities || [];
+  const displayActivities = activityFeed.activities || [];
   const [courseChartData, setCourseChartData] = useState([]);
   const [courses, setCourses] = useState([]);
   const [students, setStudents] = useState([]);
@@ -381,7 +380,7 @@ const displayActivities = activityFeed.activities || [];
     warning: "bg-yellow-50 text-yellow-700 border-yellow-200",
     error: "bg-red-50 text-red-700 border-red-200",
     info: "bg-blue-50 text-blue-700 border-blue-200",
-};
+  };
   const SECTIONS = [
     {
       display: "Concerns",
@@ -590,64 +589,64 @@ const displayActivities = activityFeed.activities || [];
     fetchUnreadNotifications();
   }, [selectedFilter, customStartDate, customEndDate]);
 
-useEffect(() => {
-  const fetchActivityFeed = async () => {
-    if (
-      selectedFilter === "custom" &&
-      (!customStartDate || !customEndDate)
-    ) {
-      setActivityFeed({
-        activities: [],
-        start_date: null,
-        end_date: null,
-        count: 0,
-      });
-      return;
-    }
+  useEffect(() => {
+    const fetchActivityFeed = async () => {
+      if (
+        selectedFilter === "custom" &&
+        (!customStartDate || !customEndDate)
+      ) {
+        setActivityFeed({
+          activities: [],
+          start_date: null,
+          end_date: null,
+          count: 0,
+        });
+        return;
+      }
 
-    setLoadingActivity(true);
+      setLoadingActivity(true);
 
-    try {
-      const params =
-        selectedFilter === "custom"
-          ? {
+      try {
+        const params =
+          selectedFilter === "custom"
+            ? {
               start_date: customStartDate,
               end_date: customEndDate,
             }
-          : {
+            : {
               filter: selectedFilter,
             };
 
-      const { data } = await axios.get(
-        `${BASE_URL}/api/doubt/activity-feed/`,
-        {
-          params,
-          withCredentials: true,
-        }
-      );
+        const { data } = await axios.get(
+          `${BASE_URL}/api/doubt/activity-feed/`,
+          {
+            params,
+            withCredentials: true,
+          }
+        );
 
-      setActivityFeed({
-        activities: data.activities || [],
-        start_date: data.start_date || null,
-        end_date: data.end_date || null,
-        count: data.count || 0,
-      });
-    } catch (err) {
-      console.error("Activity Feed Error:", err);
+        setActivityFeed({
+          activities: data.activities || [],
+          start_date: data.start_date || null,
+          end_date: data.end_date || null,
+          count: data.count || 0,
+        });
+      } catch (err) {
+        console.error("Activity Feed Error:", err);
 
-      setActivityFeed({
-        activities: [],
-        start_date: null,
-        end_date: null,
-        count: 0,
-      });
-    } finally {
-      setLoadingActivity(false);
-    }
-  };
+        setActivityFeed({
+          activities: [],
+          start_date: null,
+          end_date: null,
+          count: 0,
+        });
+      } finally {
+        setLoadingActivity(false);
+      }
+    };
 
-  fetchActivityFeed();
-}, [selectedFilter, customStartDate, customEndDate]);
+    fetchActivityFeed();
+  }, [selectedFilter, customStartDate, customEndDate]);
 
   useEffect(() => {
     if (
@@ -730,100 +729,100 @@ useEffect(() => {
     }, 600);
   };
 
- const handleActivityClick = (activity) => {
-  console.log("FULL ACTIVITY DATA:", activity);
-  const adminId =
-    typeof window !== "undefined"
-      ? localStorage.getItem("id")
-      : null;
+  const handleActivityClick = (activity) => {
+    console.log("FULL ACTIVITY DATA:", activity);
+    const adminId =
+      typeof window !== "undefined"
+        ? localStorage.getItem("id")
+        : null;
 
-  if (!adminId) {
-    console.error("Admin ID not found in localStorage");
-    return;
-  }
-
-  const baseUrl =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "";
-
-  let targetUrl = "";
-
-  switch (activity.type) {
-    case "fl-test": {
-      const studentId =
-        activity.student_id || activity.studentId;
-
-      const studentName =
-        activity.student_name ||
-        activity.studentName ||
-        "";
-
-      const reportSubmissionId =
-        activity.record_id
-
-      targetUrl =
-        `${baseUrl}/tstp/admin/${adminId}/users` +
-        `?action=viewStudentResults` +
-        `&studentId=${encodeURIComponent(studentId)}` +
-        `&studentName=${encodeURIComponent(studentName)}` +
-        `&subAction=viewTestReportAdmin` +
-        `&reportSubmissionId=${encodeURIComponent(reportSubmissionId)}`;
-
-      break;
-    }
-
-    case "pr-test": {
-      const studentId =
-        activity.student_id || activity.studentId;
-
-      const studentName =
-        activity.student_name ||
-        activity.studentName ||
-        "";
-
-      const practiceTestId =
-        activity.report_practice_test_id ||
-        activity.reportPracticeTestId ||
-        activity.practice_test_id;
-
-      targetUrl =
-        `${baseUrl}/tstp/admin/${adminId}/users` +
-        `?action=viewStudentResults` +
-        `&studentId=${encodeURIComponent(studentId)}` +
-        `&studentName=${encodeURIComponent(studentName)}` +
-        `&subAction=viewPracticeTestReportAdmin` +
-        `&reportPracticeTestId=${encodeURIComponent(practiceTestId)}`;
-
-      break;
-    }
-
-    case "concern":
-      targetUrl = `${baseUrl}/tstp/admin/${adminId}/concerns`;
-      break;
-
-    case "doubt":
-      targetUrl = `${baseUrl}/tstp/admin/${adminId}/doubts`;
-      break;
-
-    case "meeting":
-      targetUrl = `${baseUrl}/tstp/admin/${adminId}/meetings`;
-      break;
-
-    case "issue":
-      targetUrl = `${baseUrl}/tstp/admin/${adminId}/issues`;
-      break;
-
-    case "suggestion":
-      targetUrl = `${baseUrl}/tstp/admin/${adminId}/suggestions`;
-      break;
-
-    default:
+    if (!adminId) {
+      console.error("Admin ID not found in localStorage");
       return;
-  }
+    }
 
-  window.open(targetUrl, "_blank", "noopener,noreferrer");
-};
+    const baseUrl =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "";
+
+    let targetUrl = "";
+
+    switch (activity.type) {
+      case "fl-test": {
+        const studentId =
+          activity.student_id || activity.studentId;
+
+        const studentName =
+          activity.student_name ||
+          activity.studentName ||
+          "";
+
+        const reportSubmissionId =
+          activity.record_id
+
+        targetUrl =
+          `${baseUrl}/tstp/admin/${adminId}/users` +
+          `?action=viewStudentResults` +
+          `&studentId=${encodeURIComponent(studentId)}` +
+          `&studentName=${encodeURIComponent(studentName)}` +
+          `&subAction=viewTestReportAdmin` +
+          `&reportSubmissionId=${encodeURIComponent(reportSubmissionId)}`;
+
+        break;
+      }
+
+      case "pr-test": {
+        const studentId =
+          activity.student_id || activity.studentId;
+
+        const studentName =
+          activity.student_name ||
+          activity.studentName ||
+          "";
+
+        const practiceTestId =
+          activity.report_practice_test_id ||
+          activity.reportPracticeTestId ||
+          activity.practice_test_id;
+
+        targetUrl =
+          `${baseUrl}/tstp/admin/${adminId}/users` +
+          `?action=viewStudentResults` +
+          `&studentId=${encodeURIComponent(studentId)}` +
+          `&studentName=${encodeURIComponent(studentName)}` +
+          `&subAction=viewPracticeTestReportAdmin` +
+          `&reportPracticeTestId=${encodeURIComponent(practiceTestId)}`;
+
+        break;
+      }
+
+      case "concern":
+        targetUrl = `${baseUrl}/tstp/admin/${adminId}/concerns`;
+        break;
+
+      case "doubt":
+        targetUrl = `${baseUrl}/tstp/admin/${adminId}/doubts`;
+        break;
+
+      case "meeting":
+        targetUrl = `${baseUrl}/tstp/admin/${adminId}/meetings`;
+        break;
+
+      case "issue":
+        targetUrl = `${baseUrl}/tstp/admin/${adminId}/issues`;
+        break;
+
+      case "suggestion":
+        targetUrl = `${baseUrl}/tstp/admin/${adminId}/suggestions`;
+        break;
+
+      default:
+        return;
+    }
+
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
+  };
 
   return (
     <div>
@@ -855,11 +854,10 @@ useEffect(() => {
                 <button
                   key={val}
                   onClick={() => handleFilterChange(val)}
-                  className={`dashboard-tab-button ${
-                    selectedFilter === val
+                  className={`dashboard-tab-button ${selectedFilter === val
                       ? "dashboard-tab-active"
                       : "dashboard-tab-inactive"
-                  }`}
+                    }`}
                 >
                   {val === "last_month"
                     ? "This Month"
@@ -875,11 +873,10 @@ useEffect(() => {
                     setShowDatePicker(!showDatePicker);
                     setSelectedFilter("custom");
                   }}
-                  className={`px-4 py-1 text-sm font-medium rounded-lg transition-all duration-300 flex items-center gap-2 ${
-                    selectedFilter === "custom"
+                  className={`px-4 py-1 text-sm font-medium rounded-lg transition-all duration-300 flex items-center gap-2 ${selectedFilter === "custom"
                       ? "bg-gradient-to-r from-[#F59403] to-[#FFD36A] text-white shadow-md"
                       : "text-[#805830] hover:bg-gray-100"
-                  }`}
+                    }`}
                 >
                   <CalendarIcon className="w-4 h-4" />
                   Custom
@@ -1048,7 +1045,7 @@ useEffect(() => {
                       const total = item.total_questions || 1;
                       const activePercent = ((item.active_questions || 0) / total) * 100;
                       const inactivePercent = ((item.inactive_questions || 0) / total) * 100;
-                      
+
                       return (
                         <tr
                           key={i}
@@ -1178,17 +1175,17 @@ useEffect(() => {
                 </div>
 
                 {/* Activity Count and Date Range */}
-<div className="flex items-center gap-2 flex-wrap">
-  <span className="text-xs font-semibold text-gray-500 bg-gray-100 px-3 py-1.5 rounded-full">
-    {activityFeed.count || 0} activities
-  </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-semibold text-gray-500 bg-gray-100 px-3 py-1.5 rounded-full">
+                    {activityFeed.count || 0} activities
+                  </span>
 
-  {activityFeed.start_date && activityFeed.end_date && (
-    <span className="hidden sm:inline-flex text-xs text-[#805830] bg-[#FFF8F0] border border-orange-100 px-3 py-1.5 rounded-full">
-      {activityFeed.start_date} → {activityFeed.end_date}
-    </span>
-  )}
-</div>
+                  {activityFeed.start_date && activityFeed.end_date && (
+                    <span className="hidden sm:inline-flex text-xs text-[#805830] bg-[#FFF8F0] border border-orange-100 px-3 py-1.5 rounded-full">
+                      {activityFeed.start_date} → {activityFeed.end_date}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Content Body */}
@@ -1211,9 +1208,9 @@ useEffect(() => {
                       const isLast = index === displayActivities.length - 1;
 
                       const config = activityConfig[activity.type] || {
-    label: activity.title,
-    badge: "bg-gray-50 text-gray-700 border border-gray-200",
-};
+                        label: activity.title,
+                        badge: "bg-gray-50 text-gray-700 border border-gray-200",
+                      };
 
 
 
@@ -1229,11 +1226,11 @@ useEffect(() => {
 
                           {/* Activity Card - Single Responsive Line */}
                           <div
-  className="flex-1 cursor-pointer"
-  onClick={() => handleActivityClick(activity)}
->
+                            className="flex-1 cursor-pointer"
+                            onClick={() => handleActivityClick(activity)}
+                          >
                             {isDoubtPending ? (
-                             <div className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border border-amber-200/70 rounded-md px-4 py-2.5 shadow-xs hover:shadow-sm cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                              <div className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border border-amber-200/70 rounded-md px-4 py-2.5 shadow-xs hover:shadow-sm cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex flex-wrap items-center gap-2 text-xs">
                                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100/90 text-amber-900 border border-amber-300/60 whitespace-nowrap">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
@@ -1247,32 +1244,31 @@ useEffect(() => {
                                   </span>
                                 </div>
                                 <span className="text-[11px] text-amber-700 font-medium whitespace-nowrap bg-white/80 border border-amber-200 px-2 py-0.5 rounded-full shadow-2xs self-end sm:self-center">
-                                 {formatActivityTime(activity.time)}
+                                  {formatActivityTime(activity.time)}
                                 </span>
                               </div>
                             ) : (
-            <div className="bg-white hover:bg-slate-50/80 border border-gray-100 hover:border-orange-200/80 rounded-md px-4 py-2.5 shadow-xs hover:shadow-sm cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                              <div className="bg-white hover:bg-slate-50/80 border border-gray-100 hover:border-orange-200/80 rounded-md px-4 py-2.5 shadow-xs hover:shadow-sm cursor-pointer transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                                 <span
-  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide whitespace-nowrap ${config.badge}`}
->
-  {config.label}
-</span>
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide whitespace-nowrap ${config.badge}`}
+                                  >
+                                    {config.label}
+                                  </span>
 
                                   <span className="font-bold text-gray-900">
                                     {activity.description || activity.title}
                                   </span>
 
-                                 <span
-    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
-        statusColor[activity.status] || "bg-gray-50 text-gray-700 border-gray-200"
-    }`}
->
-    {activity.meta}
-</span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${statusColor[activity.status] || "bg-gray-50 text-gray-700 border-gray-200"
+                                      }`}
+                                  >
+                                    {activity.meta}
+                                  </span>
                                 </div>
 
-                                <span className="text-[11px] text-gray-400 font-medium whitespace-nowrap flex items-center gap-1 self-end sm:self-center">
+                                <span className="text-[13px] text-gray-400 font-medium whitespace-nowrap flex items-center gap-1 self-end sm:self-center">
                                   <ClockMiniIcon className="w-3.5 h-3.5 text-gray-400" />
                                   {activity.time?.includes("Jul") ? activity.time : formatActivityTime(activity.time)}
                                 </span>
@@ -1286,7 +1282,7 @@ useEffect(() => {
                 </div>
               )}
             </div>
-            
+
           </div>
         </>
       )}

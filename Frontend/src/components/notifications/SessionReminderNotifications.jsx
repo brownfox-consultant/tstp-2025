@@ -173,7 +173,7 @@ export default function SessionReminderNotifications({ studentId }) {
 
             {/* Action Buttons */}
             <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-              <span className="text-[11px] text-gray-400">
+              <span className="text-[13px] text-gray-400">
                 Starts {startAt.fromNow()}
               </span>
               <div className="flex items-center gap-2">

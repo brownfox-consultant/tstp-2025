@@ -132,7 +132,7 @@ function DashboardLayout({ children }) {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const router = useRouter();
   const [csrfToken, setCsrfToken] = useState(undefined);
-  
+
   // Ref to track if logout is in progress to prevent duplicate logout calls
   const isLoggingOut = React.useRef(false);
 
@@ -146,7 +146,7 @@ function DashboardLayout({ children }) {
     // Prevent duplicate logout calls
     if (isLoggingOut.current) return;
     isLoggingOut.current = true;
-    
+
     setLogoutLoading(true);
     try {
       await logoutService(csrfToken);
@@ -185,7 +185,7 @@ function DashboardLayout({ children }) {
     if (typeof window !== "undefined") {
       // Skip if already logging out
       if (isLoggingOut.current) return;
-      
+
       const storedName = window.localStorage.getItem("name");
       if (storedName == null) {
         handleLogout();
@@ -246,7 +246,7 @@ function DashboardLayout({ children }) {
               transition-all duration-300 ease-in-out
               focus:outline-none focus:ring-2 focus:ring-primary-color focus:ring-opacity-50
             `}
-            style={{ 
+            style={{
               right: -16,
             }}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -313,8 +313,8 @@ function DashboardLayout({ children }) {
                 className={`
                   flex items-center h-9 mb-0.5 rounded-lg cursor-pointer
                   transition-all duration-200 ease-in-out
-                  ${isActive 
-                    ? 'bg-primary-light-color text-primary-color' 
+                  ${isActive
+                    ? 'bg-primary-light-color text-primary-color'
                     : 'text-gray-700 hover:bg-gray-100'
                   }
                 `}
@@ -334,12 +334,12 @@ function DashboardLayout({ children }) {
                 `}>
                   {item.icon}
                 </span>
-       
+
                 <span className={`
                   flex-1 text-sm font-medium whitespace-nowrap overflow-hidden
                   transition-all duration-300 ease-in-out
-                  ${collapsed && !isMobile 
-                    ? 'w-0 opacity-0 ml-0' 
+                  ${collapsed && !isMobile
+                    ? 'w-0 opacity-0 ml-0'
                     : 'opacity-100'
                   }
                 `}>
@@ -435,16 +435,16 @@ function DashboardLayout({ children }) {
               <div className="flex-shrink-0">
                 <UserProfileIcon />
               </div>
-              
+
               <div className="flex-1 min-w-0 overflow-hidden">
                 <div className="text-sm font-medium text-gray-900 truncate">
                   {name}
                 </div>
-                <div className="text-xs text-gray-500 truncate">
+                <div className="text-sm text-gray-500 truncate">
                   {email}
                 </div>
               </div>
-              
+
               <div
                 onClick={(e) => {
                   e.stopPropagation();
