@@ -449,7 +449,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
 
   if (loading && !liveData) {
     return (
-      <div className="p-4 bg-gray-50 rounded-xl flex items-center justify-center">
+      <div className="p-4 bg-gray-50 rounded-md flex items-center justify-center">
         <Spin size="small" />
       </div>
     );
@@ -540,12 +540,12 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
 
       {/* Main Action Section for Online Class */}
       {isOnline && (
-        <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-gray-600">
             {session.status === "COMPLETED" || liveData?.is_completed ? (
               <span className="text-gray-500 font-medium">Session concluded</span>
             ) : session.status === "NO_SHOW" ? (
-              <Tag color="error" className="font-semibold text-xs px-2.5 py-0.5 rounded-md">
+              <Tag color="error" className="font-semibold text-xs px-2.5 py-0.5 rounded-sm">
                 ● Faculty No-Show (Pending Review)
               </Tag>
             ) : session.status === "MISSED" ? (
@@ -603,7 +603,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                       size="small"
                       icon={<HistoryOutlined />}
                       onClick={handleOpenAttendanceLogs}
-                      className="rounded-xl text-xs h-8 px-3 border border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
+                      className="rounded-md text-xs h-8 px-3 border border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
                     >
                       Attendance Log
                     </Button>
@@ -612,7 +612,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         size="small"
                         icon={<ReloadOutlined />}
                         onClick={() => setReopenModalOpen(true)}
-                        className="rounded-xl text-xs h-8 px-3 border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 font-medium"
+                        className="rounded-md text-xs h-8 px-3 border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 font-medium"
                       >
                         Reopen Session
                       </Button>
@@ -628,7 +628,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     size="small"
                     icon={<HistoryOutlined />}
                     onClick={handleOpenAttendanceLogs}
-                    className="rounded-xl text-xs h-8 px-3 border border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
+                    className="rounded-md text-xs h-8 px-3 border border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
                   >
                     Attendance Log
                   </Button>
@@ -643,7 +643,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     {liveData?.is_already_joined ? (
                       <Button
                         disabled
-                        className="rounded-xl font-medium text-xs h-8 px-4 bg-gray-100 text-gray-500 border border-gray-300 cursor-not-allowed"
+                        className="rounded-md font-medium text-xs h-8 px-4 bg-gray-100 text-gray-500 border border-gray-300 cursor-not-allowed"
                       >
                         Already Joined
                       </Button>
@@ -654,7 +654,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         loading={starting}
                         disabled={!liveData?.can_start}
                         onClick={handleStart}
-                        className={`rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm ${liveData?.can_start
+                        className={`rounded-md font-medium text-xs h-8 px-4 border-none shadow-sm ${liveData?.can_start
                             ? "bg-[#0071BC] hover:bg-[#005a96] text-white"
                             : "bg-gray-100 text-gray-400"
                           }`}
@@ -679,7 +679,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     {liveData?.is_already_joined ? (
                       <Button
                         disabled
-                        className="rounded-xl font-medium text-xs h-8 px-4 bg-gray-100 text-gray-500 border border-gray-300 cursor-not-allowed"
+                        className="rounded-md font-medium text-xs h-8 px-4 bg-gray-100 text-gray-500 border border-gray-300 cursor-not-allowed"
                       >
                         Already Joined
                       </Button>
@@ -689,7 +689,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         icon={<LoginOutlined />}
                         loading={joining}
                         onClick={handleJoin}
-                        className="rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm bg-[#0071BC] hover:bg-[#005a96] text-white"
+                        className="rounded-md font-medium text-xs h-8 px-4 border-none shadow-sm bg-[#0071BC] hover:bg-[#005a96] text-white"
                       >
                         Rejoin Class
                       </Button>
@@ -699,21 +699,21 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         icon={<LoginOutlined />}
                         loading={joining}
                         onClick={handleJoin}
-                        className="rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm bg-[#0071BC] hover:bg-[#005a96] text-white"
+                        className="rounded-md font-medium text-xs h-8 px-4 border-none shadow-sm bg-[#0071BC] hover:bg-[#005a96] text-white"
                       >
                         Join Class
                       </Button>
                     ) : !liveData?.faculty_has_started ? (
                       <Button
                         disabled
-                        className="rounded-xl font-medium text-xs h-8 px-4 bg-gray-100 text-gray-400 border-none cursor-not-allowed"
+                        className="rounded-md font-medium text-xs h-8 px-4 bg-gray-100 text-gray-400 border-none cursor-not-allowed"
                       >
                         Waiting for Faculty
                       </Button>
                     ) : (
                       <Button
                         disabled
-                        className="rounded-xl font-medium text-xs h-8 px-4 bg-gray-100 text-gray-400 border-none cursor-not-allowed"
+                        className="rounded-md font-medium text-xs h-8 px-4 bg-gray-100 text-gray-400 border-none cursor-not-allowed"
                       >
                         {isBeforeOpen ? `Opens at ${opensAtStr}` : "Join Class"}
                       </Button>
@@ -727,7 +727,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     {liveData?.is_already_joined ? (
                       <Button
                         disabled
-                        className="rounded-xl font-medium text-xs h-8 px-4 bg-gray-100 text-gray-500 border border-gray-300 cursor-not-allowed"
+                        className="rounded-md font-medium text-xs h-8 px-4 bg-gray-100 text-gray-500 border border-gray-300 cursor-not-allowed"
                       >
                         Already Joined
                       </Button>
@@ -738,7 +738,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         loading={starting}
                         disabled={!liveData?.can_start}
                         onClick={handleStart}
-                        className={`rounded-xl font-medium text-xs h-8 px-4 border-none shadow-sm ${liveData?.can_start
+                        className={`rounded-md font-medium text-xs h-8 px-4 border-none shadow-sm ${liveData?.can_start
                             ? "bg-[#0071BC] hover:bg-[#005a96] text-white"
                             : "bg-gray-100 text-gray-400"
                           }`}
@@ -756,7 +756,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                           navigator.clipboard.writeText(liveData.join_url);
                           message.success("Zoom meeting link copied to clipboard");
                         }}
-                        className="rounded-xl text-xs h-8 px-3 border border-blue-200 text-[#0071BC] hover:bg-blue-50 font-medium"
+                        className="rounded-md text-xs h-8 px-3 border border-blue-200 text-[#0071BC] hover:bg-blue-50 font-medium"
                       >
                         Copy Meeting Link
                       </Button>
@@ -767,7 +767,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                       size="small"
                       icon={<HistoryOutlined />}
                       onClick={handleOpenAttendanceLogs}
-                      className="rounded-xl text-xs h-8 px-3 border border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
+                      className="rounded-md text-xs h-8 px-3 border border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
                     >
                       Attendance Log
                     </Button>
@@ -779,7 +779,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         icon={<ReloadOutlined />}
                         loading={retrying}
                         onClick={handleRetry}
-                        className="rounded-xl text-xs h-8"
+                        className="rounded-md text-xs h-8"
                       >
                         Retry Zoom Setup
                       </Button>
@@ -814,7 +814,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
               return (
                 <div
                   key={p.user_id || p.student_id || p.email}
-                  className="p-2.5 rounded-xl border border-gray-100 bg-white shadow-2xs flex items-center justify-between text-xs gap-2"
+                  className="p-2.5 rounded-md border border-gray-100 bg-white shadow-2xs flex items-center justify-between text-xs gap-2"
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-gray-800 truncate flex items-center gap-1.5">
@@ -859,40 +859,43 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
           showIcon
           message="Zoom meeting setup failed"
           description={liveData.last_error || "An administrator can retry Zoom setup."}
-          className="rounded-xl text-xs"
+          className="rounded-md text-xs"
         />
       )}
 
       {/* Recordings Section (Part 2) */}
       {isOnline && liveData?.recordings && liveData.recordings.length > 0 && (
-        <div className="pt-2 border-t border-blue-100/70 space-y-2">
-          <div className="text-xs font-bold text-gray-700 flex items-center justify-between">
+        <div className="pt-3 border-t border-slate-200 space-y-2.5">
+          <div className="text-xs font-bold text-slate-700 flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <VideoCameraOutlined className="text-[#0071BC]" /> Session Recordings & Media
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {liveData.recordings.map((rec) => {
               const isVideo = rec.file_type === "VIDEO";
               const isStored = rec.status === "STORED";
-              const isPending = rec.status === "PENDING" || rec.status === "DOWNLOADING";
               const isFailed = rec.status === "FAILED";
 
               return (
                 <div
                   key={rec.id}
-                  className="p-2.5 rounded-xl border border-gray-100 bg-white shadow-2xs flex items-center justify-between gap-2"
+                  className="p-3 rounded-md border border-slate-200 bg-white shadow-2xs flex items-center justify-between gap-2.5 hover:border-slate-300 transition-colors"
                 >
-                  <div className="text-xs space-y-0.5">
-                    <div className="font-semibold text-gray-800 flex items-center gap-1.5">
-                      {isVideo ? <VideoCameraOutlined className="text-blue-600" /> : <FileTextOutlined className="text-purple-600" />}
-                      <span>{isVideo ? "Video" : "Speech-to-Text"}</span>
+                  <div className="text-xs space-y-0.5 min-w-0">
+                    <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                      {isVideo ? (
+                        <VideoCameraOutlined className="text-[#F59403]" />
+                      ) : (
+                        <FileTextOutlined className="text-indigo-600" />
+                      )}
+                      <span className="truncate">{isVideo ? "Recording Video" : "Speech-to-Text"}</span>
                     </div>
                     {!isStored && (
-                      <div className="text-[11px] text-gray-500 flex items-center gap-2">
+                      <div className="text-[11px] text-slate-500 flex items-center gap-2">
                         <Tag
                           color={isFailed ? "error" : "processing"}
-                          className="rounded text-[10px] uppercase font-medium px-1.5 py-0"
+                          className="rounded text-[10px] uppercase font-medium px-1.5 py-0 m-0"
                         >
                           {rec.status}
                         </Tag>
@@ -900,7 +903,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
                     {isVideo && isStored && (
                       <Button
                         type="primary"
@@ -908,7 +911,8 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         icon={<PlayCircleOutlined />}
                         loading={loadingPlay && playingRec?.id === rec.id}
                         onClick={() => handlePlayRecording(rec)}
-                        className="bg-[#0071BC] text-white rounded-lg text-xs h-7 px-3"
+                        style={{ backgroundColor: "#F59403", borderColor: "#F59403" }}
+                        className="!bg-[#F59403] hover:!bg-[#e08600] !text-white !border-none rounded-lg text-xs font-medium h-7 px-3 shadow-2xs"
                       >
                         Play
                       </Button>
@@ -920,9 +924,9 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                         icon={<FileTextOutlined />}
                         loading={loadingTranscript && transcriptRec?.id === rec.id}
                         onClick={() => handleOpenTranscript(rec)}
-                        className="rounded-lg text-xs h-7 px-3"
+                        className="rounded-lg text-xs font-medium h-7 px-3 border-slate-300 text-slate-700 hover:text-indigo-600 hover:border-indigo-300"
                       >
-                        Speech-to-Text
+                        View Text
                       </Button>
                     )}
 
@@ -948,10 +952,10 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
 
       {/* AI Session Summary Section (Part 3) */}
       {liveData?.ai_summary && (
-        <div className="space-y-2 pt-2 border-t border-gray-100">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-              <RobotOutlined className="text-purple-600" /> AI Session Summary
+        <div className="rounded-md border border-indigo-100 bg-white shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-indigo-50/50 border-b border-indigo-100">
+            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <RobotOutlined className="text-indigo-600" /> AI Session Summary
             </span>
             <div className="flex items-center gap-2">
               <Tag
@@ -966,7 +970,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                           ? "error"
                           : "default"
                 }
-                className="rounded text-[10px] font-medium px-2 py-0.5"
+                className="rounded-full text-[10px] font-semibold px-2 py-0 m-0"
               >
                 {liveData.ai_summary.status === "GENERATING" && <Spin size="small" className="mr-1" />}
                 {liveData.ai_summary.status}
@@ -978,7 +982,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                   icon={<ReloadOutlined />}
                   loading={regeneratingSummary}
                   onClick={handleRegenerateSummary}
-                  className="rounded-lg text-xs h-7 px-2"
+                  className="rounded-lg text-xs h-6 px-2 border-slate-200 text-slate-600 hover:text-indigo-600"
                 >
                   Regenerate
                 </Button>
@@ -986,24 +990,24 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50/40 via-white to-indigo-50/20 shadow-2xs space-y-2">
+          <div className="p-4 space-y-2.5">
             {liveData.ai_summary.status === "READY" && (
               <>
                 {liveData.ai_summary.ai_title && (
-                  <div className="text-xs font-bold text-gray-900 border-b border-purple-50 pb-1.5">
+                  <div className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
                     {liveData.ai_summary.ai_title}
                   </div>
                 )}
-                <div className="max-h-36 overflow-hidden relative">
+                <div className="max-h-40 overflow-hidden relative text-xs text-slate-700 leading-relaxed">
                   <SafeMarkdownViewer content={liveData.ai_summary.summary_text} />
                   <div className="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-white to-transparent pointer-events-none" />
                 </div>
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                   <Button
                     type="link"
                     size="small"
                     onClick={() => setSummaryModalOpen(true)}
-                    className="p-0 text-xs text-purple-700 font-semibold h-auto"
+                    className="p-0 text-xs text-indigo-600 hover:text-indigo-700 font-semibold h-auto"
                   >
                     Read Full Summary →
                   </Button>
@@ -1011,9 +1015,9 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
                     size="small"
                     icon={<CopyOutlined />}
                     onClick={() => handleCopySummary(liveData.ai_summary.summary_text)}
-                    className="rounded-lg text-[11px] h-6 px-2 text-gray-600"
+                    className="rounded-lg text-[11px] h-7 px-2.5 text-slate-600 border-slate-200 hover:bg-slate-50"
                   >
-                    Copy
+                    Copy Summary
                   </Button>
                 </div>
               </>
@@ -1114,7 +1118,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
               navigator.clipboard.writeText(cleaned || transcriptContent);
               message.success("Speech-to-text copied to clipboard.");
             }}
-            className="rounded-xl text-xs font-medium"
+            className="rounded-md text-xs font-medium"
           >
             Copy Text
           </Button>,
@@ -1122,7 +1126,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
             key="close"
             type="primary"
             onClick={() => { setTranscriptRec(null); setTranscriptContent(null); }}
-            className="rounded-xl text-xs font-semibold bg-[#0071BC] text-white border-none"
+            className="rounded-md text-xs font-semibold bg-[#0071BC] text-white border-none"
           >
             Close
           </Button>
@@ -1168,7 +1172,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
             key="copy"
             icon={<CopyOutlined />}
             onClick={() => handleCopySummary(liveData?.ai_summary?.summary_text)}
-            className="rounded-xl text-xs"
+            className="rounded-md text-xs"
           >
             Copy Summary
           </Button>,
@@ -1176,7 +1180,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
             key="close"
             type="primary"
             onClick={() => setSummaryModalOpen(false)}
-            className="rounded-xl text-xs bg-[#0071BC]"
+            className="rounded-md text-xs bg-[#0071BC]"
           >
             Close
           </Button>,
@@ -1311,7 +1315,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
               placeholder="e.g. Faculty disconnected accidentally due to power cut, class resuming..."
               value={reopenReason}
               onChange={(e) => setReopenReason(e.target.value)}
-              className="rounded-xl"
+              className="rounded-md"
             />
           </div>
         </div>
@@ -1347,7 +1351,7 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
               placeholder="e.g. Student browser crashed, resetting lock to let them rejoin..."
               value={resetLockReason}
               onChange={(e) => setResetLockReason(e.target.value)}
-              className="rounded-xl"
+              className="rounded-md"
             />
           </div>
         </div>

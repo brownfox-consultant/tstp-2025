@@ -943,13 +943,13 @@ export default function FacultySessionsPage() {
         const isHoliday = r.cancel_reason && /holiday/i.test(r.cancel_reason);
         return (
           <div className="max-w-[140px]">
-            <Tag color={color} className="rounded-md uppercase font-semibold text-[11px] m-0">{st}</Tag>
+            <Tag color={color} className="rounded-sm uppercase font-semibold text-[11px] m-0">{st}</Tag>
             {seriesMap[r.id] && (
               <div className="mt-1">
                 <Tag
                   color="purple"
                   icon={<SyncOutlined />}
-                  className="cursor-pointer rounded-md text-[10px] font-medium m-0"
+                  className="cursor-pointer rounded-sm text-[10px] font-medium m-0"
                   onClick={() => setSeriesModalId(seriesMap[r.id].series_id)}
                 >
                   Recurring {seriesMap[r.id].sequence} of {seriesMap[r.id].total}
@@ -993,7 +993,7 @@ export default function FacultySessionsPage() {
                 size="small"
                 icon={<EyeOutlined />}
                 onClick={() => handleOpenDrawer(r)}
-                className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+                className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
               />
             </Tooltip>
             {isOffline && (r.status === "SCHEDULED" || r.status === "LIVE") &&
@@ -1006,7 +1006,7 @@ export default function FacultySessionsPage() {
                     icon={<PoweroffOutlined />}
                     loading={endingSessionId === r.id}
                     onClick={() => handleInitiateEndSession(r)}
-                    className="rounded-lg text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
+                    className="rounded-sm text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
                   />
                 </Tooltip>
               )}
@@ -1016,7 +1016,7 @@ export default function FacultySessionsPage() {
                   size="small"
                   icon={<ClockCircleOutlined />}
                   onClick={() => handleOpenAdjustMinutes(r)}
-                  className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+                  className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
                 />
               </Tooltip>
             )}
@@ -1026,7 +1026,7 @@ export default function FacultySessionsPage() {
                   size="small"
                   icon={<EditOutlined />}
                   onClick={() => handleOpenEdit(r)}
-                  className="rounded-lg text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
+                  className="rounded-sm text-gray-600 hover:text-[#F59403] hover:border-[#F59403]"
                 />
               </Tooltip>
             )}
@@ -1037,7 +1037,7 @@ export default function FacultySessionsPage() {
                   size="small"
                   icon={<CloseCircleOutlined />}
                   onClick={() => handleCancelClick(r)}
-                  className="rounded-lg"
+                  className="rounded-sm"
                 />
               </Tooltip>
             )}
@@ -1215,8 +1215,8 @@ export default function FacultySessionsPage() {
                                 </button>
                               </div>
 
-                              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
-                                <span className="w-3.5 h-3.5 rounded bg-amber-200 border border-amber-500 inline-block" />
+                              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
+                                <span className="w-3.5 h-3.5 rounded-sm bg-amber-200 border border-amber-500 inline-block" />
                                 <span>Today</span>
                               </div>
                             </div>

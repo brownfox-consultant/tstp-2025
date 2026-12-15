@@ -1041,7 +1041,7 @@ export default function AdminSessionsPage() {
                     icon={<PoweroffOutlined />}
                     loading={endingSessionId === r.id}
                     onClick={() => handleInitiateEndSession(r)}
-                    className="rounded-md text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
+                    className="rounded-sm text-rose-600 hover:text-rose-700 hover:border-rose-400 bg-rose-50/50"
                   />
                 </Tooltip>
               )}
@@ -1254,7 +1254,7 @@ export default function AdminSessionsPage() {
                               </div>
 
                               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900 shadow-xs">
-                                <span className="w-3.5 h-3.5 rounded bg-amber-200 border border-amber-500 inline-block" />
+                                <span className="w-3.5 h-3.5 rounded-sm bg-amber-200 border border-amber-500 inline-block" />
                                 <span>Today</span>
                               </div>
                             </div>
