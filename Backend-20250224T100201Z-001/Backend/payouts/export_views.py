@@ -1,4 +1,5 @@
 from decimal import Decimal
+from django.utils import timezone
 from django.http import HttpResponse
 from django.utils import timezone
 from openpyxl import Workbook
@@ -137,10 +138,12 @@ class AdminPayoutExportView(APIView):
                 "Course & Subject",
                 "Session Type",
                 "Session Date",
+                "Session Time",
                 "Completed Minutes",
                 "Hourly Rate",
                 "Session Amount",
             ]
+            tz = timezone.get_current_timezone()
             rows = []
             for line in qs:
                 fac = line.payout.faculty
@@ -151,6 +154,14 @@ class AdminPayoutExportView(APIView):
                     if line.session
                     else ""
                 ) or line.course_subject_name or "Tutoring Session"
+                session_time_str = "—"
+                if line.session and getattr(line.session, "start_at", None):
+                    ls = timezone.localtime(line.session.start_at, tz)
+                    if getattr(line.session, "end_at", None):
+                        le = timezone.localtime(line.session.end_at, tz)
+                        session_time_str = f"{ls.strftime('%I:%M %p')} - {le.strftime('%I:%M %p')}"
+                    else:
+                        session_time_str = ls.strftime("%I:%M %p")
                 rows.append([
                     line.payout.month,
                     fac.name or fac.email,
@@ -158,6 +169,7 @@ class AdminPayoutExportView(APIView):
                     line.course_subject_name or "",
                     line.session_type or "",
                     line.session_date.strftime("%Y-%m-%d") if line.session_date else "",
+                    session_time_str,
                     line.minutes,
                     float(rate),
                     line_amt,
@@ -231,10 +243,12 @@ class AdminPayoutExportView(APIView):
                 "Session Name",
                 "Course & Subject",
                 "Session Date",
+                "Session Time",
                 "Deducted Minutes",
                 "Hourly Rate",
                 "Deducted Amount",
             ]
+            tz = timezone.get_current_timezone()
             rows = []
             for line in qs:
                 fac = line.payout.faculty
@@ -245,6 +259,14 @@ class AdminPayoutExportView(APIView):
                     if line.session
                     else ""
                 ) or line.course_subject_name or "Tutoring Session"
+                session_time_str = "—"
+                if line.session and getattr(line.session, "start_at", None):
+                    ls = timezone.localtime(line.session.start_at, tz)
+                    if getattr(line.session, "end_at", None):
+                        le = timezone.localtime(line.session.end_at, tz)
+                        session_time_str = f"{ls.strftime('%I:%M %p')} - {le.strftime('%I:%M %p')}"
+                    else:
+                        session_time_str = ls.strftime("%I:%M %p")
                 rows.append([
                     line.payout.month,
                     fac.name or fac.email,
@@ -252,6 +274,7 @@ class AdminPayoutExportView(APIView):
                     session_name,
                     line.course_subject_name or "",
                     line.session_date.strftime("%Y-%m-%d") if line.session_date else "",
+                    session_time_str,
                     line.minutes,
                     float(rate),
                     ded_amt,

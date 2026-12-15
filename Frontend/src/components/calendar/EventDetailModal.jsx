@@ -257,14 +257,6 @@ export default function EventDetailModal({
                 {is1to1 ? "1 on 1 Session" : "Group Class"}
               </Tag>
 
-              {/* Recording Badge (Properly displayed only for non-cancelled online sessions) */}
-              {isOnline && !isCancelled && !isMissed && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-full whitespace-nowrap">
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
-                  This session is recorded
-                </span>
-              )}
-
               {seriesInfo && (
                 <Tag
                   color="purple"

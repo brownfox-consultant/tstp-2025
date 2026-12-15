@@ -376,14 +376,18 @@ def get_not_counted_sessions(faculty, month_str):
         start_at__lte=now
     ).exclude(status='COMPLETED').order_by('start_at')
 
+    tz = timezone.get_current_timezone()
     results = []
     for s in uncounted_sessions:
         duration_min = int((s.end_at - s.start_at).total_seconds() / 60)
+        local_start = timezone.localtime(s.start_at, tz)
+        local_end = timezone.localtime(s.end_at, tz)
         results.append({
             'session_id': s.id,
-            'session_date': s.start_at.strftime('%Y-%m-%d'),
-            'start_time': s.start_at.strftime('%H:%M'),
-            'end_time': s.end_at.strftime('%H:%M'),
+            'session_title': (getattr(s, 'title', '') or '').strip(),
+            'session_date': local_start.strftime('%d %b %Y'),
+            'start_time': local_start.strftime('%I:%M %p'),
+            'end_time': local_end.strftime('%I:%M %p'),
             'duration_minutes': duration_min,
             'course_subject_name': get_course_subject_display_name(s.course_subject) if s.course_subject else 'N/A',
             'session_type': s.session_type,

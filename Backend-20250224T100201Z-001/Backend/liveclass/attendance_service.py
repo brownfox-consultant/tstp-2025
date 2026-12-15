@@ -201,6 +201,99 @@ def record_attendance_event(session, event_type, zoom_event_time=None, zoom_part
             locked_session.save(update_fields=['is_finalized'])
         meeting = getattr(locked_session, 'zoom_meeting', None)
 
+        # Prevent duplicate JOINED events when portal button click + Zoom webhook
+        # both fire for the same join, or when Zoom emits consecutive JOINED webhooks
+        # (e.g. waiting room admit / retry) without an intervening LEFT/ENDED.
+        if event_type == SessionAttendanceEvent.EVENT_JOINED and user:
+            # 1) Check if the user has an open portal-click JOINED placeholder to upgrade in-place
+            portal_evt = (
+                SessionAttendanceEvent.objects.select_for_update()
+                .filter(
+                    session=locked_session,
+                    user=user,
+                    event_type=SessionAttendanceEvent.EVENT_JOINED,
+                    zoom_participant_id='',
+                )
+                .order_by('-id')
+                .first()
+            )
+            is_portal_placeholder = (
+                portal_evt is not None
+                and (
+                    portal_evt.raw_payload is None
+                    or (
+                        isinstance(portal_evt.raw_payload, dict)
+                        and portal_evt.raw_payload.get("source") == "portal_click"
+                    )
+                )
+                and not SessionAttendanceEvent.objects.filter(
+                    session=locked_session,
+                    user=user,
+                    id__gt=portal_evt.id,
+                    event_type__in=[
+                        SessionAttendanceEvent.EVENT_LEFT,
+                        SessionAttendanceEvent.EVENT_ENDED,
+                    ],
+                ).exists()
+            )
+            if is_portal_placeholder:
+                old_portal_time = portal_evt.zoom_event_time
+                portal_evt.zoom_event_time = zoom_event_time
+                portal_evt.zoom_participant_id = zoom_participant_id or ''
+                portal_evt.user_name = user_name or portal_evt.user_name
+                portal_evt.email = email or portal_evt.email
+                portal_evt.raw_payload = raw_payload
+                portal_evt.event_id = event_id
+                portal_evt.save(update_fields=[
+                    'zoom_event_time',
+                    'zoom_participant_id',
+                    'user_name',
+                    'email',
+                    'raw_payload',
+                    'event_id',
+                ])
+
+                pa, _ = ParticipantAttendance.objects.select_for_update().get_or_create(
+                    session=locked_session,
+                    user=user,
+                    defaults={
+                        'role': role,
+                        'status': ParticipantAttendance.STATUS_NOT_JOINED,
+                        'is_in_meeting': False,
+                    }
+                )
+                pa.is_in_meeting = True
+                pa.status = ParticipantAttendance.STATUS_JOINED
+                if not pa.first_joined_at or pa.first_joined_at == old_portal_time:
+                    pa.first_joined_at = zoom_event_time
+                pa.save(update_fields=['is_in_meeting', 'status', 'first_joined_at', 'updated_at'])
+
+                if role == 'faculty' and locked_session.actual_start_at == old_portal_time:
+                    locked_session.actual_start_at = zoom_event_time
+                    locked_session.save(update_fields=['actual_start_at', 'updated_at'])
+                    if meeting and meeting.started_at == old_portal_time:
+                        meeting.started_at = zoom_event_time
+                        meeting.save(update_fields=['started_at', 'updated_at'])
+
+                recompute_participant_intervals(pa, session_actual_end=locked_session.actual_end_at)
+                return portal_evt
+
+            # 2) Deduplicate consecutive Zoom JOINED webhooks if chronologically no LEFT/ENDED occurred since last JOINED
+            prior_evt = (
+                SessionAttendanceEvent.objects.filter(
+                    session=locked_session,
+                    user=user,
+                    zoom_event_time__lte=zoom_event_time,
+                )
+                .order_by('-zoom_event_time', '-id')
+                .first()
+            )
+            if prior_evt and prior_evt.event_type == SessionAttendanceEvent.EVENT_JOINED:
+                logger.info(
+                    f"[AttendanceService] Duplicate consecutive JOINED ignored for user {user.id} in session #{locked_session.id}."
+                )
+                return prior_evt
+
         evt = SessionAttendanceEvent.objects.create(
             session=locked_session,
             user=user,
@@ -629,7 +722,7 @@ def acquire_join_lock(session, user, role):
                     meeting.started_at = timezone.now()
                 meeting.save(update_fields=['status', 'started_at', 'updated_at'])
 
-        # Record portal join event in append-only log
+        # Record portal join event in append-only log (upgraded in-place when Zoom webhook arrives)
         SessionAttendanceEvent.objects.create(
             session=locked_session,
             user=user,
@@ -638,6 +731,7 @@ def acquire_join_lock(session, user, role):
             zoom_event_time=timezone.now(),
             user_name=f"{user.name} ({user.email})",
             email=user.email,
+            raw_payload={"source": "portal_click"},
             is_unidentified=False
         )
 

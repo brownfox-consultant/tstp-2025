@@ -2489,15 +2489,31 @@ export default function AdminFacultyPayoutsPage() {
                           dataSource={teachingSessions}
                           columns={[
                             {
-                              title: "Date",
+                              title: "Date & Time",
                               dataIndex: "session_date",
                               key: "session_date",
-                              width: 140,
+                              width: 175,
                               sorter: (a, b) => (a.session_date || "").localeCompare(b.session_date || ""),
-                              render: (d) => (
-                                <span className="font-medium text-gray-800 flex items-center gap-1.5">
-                                  <CalendarOutlined className="text-gray-400 text-xs" />
-                                  {d ? dayjs(d).format("DD MMM YYYY") : "N/A"}
+                              render: (d, line) => (
+                                <div className="space-y-0.5">
+                                  <span className="font-medium text-gray-800 flex items-center gap-1.5">
+                                    <CalendarOutlined className="text-gray-400 text-xs" />
+                                    {d ? dayjs(d).format("DD MMM YYYY") : "N/A"}
+                                  </span>
+                                  {line.session_time && (
+                                    <div className="text-[11px] text-gray-500 pl-4">{line.session_time}</div>
+                                  )}
+                                </div>
+                              ),
+                            },
+                            {
+                              title: "Session Title",
+                              dataIndex: "session_title",
+                              key: "session_title",
+                              sorter: (a, b) => (a.session_title || "").localeCompare(b.session_title || ""),
+                              render: (t, line) => (
+                                <span className="font-semibold text-gray-900">
+                                  {t || line.course_subject_name || "Tutoring Session"}
                                 </span>
                               ),
                             },
@@ -2506,7 +2522,7 @@ export default function AdminFacultyPayoutsPage() {
                               dataIndex: "course_subject_name",
                               key: "course_subject_name",
                               sorter: (a, b) => (a.course_subject_name || "").localeCompare(b.course_subject_name || ""),
-                              render: (name) => <span className="font-semibold text-gray-900">{name}</span>,
+                              render: (name) => <span className="font-medium text-gray-700">{name}</span>,
                             },
                             {
                               title: "Type",
@@ -2543,7 +2559,7 @@ export default function AdminFacultyPayoutsPage() {
                           summary={() => (
                             <Table.Summary fixed>
                               <Table.Summary.Row className="bg-gray-50/70 font-semibold text-xs text-gray-800">
-                                <Table.Summary.Cell index={0} colSpan={3}>
+                                <Table.Summary.Cell index={0} colSpan={4}>
                                   Total Completed Teaching Duration
                                 </Table.Summary.Cell>
                                 <Table.Summary.Cell index={1} align="right">
@@ -2585,6 +2601,9 @@ export default function AdminFacultyPayoutsPage() {
                                   {selectedPayout.not_counted_sessions.map((unc, idx) => (
                                     <div key={idx} className="flex justify-between items-center py-1 text-xs">
                                       <div>
+                                        {unc.session_title && (
+                                          <span className="font-bold text-gray-900 mr-2">{unc.session_title}</span>
+                                        )}
                                         <span className="font-semibold text-gray-800">
                                           {unc.session_date} ({unc.start_time} - {unc.end_time})
                                         </span>
@@ -2633,6 +2652,23 @@ export default function AdminFacultyPayoutsPage() {
                               render: (name) => <span className="font-semibold text-gray-900">{name}</span>,
                             },
                             {
+                              title: "Session",
+                              key: "session_info",
+                              render: (_, line) => (
+                                <div className="space-y-0.5 text-xs">
+                                  <div className="font-semibold text-gray-900">
+                                    {line.session_title || line.course_subject_name || "Tutoring Session"}
+                                  </div>
+                                  {(line.session_date || line.session_time) && (
+                                    <div className="text-[11px] text-gray-500">
+                                      {line.session_date ? dayjs(line.session_date).format("DD MMM YYYY") : ""}
+                                      {line.session_time ? ` · ${line.session_time}` : ""}
+                                    </div>
+                                  )}
+                                </div>
+                              ),
+                            },
+                            {
                               title: "Refund Reason",
                               dataIndex: "refund_reason",
                               key: "refund_reason",
@@ -2660,7 +2696,7 @@ export default function AdminFacultyPayoutsPage() {
                           summary={() => (
                             <Table.Summary fixed>
                               <Table.Summary.Row className="bg-gray-50/70 font-semibold text-xs text-gray-800">
-                                <Table.Summary.Cell index={0} colSpan={3}>
+                                <Table.Summary.Cell index={0} colSpan={4}>
                                   Total Refund Deductions
                                 </Table.Summary.Cell>
                                 <Table.Summary.Cell index={1} align="right">
@@ -2896,7 +2932,9 @@ export default function AdminFacultyPayoutsPage() {
                                         ? "Total Completed Minutes"
                                         : "Session Minutes"}
                                       {adj.session_title && (
-                                        <span className="text-gray-500 font-normal ml-1">({adj.session_title})</span>
+                                        <span className="text-gray-600 font-medium ml-1">
+                                          ({adj.session_title}{adj.session_time ? ` · ${adj.session_time}` : ""})
+                                        </span>
                                       )}
                                     </div>
                                     <span className="text-gray-400 text-[10px]">

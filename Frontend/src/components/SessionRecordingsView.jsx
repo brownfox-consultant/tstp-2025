@@ -639,6 +639,7 @@ export default function SessionRecordingsView({ role = "" }) {
             allowClear
             showSearch
             placeholder="Subject"
+            disabled={!selectedCourseId}
             value={selectedCourseSubjectId}
             onChange={(val) => {
               setSelectedCourseSubjectId(val);
@@ -658,6 +659,7 @@ export default function SessionRecordingsView({ role = "" }) {
             allowClear
             showSearch
             placeholder="Topic"
+            disabled={!selectedCourseSubjectId}
             value={selectedTopicId}
             onChange={(val) => {
               setSelectedTopicId(val);
@@ -676,6 +678,7 @@ export default function SessionRecordingsView({ role = "" }) {
             allowClear
             showSearch
             placeholder="Subtopic"
+            disabled={!selectedTopicId}
             value={selectedSubtopicId}
             onChange={(val) => {
               setSelectedSubtopicId(val);

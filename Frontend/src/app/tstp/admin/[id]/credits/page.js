@@ -981,11 +981,15 @@ export default function AdminCreditsPage() {
       key: "session",
       render: (_, r) => (
         <div>
-          <div className="font-semibold text-gray-800">
+          {r.session_title && (
+            <div className="font-bold text-gray-900 text-xs">{r.session_title}</div>
+          )}
+          <div className={r.session_title ? "text-xs font-medium text-gray-700" : "font-semibold text-gray-800"}>
             {r.course_name} — {r.subject_name}
           </div>
           <div className="text-xs text-gray-500">
-            {dayjs(r.session_start_at).format("DD MMM YYYY, hh:mm A")}
+            {r.session_start_at ? dayjs(r.session_start_at).format("DD MMM YYYY, hh:mm A") : "—"}
+            {r.session_end_at ? ` – ${dayjs(r.session_end_at).format("hh:mm A")}` : ""}
           </div>
           <div className="flex items-center gap-1.5 mt-1">
             <Tag color={r.session_type === "GROUP" ? "purple" : "blue"} className="text-[11px] rounded-md m-0">
@@ -1133,8 +1137,15 @@ export default function AdminCreditsPage() {
               txt.toLowerCase().includes("attended duration") ||
               txt.toLowerCase().includes("session duration")));
 
+        const sessTitle = (r.session_title || r.session_details?.title || "").trim();
+        const showTitleLine =
+          sessTitle && !(txt || "").toLowerCase().includes(sessTitle.toLowerCase());
+
         return (
           <div className="space-y-1">
+            {showTitleLine && (
+              <div className="text-xs font-bold text-gray-900">{sessTitle}</div>
+            )}
             <div className="text-xs font-medium text-gray-800">{txt || "—"}</div>
             {isDurationAdj ? (
               <div className="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded px-2 py-0.5 inline-block font-medium">

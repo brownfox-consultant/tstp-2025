@@ -530,18 +530,11 @@ export default function LiveClassPanel({ session, role = "admin", onSessionUpdat
       }
     >
       {/* Top Header (only when rendering standalone card and there is content to display) */}
-      {!noCard && (statusBadge || (isOnline && session.status !== "CANCELLED" && session.status !== "MISSED")) && (
+      {!noCard && statusBadge && (
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {statusBadge}
           </div>
-
-          {isOnline && session.status !== "CANCELLED" && session.status !== "MISSED" && (
-            <span className="text-[11px] text-gray-600 inline-flex items-center gap-1.5 font-medium bg-white/90 px-2.5 py-0.5 rounded-full border border-gray-200 whitespace-nowrap flex-shrink-0">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block flex-shrink-0" />
-              This session is recorded
-            </span>
-          )}
         </div>
       )}
 

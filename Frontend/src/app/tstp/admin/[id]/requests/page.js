@@ -300,11 +300,15 @@ export default function AdminRequestsPage() {
       key: "session",
       render: (_, r) => (
         <div>
-          <div className="font-semibold text-gray-800">
+          {r.session_title && (
+            <div className="font-bold text-gray-900 text-xs">{r.session_title}</div>
+          )}
+          <div className={r.session_title ? "text-xs font-medium text-gray-700" : "font-semibold text-gray-800"}>
             {r.course_name} — {r.subject_name}
           </div>
           <div className="text-xs text-gray-500">
-            {dayjs(r.session_start_at).format("DD MMM YYYY, hh:mm A")}
+            {r.session_start_at ? dayjs(r.session_start_at).format("DD MMM YYYY, hh:mm A") : "—"}
+            {r.session_end_at ? ` – ${dayjs(r.session_end_at).format("hh:mm A")}` : ""}
           </div>
           <div className="flex items-center gap-1.5 mt-1">
             <Tag color={r.session_type === "GROUP" ? "purple" : "blue"} className="text-[11px] rounded-md m-0">
@@ -447,8 +451,15 @@ export default function AdminRequestsPage() {
         if (r.request_type === "GROUP_JOIN" && r.session_id) {
           return (
             <div className="text-xs text-gray-600">
+              {r.session_title && (
+                <div className="font-bold text-gray-900">{r.session_title}</div>
+              )}
               <div><span className="font-medium">Faculty:</span> {r.session_faculty_name}</div>
-              <div><span className="font-medium">Time:</span> {r.session_start_at ? dayjs(r.session_start_at).format("DD MMM, hh:mm A") : "—"}</div>
+              <div>
+                <span className="font-medium">Time:</span>{" "}
+                {r.session_start_at ? dayjs(r.session_start_at).format("DD MMM YYYY, hh:mm A") : "—"}
+                {r.session_end_at ? ` – ${dayjs(r.session_end_at).format("hh:mm A")}` : ""}
+              </div>
               <Tag color="cyan" className="rounded text-[10px] mt-1">{r.session_mode}</Tag>
             </div>
           );

@@ -64,6 +64,7 @@ import useSessionModuleControls from "@/hooks/useSessionModuleControls";
 import LiveClassPanel from "@/components/liveclass/LiveClassPanel";
 import SeriesDetailModal from "@/components/SeriesDetailModal";
 import RecurringSessionsGroupTable from "@/components/RecurringSessionsGroupTable";
+import SessionParticipantCredits from "@/components/SessionParticipantCredits";
 import { ENABLE_REQUEST_MODULE } from "@/app/constants/featureFlags";
 import { encodeSessionToken, decodeSessionToken } from "@/utils/secureSessionUrl";
 import {
@@ -890,8 +891,15 @@ export default function StudentSessionsClient({
         if (r.request_type === "GROUP_JOIN" && r.session_id) {
           return (
             <div className="text-xs text-gray-600">
+              {r.session_title && (
+                <div className="font-bold text-gray-900">{r.session_title}</div>
+              )}
               <div>Faculty: {r.session_faculty_name}</div>
-              <div>Time: {r.session_start_at ? dayjs(r.session_start_at).format("DD MMM, hh:mm A") : "—"}</div>
+              <div>
+                Time:{" "}
+                {r.session_start_at ? dayjs(r.session_start_at).format("DD MMM YYYY, hh:mm A") : "—"}
+                {r.session_end_at ? ` – ${dayjs(r.session_end_at).format("hh:mm A")}` : ""}
+              </div>
             </div>
           );
         }
@@ -1026,10 +1034,26 @@ export default function StudentSessionsClient({
                       )}
                     </div>
                     <div className="space-y-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-2.5 flex-wrap">
                         <h2 className="text-lg sm:text-xl font-bold text-gray-800 m-0">
                           {activeSession.title || activeSession.course_name || "Tutoring Session"}
                         </h2>
+                        <Tag
+                          color={
+                            activeSession.status === "COMPLETED"
+                              ? "success"
+                              : activeSession.status === "LIVE"
+                              ? "processing"
+                              : activeSession.status === "CANCELLED"
+                              ? "error"
+                              : activeSession.status === "MISSED"
+                              ? "default"
+                              : "warning"
+                          }
+                          className="rounded-lg font-semibold text-xs sm:text-[13px] px-3 py-1 m-0 capitalize"
+                        >
+                          {activeSession.status_display || activeSession.status}
+                        </Tag>
                       </div>
                       <div className="flex items-center gap-2 flex-wrap text-xs text-gray-500">
                         <span>
@@ -1084,42 +1108,21 @@ export default function StudentSessionsClient({
 
                 {/* Compact Info Strip: 4 neat columns in less vertical space */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {/* Tile 1: Status & Type */}
+                  {/* Tile 1: Session Type */}
                   <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100">
                     <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 text-sm">
                       <CheckCircleOutlined />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Status & Type</div>
-                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                        <Tag
-                          color={
-                            activeSession.status === "COMPLETED"
-                              ? "success"
-                              : activeSession.status === "LIVE"
-                              ? "processing"
-                              : activeSession.status === "CANCELLED"
-                              ? "error"
-                              : activeSession.status === "MISSED"
-                              ? "default"
-                              : "warning"
-                          }
-                          className="rounded-md font-semibold text-xs m-0 capitalize"
-                        >
-                          ● {activeSession.status_display || activeSession.status}
-                        </Tag>
+                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Session Type</div>
+                      <div className="text-xs font-bold text-gray-900 truncate">
+                        {(activeSession.session_type_display && activeSession.session_type_display.replace(/1:1/g, "1 on 1")) ||
+                          (activeSession.session_type === "GROUP" ? "Group Session" : "1 on 1 Session")}
                       </div>
-                      <div className="text-[11px] text-gray-500 truncate mt-1 flex items-center gap-1 font-medium">
-                        <span>
-                          {(activeSession.session_type_display && activeSession.session_type_display.replace(/1:1/g, "1 on 1")) ||
-                            (activeSession.session_type === "GROUP" ? "Group Session" : "1 on 1 Session")}
-                        </span>
-                        <span>•</span>
-                        <span className="font-semibold text-gray-700">
-                          {activeSession.completed_minutes !== null && activeSession.completed_minutes !== undefined
-                            ? `${activeSession.completed_minutes}m`
-                            : `${activeSession.scheduled_minutes || activeSession.duration_minutes || 60}m`}
-                        </span>
+                      <div className="text-[11px] text-gray-500 truncate mt-0.5 font-medium">
+                        {activeSession.completed_minutes !== null && activeSession.completed_minutes !== undefined
+                          ? `${activeSession.completed_minutes}m`
+                          : `${activeSession.scheduled_minutes || activeSession.duration_minutes || 60}m`}
                       </div>
                     </div>
                   </div>
@@ -1130,8 +1133,8 @@ export default function StudentSessionsClient({
                       <CalendarOutlined />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Date & Time</div>
-                      <div className="text-xs font-bold text-gray-800 truncate">
+                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Date & Time</div>
+                      <div className="text-xs font-bold text-gray-900 truncate">
                         {dayjs(activeSession.start_at).format("DD MMM YYYY")}
                       </div>
                       <div className="text-[11px] text-gray-500 truncate flex items-center gap-1 flex-wrap mt-0.5">
@@ -1150,8 +1153,8 @@ export default function StudentSessionsClient({
                       )}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Classroom Mode</div>
-                      <div className="text-xs font-bold text-gray-800 truncate">
+                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Classroom Mode</div>
+                      <div className="text-xs font-bold text-gray-900 truncate">
                         {activeSession.session_mode === "ONLINE" || activeSession.mode === "ONLINE"
                           ? "Online Class"
                           : "In-Person Classroom"}
@@ -1170,8 +1173,8 @@ export default function StudentSessionsClient({
                       <UserOutlined />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Faculty</div>
-                      <div className="text-xs font-bold text-gray-800 truncate">
+                      <div className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Faculty</div>
+                      <div className="text-xs font-bold text-gray-900 truncate">
                         {activeSession.faculty_name || "Assigned Faculty"}
                       </div>
                       <div className="text-[11px] text-gray-500 truncate">
@@ -1337,13 +1340,11 @@ export default function StudentSessionsClient({
                           <div>
                             <div className="font-semibold text-gray-800 text-sm">{p.student_name}</div>
                             <div className="text-xs text-gray-400">{p.student_email}</div>
-                            <div className="flex items-center gap-2 mt-2">
+                            <div className="mt-2">
                               <Tag color={p.status === "BOOKED" ? "success" : "default"} className="text-xs rounded-md">
                                 {p.status}
                               </Tag>
-                              <span className="text-xs text-gray-500">
-                                Charged: <strong>{p.credits_charged}</strong> credits
-                              </span>
+                              <SessionParticipantCredits participant={p} fallbackCharged={0} compact />
                             </div>
                           </div>
                         </div>
@@ -1375,9 +1376,10 @@ export default function StudentSessionsClient({
                         <div className="text-xs text-gray-500">
                           {activeSession.participants[0].student_email}
                         </div>
-                        <div className="text-xs text-gray-600 pt-1">
-                          Credits charged: <strong>{activeSession.participants[0].credits_charged ?? 60}</strong> credits
-                        </div>
+                        <SessionParticipantCredits
+                          participant={activeSession.participants[0]}
+                          fallbackCharged={60}
+                        />
                       </div>
                     </div>
                   ) : (

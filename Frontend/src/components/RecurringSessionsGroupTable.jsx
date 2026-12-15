@@ -10,14 +10,19 @@ import {
   EnvironmentOutlined,
   DownOutlined,
   RightOutlined,
+  CalendarOutlined,
+  ClockCircleOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
+  getSessionDayCategory,
   sortSessionsTodayUpcomingFirst,
   compareSessionsTodayUpcomingFirst,
   getSessionRowClassName,
   SESSION_TABLE_ROW_CLASS_OVERRIDES,
 } from "@/utils/sessionListUtils";
+
+const UPCOMING_WINDOW_DAYS = 2;
 
 const STATUS_TAG_COLOR = {
   SCHEDULED: "processing",
@@ -25,6 +30,71 @@ const STATUS_TAG_COLOR = {
   CANCELLED: "error",
   MISSED: "warning",
 };
+
+const FULL_DAY_MAP = {
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+  Sat: "Saturday",
+  Sun: "Sunday",
+};
+
+function expandWeekdayAbbreviations(str) {
+  return String(str || "").replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/g, (m) => FULL_DAY_MAP[m] || m);
+}
+
+function getInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/[\s_]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatCompactRepeatSchedule(rawPattern, timeRange) {
+  const cleaned = String(rawPattern || "")
+    .replace(/,\s*\d{1,2}:\d{2}\s*(?:AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(?:AM|PM)\s*$/i, "")
+    .trim();
+
+  let headline = cleaned || "Recurring";
+  let note = "";
+
+  if (/^Monthly \(Specific Dates\)\s*—\s*/i.test(cleaned)) {
+    const body = cleaned.replace(/^Monthly \(Specific Dates\)\s*—\s*/i, "").trim();
+    if (/,\s*last day in shorter months$/i.test(body)) {
+      const daysPart = body.replace(/,\s*last day in shorter months$/i, "").replace(/^On\s+/i, "").trim();
+      headline = `Monthly on ${daysPart}`;
+      note = "Last day in shorter months";
+    } else if (/,\s*skip missing days$/i.test(body)) {
+      const daysPart = body.replace(/,\s*skip missing days$/i, "").replace(/^On\s+/i, "").trim();
+      headline = `Monthly on ${daysPart}`;
+      note = "Skips missing dates";
+    } else {
+      const daysPart = body.replace(/^On\s+/i, "").replace(/\s+of every month$/i, "").trim();
+      headline = `Monthly on ${daysPart} of every month`;
+    }
+  } else if (/^Monthly \(Days of Week\)\s*—\s*/i.test(cleaned)) {
+    const body = cleaned.replace(/^Monthly \(Days of Week\)\s*—\s*/i, "").replace(/^On\s+/i, "").trim();
+    headline = `Monthly · ${expandWeekdayAbbreviations(body)}`;
+  } else if (/^Monthly\s*—\s*/i.test(cleaned)) {
+    const body = cleaned.replace(/^Monthly\s*—\s*/i, "").replace(/^On\s+/i, "").trim();
+    headline = `Monthly · ${body.charAt(0).toUpperCase()}${body.slice(1)}`;
+  } else if (/^Weekly\s*—\s*/i.test(cleaned)) {
+    const body = cleaned.replace(/^Weekly\s*—\s*/i, "").trim();
+    headline = expandWeekdayAbbreviations(body);
+  } else if (/^Daily\s*—\s*/i.test(cleaned)) {
+    headline = cleaned.replace(/^Daily\s*—\s*/i, "").trim();
+  }
+
+  return {
+    headline: timeRange ? `${headline} · ${timeRange}` : headline,
+    note,
+  };
+}
 
 export default function RecurringSessionsGroupTable({
   sessions = [],
@@ -73,13 +143,34 @@ export default function RecurringSessionsGroupTable({
       });
     }
 
+    const todayStart = dayjs().startOf("day");
     const result = [];
     for (const g of bySeries.values()) {
       g.occurrences = sortSessionsTodayUpcomingFirst(g.occurrences);
       const scheduledOccs = g.occurrences.filter((o) => o.status === "SCHEDULED");
       g.firstScheduled = scheduledOccs[0] || null;
       g.scheduledCount = scheduledOccs.length;
+      g.todayCount = g.occurrences.filter(
+        (o) => getSessionDayCategory(o) === "TODAY" && (o.status === "SCHEDULED" || o.status === "LIVE")
+      ).length;
+      g.liveElsewhereCount = g.occurrences.filter(
+        (o) => o.status === "LIVE" && getSessionDayCategory(o) !== "TODAY"
+      ).length;
+      g.upcomingCount = scheduledOccs.filter((o) => {
+        if (!o.start_at) return false;
+        const diffDays = dayjs(o.start_at).startOf("day").diff(todayStart, "day");
+        return diffDays >= 1 && diffDays <= UPCOMING_WINDOW_DAYS;
+      }).length;
+      g.futureScheduledCount = scheduledOccs.filter((o) => {
+        if (!o.start_at) return true;
+        const diffDays = dayjs(o.start_at).startOf("day").diff(todayStart, "day");
+        return diffDays < 0 || diffDays > UPCOMING_WINDOW_DAYS;
+      }).length;
+      g.hasToday = g.occurrences.some(
+        (o) => getSessionDayCategory(o) === "TODAY" && o.status !== "CANCELLED"
+      );
       g.completedCount = g.occurrences.filter((o) => o.status === "COMPLETED").length;
+      g.missedCount = g.occurrences.filter((o) => o.status === "MISSED").length;
       g.cancelledCount = g.occurrences.filter((o) => o.status === "CANCELLED").length;
       result.push(g);
     }
@@ -97,9 +188,9 @@ export default function RecurringSessionsGroupTable({
     {
       title: "#",
       key: "seq",
-      width: 90,
+      width: 85,
       render: (_, r) => (
-        <span className="text-sm font-bold text-gray-800 whitespace-nowrap">
+        <span className="text-xs font-medium text-gray-700 whitespace-nowrap">
           {r._sequence} of {r._total}
         </span>
       ),
@@ -108,7 +199,7 @@ export default function RecurringSessionsGroupTable({
       title: "Date & Time",
       key: "start_at",
       render: (_, r) => (
-        <span className="text-sm font-semibold text-gray-900">
+        <span className="text-xs font-medium text-gray-700">
           {dayjs(r.start_at).format("ddd, DD MMM YYYY · hh:mm A")} -{" "}
           {dayjs(r.end_at).format("hh:mm A")}
         </span>
@@ -125,7 +216,7 @@ export default function RecurringSessionsGroupTable({
       onFilter: (value, record) => record.mode === value,
       sorter: (a, b) => (a.mode || "").localeCompare(b.mode || ""),
       render: (_, r) => (
-        <span className="text-sm font-medium text-gray-800 inline-flex items-center gap-1.5">
+        <span className="text-xs font-medium text-gray-700 inline-flex items-center gap-1.5">
           {r.mode === "ONLINE" ? (
             <VideoCameraOutlined className="text-blue-500" />
           ) : (
@@ -156,7 +247,7 @@ export default function RecurringSessionsGroupTable({
               {st}
             </Tag>
             {st === "CANCELLED" && r?.cancel_reason ? (
-              <span className="text-xs font-medium text-gray-600 truncate max-w-[240px]" title={r.cancel_reason}>
+              <span className="text-xs font-medium text-gray-600 max-w-[260px] break-words">
                 {r.cancel_reason}
               </span>
             ) : null}
@@ -248,91 +339,136 @@ export default function RecurringSessionsGroupTable({
             }
           }
 
+          const repeatSchedule = formatCompactRepeatSchedule(
+            g.pattern_label || repeatPatternOnly,
+            timeRange
+          );
+
           const courseSubject =
             g.course_name && g.subject_name
-              ? `${g.course_name} - ${g.subject_name}`
+              ? `${g.course_name} · ${g.subject_name}`
               : g.course_name || g.subject_name || "";
           const normalizedTitle = (g.title || "").trim();
           const headingText = normalizedTitle || courseSubject || "Recurring Session";
 
-          const subParts = [];
-          if (
-            normalizedTitle &&
-            courseSubject &&
-            normalizedTitle.toLowerCase() !== courseSubject.toLowerCase()
-          ) {
-            subParts.push(courseSubject);
-          }
-          if (g.topic_name) {
-            subParts.push(`${g.topic_name}${g.subtopic_name ? ` / ${g.subtopic_name}` : ""}`);
-          }
-
-          const timeAndDurationText = [
-            timeRange || null,
-            durMins ? `${durMins} mins` : null,
-          ]
-            .filter(Boolean)
-            .join(" · ");
+          const topicSubtopic = g.topic_name
+            ? `${g.topic_name}${g.subtopic_name ? ` / ${g.subtopic_name}` : ""}`
+            : "";
 
           const dateRangeText =
             startStr && endStr
-              ? `${startStr} – ${endStr}`
+              ? `${startStr} → ${endStr}`
               : startStr
               ? `From ${startStr}`
               : "—";
 
+          const legendSegments = [
+            {
+              key: "completed",
+              label: "Completed",
+              count: g.completedCount,
+              barClass: "bg-emerald-500",
+              dotClass: "bg-emerald-500",
+            },
+            {
+              key: "today",
+              label: "Today",
+              count: g.todayCount,
+              barClass: "bg-amber-400",
+              dotClass: "bg-amber-400",
+            },
+            {
+              key: "live",
+              label: "Live",
+              count: g.liveElsewhereCount,
+              barClass: "bg-[#f59403]",
+              dotClass: "bg-[#f59403]",
+            },
+            {
+              key: "upcoming",
+              label: "Upcoming",
+              count: g.upcomingCount,
+              barClass: "bg-indigo-500",
+              dotClass: "bg-indigo-500",
+            },
+            {
+              key: "missed",
+              label: "Missed",
+              count: g.missedCount,
+              barClass: "bg-orange-500",
+              dotClass: "bg-orange-500",
+            },
+            {
+              key: "cancelled",
+              label: "Cancelled",
+              count: g.cancelledCount,
+              barClass: "bg-rose-500",
+              dotClass: "bg-rose-500",
+            },
+            {
+              key: "scheduled",
+              label: "Scheduled",
+              count: g.futureScheduledCount,
+              barClass: "bg-sky-500",
+              dotClass: "bg-sky-500",
+            },
+          ].filter((seg) => seg.count > 0);
+
+          const totalBarSlots = Math.max(
+            legendSegments.reduce((acc, seg) => acc + seg.count, 0),
+            1
+          );
+
+          const studentLabel = studentNames.length > 0 ? studentNames.join(", ") : "—";
+
           return (
             <div
               key={g.series_id}
-              className="rounded-xl border border-gray-200 bg-white overflow-hidden transition-colors hover:border-gray-300"
+              className={`rounded-xl border overflow-hidden transition-colors ${
+                g.hasToday
+                  ? "border-amber-300 bg-amber-50/20 hover:border-amber-400"
+                  : "border-gray-200 bg-white hover:border-gray-300"
+              }`}
             >
-              {/* Primary Card Header */}
-              <div className="px-5 py-4">
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                  <div className="flex items-start gap-3.5 min-w-0">
+              <div className="px-4 py-3.5 space-y-3">
+                {/* Top Header Row: Title, Course pill & Existing Action Buttons */}
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() => toggleExpand(g.series_id)}
-                      className="mt-0.5 w-8 h-8 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-700 shrink-0 transition-colors"
+                      className="mt-0.5 w-7 h-7 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 shrink-0 transition-colors"
                       title={isExpanded ? "Collapse sessions" : "Expand sessions"}
                     >
-                      {isExpanded ? <DownOutlined className="text-xs" /> : <RightOutlined className="text-xs" />}
+                      {isExpanded ? <DownOutlined className="text-[11px]" /> : <RightOutlined className="text-[11px]" />}
                     </button>
 
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-base font-bold text-gray-900 leading-snug">
-                        {headingText}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[15px] sm:text-base font-semibold text-gray-800 leading-snug">
+                          {headingText}
+                        </span>
+                        {normalizedTitle && courseSubject && normalizedTitle.toLowerCase() !== courseSubject.toLowerCase().replace(" · ", " - ") && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-medium">
+                            {courseSubject}
+                          </span>
+                        )}
+                        {g.hasToday && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold">
+                            Today
+                          </span>
+                        )}
                       </div>
-                      {subParts.length > 0 && (
-                        <div className="text-sm font-bold text-gray-800 leading-snug">
-                          {subParts.join(" · ")}
+                      {topicSubtopic && (
+                        <div className="text-[13px] text-gray-500 leading-snug">
+                          {topicSubtopic}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 pl-11 lg:pl-0">
-                    <div className="flex flex-wrap items-center gap-1.5 mr-1">
-                      {g.scheduledCount > 0 && (
-                        <Tag color="blue" className="m-0 font-semibold text-xs">
-                          {g.scheduledCount} Scheduled
-                        </Tag>
-                      )}
-                      {g.completedCount > 0 && (
-                        <Tag color="green" className="m-0 font-semibold text-xs">
-                          {g.completedCount} Completed
-                        </Tag>
-                      )}
-                      {g.cancelledCount > 0 && (
-                        <Tag color="red" className="m-0 font-semibold text-xs">
-                          {g.cancelledCount} Cancelled
-                        </Tag>
-                      )}
-                      <span className="text-xs font-semibold text-gray-700 ml-1">
-                        {g.occurrences.length} of {g.total} shown
-                      </span>
-                    </div>
-
+                  {/* Keep Existing Button UI */}
+                  <div className="flex flex-wrap items-center gap-2 lg:shrink-0 pl-10 lg:pl-0">
                     <Space size="small">
                       {onViewSeries && (
                         <Button
@@ -365,55 +501,105 @@ export default function RecurringSessionsGroupTable({
                     </Space>
                   </div>
                 </div>
-              </div>
 
-              {/* Clean Structured Details Grid */}
-              <div className="px-5 py-3.5 border-t border-gray-200 bg-gray-50/50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
-                <div>
-                  <div className="text-xs font-semibold text-gray-600">Repeat Schedule</div>
-                  <div className="text-sm font-bold text-gray-900 mt-0.5">
-                    {repeatPatternOnly || "Recurring"}
+                {/* Single Clean 4-Column Details Strip (Full Visible, No Ellipsis) */}
+                <div className="rounded-xl bg-gray-50/75 border border-gray-100 px-4 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-x-5 gap-y-3 items-start">
+                  <div className="lg:col-span-2">
+                    <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
+                      Format
+                    </div>
+                    <div className="text-[13px] font-medium text-gray-800 mt-1 flex items-center gap-1.5">
+                      {g.mode === "ONLINE" ? (
+                        <VideoCameraOutlined className="text-gray-400 shrink-0" />
+                      ) : (
+                        <EnvironmentOutlined className="text-gray-400 shrink-0" />
+                      )}
+                      <span>
+                        {g.session_type === "ONE_TO_ONE" ? "1 on 1" : "Group"} ·{" "}
+                        {g.mode === "ONLINE" ? "Online" : g.location || "Offline"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
+                      Faculty
+                    </div>
+                    <div className="text-[13px] font-medium text-gray-800 mt-1 flex items-start gap-2">
+                      <span className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                        {getInitials(g.faculty_name)}
+                      </span>
+                      <span className="break-words leading-snug pt-0.5">
+                        {g.faculty_name || "—"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
+                      {g.session_type === "ONE_TO_ONE" ? "Student" : "Students"}
+                    </div>
+                    <div className="text-[13px] font-medium text-gray-800 mt-1 flex items-start gap-2">
+                      <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                        {getInitials(studentNames[0])}
+                      </span>
+                      <span className="break-words leading-snug pt-0.5">
+                        {studentLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-4">
+                    <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
+                      Repeats
+                    </div>
+                    <div className="text-[13px] font-medium text-gray-800 mt-1 flex items-start gap-1.5">
+                      <ClockCircleOutlined className="text-gray-400 shrink-0 mt-1" />
+                      <span className="break-words leading-snug">
+                        {repeatSchedule.headline}
+                        {repeatSchedule.note ? ` (${repeatSchedule.note})` : ""}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <div>
-                  <div className="text-xs font-semibold text-gray-600">Time &amp; Duration</div>
-                  <div className="text-sm font-bold text-gray-900 mt-0.5">
-                    {timeAndDurationText || "—"}
+                {/* Single Full Continuous Progress Bar + Today/Missed/Upcoming Legend & Date Range */}
+                <div className="space-y-2 pt-0.5">
+                  <div className="h-2 w-full rounded-full overflow-hidden bg-gray-100 flex">
+                    {legendSegments.map((seg) => (
+                      <Tooltip key={seg.key} title={`${seg.count} ${seg.label}`}>
+                        <div
+                          className={`h-full transition-all ${seg.barClass}`}
+                          style={{ width: `${(seg.count / totalBarSlots) * 100}%` }}
+                        />
+                      </Tooltip>
+                    ))}
                   </div>
-                </div>
 
-                <div>
-                  <div className="text-xs font-semibold text-gray-600">Date Range</div>
-                  <div className="text-sm font-bold text-gray-900 mt-0.5">
-                    {dateRangeText}
-                  </div>
-                </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {legendSegments.map((seg) => (
+                        <span key={seg.key} className="inline-flex items-center gap-1.5 font-medium text-gray-700">
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${seg.dotClass}`} />
+                          <span>
+                            {seg.count} {seg.label}
+                          </span>
+                        </span>
+                      ))}
+                      <span className="text-gray-500 font-medium">
+                        {g.occurrences.length} of {g.total} sessions shown
+                      </span>
+                    </div>
 
-                <div>
-                  <div className="text-xs font-semibold text-gray-600">Session Type &amp; Mode</div>
-                  <div className="text-sm font-bold text-gray-900 mt-0.5">
-                    {g.session_type === "ONE_TO_ONE" ? "1 on 1 Session" : "Group Session"} ·{" "}
-                    {g.mode === "ONLINE" ? "Online" : `Offline${g.location ? ` (${g.location})` : ""}`}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-xs font-semibold text-gray-600">Faculty</div>
-                  <div className="text-sm font-bold text-gray-900 mt-0.5 truncate" title={g.faculty_name || ""}>
-                    {g.faculty_name || "—"}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-xs font-semibold text-gray-600">
-                    {g.session_type === "ONE_TO_ONE" ? "Student" : "Students"}
-                  </div>
-                  <div
-                    className="text-sm font-bold text-gray-900 mt-0.5 truncate"
-                    title={studentNames.join(", ")}
-                  >
-                    {studentNames.length > 0 ? studentNames.join(", ") : "—"}
+                    <div className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
+                      <CalendarOutlined className="text-gray-400" />
+                      <span>{dateRangeText}</span>
+                      {durMins ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-medium">
+                          {durMins} mins
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </div>

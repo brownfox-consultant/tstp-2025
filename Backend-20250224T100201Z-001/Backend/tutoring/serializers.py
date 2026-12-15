@@ -1,3 +1,4 @@
+import re
 from django.db import models
 from django.utils import timezone
 from rest_framework import serializers
@@ -8,6 +9,49 @@ from .constants import STUDENT_CANCEL_REFUND_HOURS
 from .models import CreditLedger, Session, SessionParticipant, SessionRefundRequest, SessionMinutesAdjustment
 
 
+def format_credit_ledger_description(obj, include_title=False):
+    """
+    Remove legacy raw Session IDs (e.g. 'Session #5', 'session 3') from stored
+    CreditLedger reason text and optionally prepend the session title.
+    """
+    raw_reason = (getattr(obj, 'reason', '') or '').strip()
+    sess = getattr(obj, 'session', None)
+    sess_title = (getattr(sess, 'title', '') or '').strip() if sess else ''
+
+    cs_label = ''
+    if sess and getattr(sess, 'course_subject', None):
+        course_name = getattr(getattr(sess.course_subject, 'course', None), 'name', '') or ''
+        subject_name = getattr(getattr(sess.course_subject, 'subject', None), 'name', '') or ''
+        if course_name and subject_name:
+            cs_label = f"{course_name} - {subject_name}"
+        else:
+            cs_label = course_name or subject_name
+
+    display_label = sess_title or cs_label or 'Session'
+    cleaned = raw_reason
+
+    if cleaned:
+        if sess and getattr(obj, 'session_id', None):
+            # Clean patterns like "cancelled one_to_one session 3" or "Session #5"
+            cleaned = re.sub(
+                rf'\b(?:one_to_one|group)\s+session\s+#?{obj.session_id}\b',
+                display_label if sess_title else 'session',
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            cleaned = re.sub(
+                rf'\b[Ss]ession\s+#?{obj.session_id}\b',
+                display_label,
+                cleaned,
+            )
+        # Fallback for orphaned "#<digits>" references
+        cleaned = re.sub(r'\b[Ss]ession\s+#\d+\b', display_label, cleaned)
+
+    if include_title and sess_title and sess_title.lower() not in (cleaned or '').lower():
+        return f"{sess_title} | {cleaned}" if cleaned else sess_title
+    return cleaned
+
+
 class CreditLedgerSerializer(models_serializer := serializers.ModelSerializer):
     created_by_name = serializers.CharField(source='created_by.name', read_only=True, default='')
     session_by_name = serializers.SerializerMethodField()
@@ -15,6 +59,7 @@ class CreditLedgerSerializer(models_serializer := serializers.ModelSerializer):
     cancellation_reason = serializers.SerializerMethodField()
     is_session_adjustment = serializers.SerializerMethodField()
     adjustment_status = serializers.SerializerMethodField()
+    session_title = serializers.CharField(source='session.title', read_only=True, default='', allow_null=True)
     session_details = serializers.SerializerMethodField()
     session_time = serializers.SerializerMethodField()
     running_balance = serializers.SerializerMethodField()
@@ -42,6 +87,7 @@ class CreditLedgerSerializer(models_serializer := serializers.ModelSerializer):
             'is_session_adjustment',
             'adjustment_status',
             'session_id',
+            'session_title',
             'session_details',
             'session_time',
             'running_balance',
@@ -50,6 +96,11 @@ class CreditLedgerSerializer(models_serializer := serializers.ModelSerializer):
             'session_by_name',
             'created_at',
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['reason'] = format_credit_ledger_description(instance, include_title=False)
+        return data
 
     def get_cancellation_reason(self, obj):
         # Only return cancellation reason if the session was actually cancelled
@@ -98,6 +149,7 @@ class CreditLedgerSerializer(models_serializer := serializers.ModelSerializer):
         sess = obj.session
         return {
             'id': sess.id,
+            'title': getattr(sess, 'title', '') or '',
             'session_type': sess.session_type,
             'status': sess.status,
             'start_at': sess.start_at,
@@ -146,6 +198,11 @@ class SessionParticipantSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source='student.name', read_only=True)
     student_email = serializers.CharField(source='student.email', read_only=True)
     credits_charged = serializers.SerializerMethodField()
+    initial_credits_charged = serializers.SerializerMethodField()
+    extra_credits_used = serializers.SerializerMethodField()
+    credits_refunded = serializers.SerializerMethodField()
+    net_credits_charged = serializers.SerializerMethodField()
+    session_credit_history = serializers.SerializerMethodField()
     student_balance = serializers.SerializerMethodField()
     is_one_to_one = serializers.SerializerMethodField()
 
@@ -160,8 +217,98 @@ class SessionParticipantSerializer(serializers.ModelSerializer):
             'is_one_to_one',
             'status',
             'credits_charged',
+            'initial_credits_charged',
+            'extra_credits_used',
+            'credits_refunded',
+            'net_credits_charged',
+            'session_credit_history',
             'created_at',
         ]
+
+    def _compute_credit_breakdown(self, obj):
+        cache_attr = '_cached_credit_breakdown'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+
+        ledger_map = self.context.get('session_ledger_map')
+        if ledger_map is not None:
+            entries = ledger_map.get(obj.student_id, [])
+        elif self.context.get('include_credit_breakdown'):
+            entries = list(
+                CreditLedger.objects.filter(
+                    student_id=obj.student_id,
+                    session_id=obj.session_id,
+                ).select_related(
+                    'session__course_subject__course',
+                    'session__course_subject__subject',
+                ).order_by('created_at', 'id')
+            )
+        else:
+            entries = None
+
+        if entries is None:
+            base = obj.credits_charged or 0
+            result = {
+                'initial_credits_charged': base,
+                'extra_credits_used': 0,
+                'credits_refunded': 0,
+                'net_credits_charged': base,
+                'session_credit_history': [],
+            }
+            setattr(obj, cache_attr, result)
+            return result
+
+        ordered = sorted(entries, key=lambda e: (e.created_at, e.id))
+        charge_entries = [e for e in ordered if e.amount < 0]
+        refund_entries = [e for e in ordered if e.amount > 0]
+
+        if charge_entries:
+            initial_charged = abs(charge_entries[0].amount)
+            extra_used = sum(abs(e.amount) for e in charge_entries[1:])
+        else:
+            initial_charged = obj.credits_charged or 0
+            extra_used = 0
+
+        refunded = sum(e.amount for e in refund_entries)
+        total_charged = initial_charged + extra_used
+        net_charged = max(0, total_charged - refunded)
+
+        history = [
+            {
+                'id': e.id,
+                'amount': e.amount,
+                'entry_type': e.entry_type,
+                'entry_type_display': e.get_entry_type_display(),
+                'reason': format_credit_ledger_description(e),
+                'created_at': e.created_at.isoformat() if e.created_at else None,
+            }
+            for e in ordered
+        ]
+
+        result = {
+            'initial_credits_charged': initial_charged,
+            'extra_credits_used': extra_used,
+            'credits_refunded': refunded,
+            'net_credits_charged': net_charged,
+            'session_credit_history': history,
+        }
+        setattr(obj, cache_attr, result)
+        return result
+
+    def get_initial_credits_charged(self, obj):
+        return self._compute_credit_breakdown(obj)['initial_credits_charged']
+
+    def get_extra_credits_used(self, obj):
+        return self._compute_credit_breakdown(obj)['extra_credits_used']
+
+    def get_credits_refunded(self, obj):
+        return self._compute_credit_breakdown(obj)['credits_refunded']
+
+    def get_net_credits_charged(self, obj):
+        return self._compute_credit_breakdown(obj)['net_credits_charged']
+
+    def get_session_credit_history(self, obj):
+        return self._compute_credit_breakdown(obj)['session_credit_history']
 
     def get_credits_charged(self, obj):
         if obj.credits_charged > 0:
@@ -347,10 +494,33 @@ class SessionSerializer(serializers.ModelSerializer):
             return obj.participants.count()
         return obj.participants.filter(status=SessionParticipant.BOOKED).count()
 
+    def _build_participant_context(self, obj):
+        ledger_map = None
+        prefetched = getattr(obj, '_prefetched_objects_cache', None) or {}
+        if 'credit_entries' in prefetched:
+            ledger_map = {}
+            for entry in prefetched['credit_entries']:
+                ledger_map.setdefault(entry.student_id, []).append(entry)
+        elif self.context.get('include_credit_breakdown'):
+            ledger_map = {}
+            for entry in CreditLedger.objects.filter(session_id=obj.id).select_related(
+                'session__course_subject__course',
+                'session__course_subject__subject',
+            ).order_by('created_at', 'id'):
+                ledger_map.setdefault(entry.student_id, []).append(entry)
+
+        ctx = {}
+        if ledger_map is not None:
+            ctx['session_ledger_map'] = ledger_map
+        if self.context.get('include_credit_breakdown'):
+            ctx['include_credit_breakdown'] = True
+        return ctx
+
     def get_participants(self, obj):
+        p_ctx = self._build_participant_context(obj)
         request = self.context.get('request')
         if not request or not request.user or not request.user.is_authenticated:
-            return SessionParticipantSerializer(obj.participants.all().select_related('student'), many=True).data
+            return SessionParticipantSerializer(obj.participants.all().select_related('student'), many=True, context=p_ctx).data
 
         user = request.user
         is_admin = getattr(user, 'is_superuser', False) or (
@@ -365,12 +535,12 @@ class SessionSerializer(serializers.ModelSerializer):
 
         # Admin and session faculty see full participant roster
         if is_admin or is_faculty:
-            return SessionParticipantSerializer(participants_qs, many=True).data
+            return SessionParticipantSerializer(participants_qs, many=True, context=p_ctx).data
 
         # Student only sees their own participation
         if getattr(user, 'role', None) and user.role.name == 'student':
             own = [p for p in participants_qs if p.student_id == user.id]
-            return SessionParticipantSerializer(own, many=True).data
+            return SessionParticipantSerializer(own, many=True, context=p_ctx).data
 
         # Parent only sees their children's participations
         if getattr(user, 'role', None) and user.role.name == 'parent':
@@ -380,7 +550,7 @@ class SessionSerializer(serializers.ModelSerializer):
                 Q(father=user) | Q(mother=user)
             ).values_list('student_id', flat=True))
             own = [p for p in participants_qs if p.student_id in child_ids]
-            return SessionParticipantSerializer(own, many=True).data
+            return SessionParticipantSerializer(own, many=True, context=p_ctx).data
 
         return []
 
@@ -536,6 +706,7 @@ class SessionRequestSerializer(serializers.ModelSerializer):
     subtopic_name = serializers.CharField(source='subtopic.name', read_only=True, default='')
     session_title = serializers.CharField(source='session.title', read_only=True, default='', allow_null=True)
     session_start_at = serializers.DateTimeField(source='session.start_at', read_only=True, allow_null=True)
+    session_end_at = serializers.DateTimeField(source='session.end_at', read_only=True, allow_null=True)
     session_mode = serializers.CharField(source='session.mode', read_only=True, allow_null=True)
     session_faculty_name = serializers.CharField(source='session.faculty.name', read_only=True, allow_null=True)
     decided_by_name = serializers.CharField(source='decided_by.name', read_only=True, default='', allow_null=True)
@@ -560,6 +731,7 @@ class SessionRequestSerializer(serializers.ModelSerializer):
             'session_id',
             'session_title',
             'session_start_at',
+            'session_end_at',
             'session_mode',
             'session_faculty_name',
             'note',

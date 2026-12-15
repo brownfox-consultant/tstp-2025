@@ -1386,9 +1386,50 @@ class SessionAttendanceLogView(APIView):
             return Response({"error_code": NOT_FOUND, "detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
 
         from liveclass.models import SessionAttendanceEvent, ParticipantAttendance, AttendanceAuditLog
-        events = SessionAttendanceEvent.objects.filter(session=session).order_by('zoom_event_time', 'id')
+        events = list(SessionAttendanceEvent.objects.filter(session=session).order_by('zoom_event_time', 'id'))
         attendances = ParticipantAttendance.objects.filter(session=session).select_related('user')
         audit_logs = AttendanceAuditLog.objects.filter(session=session).select_related('actor', 'target_user').order_by('-created_at')
+
+        # Collapse consecutive duplicate JOINED entries (e.g. legacy portal click + Zoom webhook) for clean display
+        filtered_events = []
+        active_joined_users = set()
+        for e in events:
+            uid_key = e.user_id or (e.zoom_participant_id or e.email or e.user_name)
+            if e.event_type == SessionAttendanceEvent.EVENT_JOINED:
+                if uid_key and uid_key in active_joined_users:
+                    if e.zoom_participant_id:
+                        # Replace older portal placeholder for this user with authoritative Zoom JOINED event
+                        for idx in range(len(filtered_events) - 1, -1, -1):
+                            prev_evt = filtered_events[idx]
+                            prev_key = prev_evt.user_id or (
+                                prev_evt.zoom_participant_id or prev_evt.email or prev_evt.user_name
+                            )
+                            if prev_key == uid_key and prev_evt.event_type == SessionAttendanceEvent.EVENT_JOINED:
+                                is_prev_portal = (
+                                    not prev_evt.zoom_participant_id
+                                    and (
+                                        prev_evt.raw_payload is None
+                                        or (
+                                            isinstance(prev_evt.raw_payload, dict)
+                                            and prev_evt.raw_payload.get("source") == "portal_click"
+                                        )
+                                    )
+                                )
+                                if is_prev_portal:
+                                    filtered_events[idx] = e
+                                break
+                    continue
+                if uid_key:
+                    active_joined_users.add(uid_key)
+                filtered_events.append(e)
+            elif e.event_type in (SessionAttendanceEvent.EVENT_LEFT, SessionAttendanceEvent.EVENT_ENDED):
+                if e.event_type == SessionAttendanceEvent.EVENT_ENDED:
+                    active_joined_users.clear()
+                elif uid_key:
+                    active_joined_users.discard(uid_key)
+                filtered_events.append(e)
+            else:
+                filtered_events.append(e)
 
         events_data = [{
             "id": e.id,
@@ -1401,7 +1442,7 @@ class SessionAttendanceLogView(APIView):
             "zoom_participant_id": e.zoom_participant_id,
             "is_unidentified": e.is_unidentified,
             "unidentified_reason": e.unidentified_reason,
-        } for e in events]
+        } for e in filtered_events]
 
         attendances_data = [{
             "user_id": a.user_id,

@@ -340,7 +340,11 @@ export default function StudentAvailabilitySlotViewer({
                   <CalendarOutlined className="text-purple-600 flex-shrink-0" />
                   <span className="font-semibold">Scheduled Class:</span>
                   <span>{s.start_time} – {s.end_time}</span>
-                  <span className="text-gray-500 font-medium truncate">({s.title})</span>
+                  {(s.title || s.course_name) && (
+                    <span className="text-gray-500 font-medium truncate">
+                      ({s.title || `${s.course_name}${s.subject_name ? ` — ${s.subject_name}` : ""}`})
+                    </span>
+                  )}
                 </div>
               ))}
             </div>

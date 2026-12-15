@@ -18,6 +18,7 @@ from sTest.utils import CustomPageNumberPagination
 from user_manager.models import User, StudentMetadata
 from .models import CreditLedger, Session, SessionParticipant, SessionRequest, SessionRefundRequest, SessionMinutesAdjustment
 from .serializers import (
+    format_credit_ledger_description,
     CreditLedgerSerializer,
     AdjustCreditsSerializer,
     StudentCreditSummarySerializer,
@@ -594,7 +595,7 @@ class AdminStudentsCreditsBulkExportView(APIView):
                     ws.append([
                         created_str,
                         session_time_str,
-                        item.reason or "—",
+                        format_credit_ledger_description(item, include_title=True) or "—",
                         cancel_reason,
                         t_label,
                         session_by,
@@ -810,7 +811,7 @@ class AdminStudentLedgerView(APIView):
                     ws.append([
                         created_str,
                         session_time_str,
-                        item.reason or "—",
+                        format_credit_ledger_description(item, include_title=True) or "—",
                         cancel_reason,
                         t_label,
                         session_by,
@@ -912,7 +913,7 @@ class AdminStudentLedgerView(APIView):
                 writer.writerow([
                     created_str,
                     session_time_str,
-                    item.reason or "—",
+                    format_credit_ledger_description(item, include_title=True) or "—",
                     cancel_reason,
                     t_label,
                     session_by,
@@ -1235,7 +1236,7 @@ class SessionListCreateView(APIView):
             'faculty',
             'created_by',
             'cancelled_by'
-        ).prefetch_related('participants__student')
+        ).prefetch_related('participants__student', 'credit_entries')
 
         children_ids = []
         if is_admin_user(user):
@@ -1621,7 +1622,7 @@ class SessionDetailView(APIView):
                 'faculty',
                 'created_by',
                 'cancelled_by'
-            ).prefetch_related('participants__student').get(id=session_id)
+            ).prefetch_related('participants__student', 'credit_entries').get(id=session_id)
         except Session.DoesNotExist:
             return None
 
@@ -1666,7 +1667,7 @@ class SessionDetailView(APIView):
             except Exception as z_err:
                 logger.debug(f"Error checking Zoom meeting end for session #{session.id}: {z_err}")
 
-        serializer = SessionSerializer(session, context={'request': request})
+        serializer = SessionSerializer(session, context={'request': request, 'include_credit_breakdown': True})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
@@ -2651,7 +2652,7 @@ class TutoringCalendarView(APIView):
             'faculty',
             'created_by',
             'cancelled_by'
-        ).prefetch_related('participants__student')
+        ).prefetch_related('participants__student', 'credit_entries')
 
         children_ids = []
         if is_admin_user(user):
@@ -3272,7 +3273,7 @@ class SessionAdjustMinutesView(APIView):
             )
             return Response({
                 "message": "Session minutes adjusted successfully.",
-                "session": SessionSerializer(session, context={'request': request}).data,
+                "session": SessionSerializer(session, context={'request': request, 'include_credit_breakdown': True}).data,
                 "history": SessionMinutesAdjustmentSerializer(session.minutes_adjustments.all(), many=True).data
             }, status=status.HTTP_200_OK)
         except Exception as e:
@@ -3349,7 +3350,7 @@ class SessionReconcileZoomView(APIView):
             )
             return Response({
                 "message": "Zoom session duration reconciled successfully.",
-                "session": SessionSerializer(reconciled, context={'request': request}).data,
+                "session": SessionSerializer(reconciled, context={'request': request, 'include_credit_breakdown': True}).data,
                 "history": SessionMinutesAdjustmentSerializer(reconciled.minutes_adjustments.all(), many=True).data
             }, status=status.HTTP_200_OK)
         except Exception as e:

@@ -1,5 +1,6 @@
 import re
 from decimal import Decimal
+from django.utils import timezone
 from rest_framework import serializers
 from user_manager.models import User
 from .models import (
@@ -39,10 +40,24 @@ class FacultyPayoutRateSerializer(serializers.ModelSerializer):
         return value
 
 
+def _format_payout_session_time(session, include_date=False):
+    if not session or not getattr(session, 'start_at', None):
+        return None
+    tz = timezone.get_current_timezone()
+    local_start = timezone.localtime(session.start_at, tz)
+    if getattr(session, 'end_at', None):
+        local_end = timezone.localtime(session.end_at, tz)
+        if include_date:
+            return f"{local_start.strftime('%d %b %Y')}, {local_start.strftime('%I:%M %p')} - {local_end.strftime('%I:%M %p')}"
+        return f"{local_start.strftime('%I:%M %p')} - {local_end.strftime('%I:%M %p')}"
+    return local_start.strftime('%d %b %Y, %I:%M %p') if include_date else local_start.strftime('%I:%M %p')
+
+
 class FacultyPayoutAdjustmentSerializer(serializers.ModelSerializer):
     adjusted_by_name = serializers.CharField(source='adjusted_by.name', read_only=True, default='')
     adjusted_by_email = serializers.CharField(source='adjusted_by.email', read_only=True, default='')
     session_title = serializers.SerializerMethodField()
+    session_time = serializers.SerializerMethodField()
 
     class Meta:
         model = FacultyPayoutAdjustment
@@ -51,6 +66,7 @@ class FacultyPayoutAdjustmentSerializer(serializers.ModelSerializer):
             'payout_id',
             'session_id',
             'session_title',
+            'session_time',
             'adjustment_type',
             'previous_minutes',
             'updated_minutes',
@@ -65,16 +81,26 @@ class FacultyPayoutAdjustmentSerializer(serializers.ModelSerializer):
 
     def get_session_title(self, obj):
         if obj.session:
-            course = getattr(obj.session.course_subject, 'course', None)
-            course_name = getattr(course, 'name', '') if course else ''
-            date_str = obj.session.start_at.strftime('%Y-%m-%d') if obj.session.start_at else ''
-            return f"{obj.session.session_type} ({course_name}) on {date_str}"
+            title = (getattr(obj.session, 'title', '') or '').strip()
+            if title:
+                return title
+            cs = getattr(obj.session, 'course_subject', None)
+            course_name = getattr(getattr(cs, 'course', None), 'name', '') if cs else ''
+            subject_name = getattr(getattr(cs, 'subject', None), 'name', '') if cs else ''
+            if course_name and subject_name:
+                return f"{course_name} - {subject_name}"
+            return course_name or subject_name or obj.session.session_type
         return None
+
+    def get_session_time(self, obj):
+        return _format_payout_session_time(obj.session, include_date=True)
 
 
 class FacultyPayoutLineSerializer(serializers.ModelSerializer):
     is_duration_adjusted = serializers.SerializerMethodField()
     scheduled_minutes = serializers.SerializerMethodField()
+    session_title = serializers.SerializerMethodField()
+    session_time = serializers.SerializerMethodField()
 
     class Meta:
         model = FacultyPayoutLine
@@ -82,7 +108,9 @@ class FacultyPayoutLineSerializer(serializers.ModelSerializer):
             'id',
             'line_type',
             'session',
+            'session_title',
             'session_date',
+            'session_time',
             'course_subject_name',
             'session_type',
             'minutes',
@@ -95,6 +123,14 @@ class FacultyPayoutLineSerializer(serializers.ModelSerializer):
             'notes',
             'created_at',
         ]
+
+    def get_session_title(self, obj):
+        if obj.session:
+            return (getattr(obj.session, 'title', '') or '').strip()
+        return ''
+
+    def get_session_time(self, obj):
+        return _format_payout_session_time(obj.session, include_date=False)
 
     def get_is_duration_adjusted(self, obj):
         if obj.session:

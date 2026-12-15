@@ -241,8 +241,15 @@ export default function CreditLedgerView({ subtitle = "View tutoring credit bala
               txt.toLowerCase().includes("attended duration") ||
               txt.toLowerCase().includes("session duration")));
 
+        const sessTitle = (r.session_title || r.session_details?.title || "").trim();
+        const showTitleLine =
+          sessTitle && !(txt || "").toLowerCase().includes(sessTitle.toLowerCase());
+
         return (
           <div className="space-y-1">
+            {showTitleLine && (
+              <div className="text-xs font-bold text-gray-900">{sessTitle}</div>
+            )}
             <div className="text-xs font-medium text-gray-800">{txt || "—"}</div>
             {isDurationAdj ? (
               <div className="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded px-2 py-0.5 inline-block font-medium">

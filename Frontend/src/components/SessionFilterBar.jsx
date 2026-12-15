@@ -377,6 +377,7 @@ export default function SessionFilterBar({
               allowClear
               showSearch
               placeholder="Subject"
+              disabled={!courseId}
               value={courseSubjectId}
               onChange={onCourseSubjectChange}
               options={subjectOptions}
@@ -390,6 +391,7 @@ export default function SessionFilterBar({
               allowClear
               showSearch
               placeholder="Topic"
+              disabled={!courseSubjectId}
               value={topicId}
               onChange={onTopicChange}
               options={topicOptions}
@@ -403,6 +405,7 @@ export default function SessionFilterBar({
               allowClear
               showSearch
               placeholder="Subtopic"
+              disabled={!topicId}
               value={subtopicId}
               onChange={onSubtopicChange}
               options={subtopicOptions}

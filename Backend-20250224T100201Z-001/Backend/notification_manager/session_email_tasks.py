@@ -160,8 +160,12 @@ def dispatch_session_event_task(event_type, event_id, actor_id=None, session_id=
         portal_link = get_deep_link(recip_role, recip_user.id if recip_user else None)
         location_label, location_block = get_location_details(session, recip_role)
 
-        # Do not expose internal session IDs in emails
-        session_id_row = ""
+        # Show Session Title (without exposing internal session IDs)
+        sess_title = (getattr(session, 'title', '') or '').strip() if session else ''
+        if sess_title:
+            session_id_row = f'<tr><td class="label">Session Title:</td><td class="val">{html.escape(sess_title)}</td></tr>'
+        else:
+            session_id_row = ""
 
         # Intro line & credit block
         credits_charged = r.get("credits_charged", 0)
