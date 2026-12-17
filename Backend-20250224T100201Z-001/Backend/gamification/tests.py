@@ -326,30 +326,28 @@ def test_full_length_best_score_idempotency_premature_and_exit_guards(stars_env)
     assert award_full_length(premature_sub.id) is None
     assert balance(stars_env["student"]) == 0
 
-    # 2. Exited mid-exam submission must NOT award
-    exited_sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1, exited=True)
-    assert award_full_length(exited_sub.id) is None
-    assert balance(stars_env["student"]) == 0
-
-    # 3. Attempt 1: 450 + 460 = 910 (tier 801-1000 => 100 stars)
-    sub1 = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=0, math_s2=1)
-    entry1 = award_full_length(sub1.id)
-    assert entry1 is not None
-    assert entry1.stars == 100
-    assert entry1.score == 910
-    assert entry1.rule_label == "Full Length 801-1000"
+    # 2. Exited mid-exam submission awards based on its achieved score (910 => 100 stars, NO completion bonus)
+    exited_sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=0, math_s2=1, exited=True)
+    entry_exit = award_full_length(exited_sub.id)
+    assert entry_exit is not None
+    assert entry_exit.stars == 100
+    assert entry_exit.score == 910
+    assert entry_exit.rule_label == "Full Length 801-1000"
     assert balance(stars_env["student"]) == 100
 
     # Double call is a no-op
-    assert award_full_length(sub1.id) is None
+    assert award_full_length(exited_sub.id) is None
     assert balance(stars_env["student"]) == 100
 
-    # 4. Attempt 2 with same or lower score => 0 delta
-    sub2 = _create_completed_fl_submission(stars_env, test, eng_s1=0, eng_s2=0, math_s1=0, math_s2=0)
-    assert award_full_length(sub2.id) is None
-    assert balance(stars_env["student"]) == 100
+    # 3. Completed submission on same tier => 0 score delta + 100 one-time completion bonus = 200
+    sub_same = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=0, math_s2=1)
+    entry_bonus = award_full_length(sub_same.id)
+    assert entry_bonus is not None
+    assert entry_bonus.stars == 100
+    assert entry_bonus.rule_label == "Full Length Completion Bonus"
+    assert balance(stars_env["student"]) == 200
 
-    # 5. Attempt 3 with higher tier: 620 + 740 = 1360 (tier 1301-1400 => 400 stars, delta = 300)
+    # 4. Higher tier retake: 620 + 740 = 1360 (tier 1301-1400 => 400 score stars, delta = +300; no duplicate bonus)
     sub3 = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1)
     entry3 = award_full_length(sub3.id)
     assert entry3 is not None
@@ -357,9 +355,26 @@ def test_full_length_best_score_idempotency_premature_and_exit_guards(stars_env)
     assert entry3.stars_before_cap == 300
     assert entry3.score == 1360
     assert entry3.rule_label == "Full Length 1301-1400"
-    assert balance(stars_env["student"]) == 400
+    assert balance(stars_env["student"]) == 500
 
-    # 6. PRACTICE, ASSIGNMENT, and sectional tests earn 0 stars
+    # 5. Lower tier retake: 200 + 200 = 400 (tier 0-800 => 0 score stars, deducts -400; 100 bonus stays)
+    sub_lower = _create_completed_fl_submission(stars_env, test, eng_s1=0, eng_s2=0, math_s1=0, math_s2=0)
+    entry_lower = award_full_length(sub_lower.id)
+    assert entry_lower is not None
+    assert entry_lower.entry_type == StarLedgerEntry.ADJUSTMENT
+    assert entry_lower.stars == -400
+    assert entry_lower.stars_before_cap == -400
+    assert entry_lower.score == 400
+    assert balance(stars_env["student"]) == 100
+
+    # 6. Subsequent attempt scoring 910 again => +100 score stars (still no duplicate bonus) => 200
+    sub_reup = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=0, math_s2=1)
+    entry_reup = award_full_length(sub_reup.id)
+    assert entry_reup is not None
+    assert entry_reup.stars == 100
+    assert balance(stars_env["student"]) == 200
+
+    # 7. PRACTICE, ASSIGNMENT, and sectional tests earn 0 stars
     prac_assigned = _create_fl_test(stars_env, test_type=ExamTest.PRACTICE, name="Assigned Prac")
     sub_p = _create_completed_fl_submission(stars_env, prac_assigned, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1)
     assert award_full_length(sub_p.id) is None
@@ -383,7 +398,7 @@ def test_hooks_skip_section_awards_and_exit_test_does_not(stars_env):
     client.force_authenticate(user=stars_env["student"])
     test = _create_fl_test(stars_env)
 
-    # Check exit-test endpoint gives 0 stars (no emails sent)
+    # Check exit-test endpoint awards based on score achieved before exiting (910 => 100 stars)
     now = timezone.now()
     sub_exit = ExamSubmission.objects.create(
         test=test,
@@ -392,6 +407,19 @@ def test_hooks_skip_section_awards_and_exit_test_does_not(stars_env):
         expiration_date=now + timezone.timedelta(days=2),
         status=ExamSubmission.IN_PROGRESS,
     )
+    res_exit = Result.objects.create(test_submission=sub_exit, correct_answer_count=2, incorrect_answer_count=0)
+    # Answer 1st English sec1 & 1st Math sec2 correctly -> 450 + 460 = 910 => 100 score stars (no completion bonus on exit)
+    QuestionAnswer.objects.create(result=res_exit, course_subject=stars_env["sat_eng"], section_id=1, question_id=stars_env["eng_fl_qs"][0].id, is_correct=True, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False)
+    QuestionAnswer.objects.create(result=res_exit, course_subject=stars_env["sat_math"], section_id=2, question_id=stars_env["math_fl_qs"][2].id, is_correct=True, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False)
+    ExamNavHistory.objects.create(
+        student=stars_env["student"],
+        test_submission=sub_exit,
+        action_type="EXIT",
+        time_spent_on_previous_question=0,
+        current_question_index=0,
+        total_questions_in_section=2,
+    )
+
     with patch("test_manager.views.send_test_completion_email.delay"), patch(
         "test_manager.views.mark_notification_as_read.delay"
     ):
@@ -401,9 +429,10 @@ def test_hooks_skip_section_awards_and_exit_test_does_not(stars_env):
             format="json",
         )
     assert resp_exit.status_code == 200
-    assert balance(stars_env["student"]) == 0
+    award_full_length(sub_exit.id)
+    assert balance(stars_env["student"]) == 100
 
-    # Check normal skip-section on last section enqueues/awards via on_commit cleanly
+    # Check normal skip-section on last section awards delta (1360 => 400 tier => +300 delta, total 400)
     sub_finish = ExamSubmission.objects.create(
         test=test,
         student=stars_env["student"],
@@ -440,11 +469,11 @@ def test_hooks_skip_section_awards_and_exit_test_does_not(stars_env):
         )
     assert resp_done.status_code == 200
     assert resp_done.data["completed"] is True
-    # Eager + capture on_commit
+    # Eager + capture on_commit: +300 score upgrade + 100 completion bonus = +400 on sub_finish (total 500)
     award_full_length(sub_finish.id)
-    assert balance(stars_env["student"]) == 400
+    assert balance(stars_env["student"]) == 500
 
-    # ResultViewSet.get_details returns exact same total_score (1360) and award-status reports 400
+    # ResultViewSet.get_details returns exact same total_score (1360) and award-status reports 400 (+300 score + 100 bonus)
     r_details = client.get(f"/api/result/details/?test_submission_id={sub_finish.id}")
     assert r_details.status_code == 200
     assert r_details.json()["total_score"] == 1360
@@ -774,12 +803,12 @@ def test_backfill_command_dry_run_and_idempotent(stars_env):
     out_apply = StringIO()
     call_command("backfill_stars", stdout=out_apply)
     assert "APPLIED" in out_apply.getvalue()
-    assert balance(stars_env["student"]) == 400
+    assert balance(stars_env["student"]) == 500
 
     # Running twice is idempotent
     out_apply_2 = StringIO()
     call_command("backfill_stars", stdout=out_apply_2)
-    assert balance(stars_env["student"]) == 400
+    assert balance(stars_env["student"]) == 500
 
 
 @pytest.mark.django_db
@@ -908,7 +937,7 @@ def test_three_categories_classification_proportional_tiers_and_normalization(st
     sec_400.save()
     assert classify_full_length_test(s400_test) == FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION
 
-    # 0 correct => score 200 => stays 200 => 0 stars
+    # 0 correct => score 200 => 0 score stars + 100 one-time completion bonus
     sub_400_zero = ExamSubmission.objects.create(
         test=s400_test,
         student=student,
@@ -932,7 +961,10 @@ def test_three_categories_classification_proportional_tiers_and_normalization(st
             is_marked_for_review=False,
         )
     SectionStats.objects.create(result=res_400_z, course_subject=s400_eng, section_id=1, total_questions=2)
-    assert award_full_length(sub_400_zero.id) is None
+    entry_400_z = award_full_length(sub_400_zero.id)
+    assert entry_400_z is not None
+    assert entry_400_z.stars == 100
+    assert entry_400_z.rule_label == "Full Length Completion Bonus"
 
     # 2/2 correct => raw score 320 (max for 2 questions with sec2=0) => normalized to 400 => 125 stars
     sub_400_full = ExamSubmission.objects.create(
@@ -1060,6 +1092,46 @@ def test_three_categories_classification_proportional_tiers_and_normalization(st
     assert entry_b.stars == 500  # Normalized to 1600 -> 1501-1600 tier
     assert entry_b.rule_label == "Full Length 1501-1600"
     assert "Normalized score: 1600/1600" in entry_b.reason
+
+    # Verify all 3 categories received separate 100-star completion bonus entries:
+    # ss_test: 150 + 100 = 250; s400_test: 100 (on zero) + 125 (on full) = 225; b_test: 500 + 100 = 600
+    assert balance(student) == 250 + 225 + 600
+    assert (
+        StarLedgerEntry.objects.filter(
+            student=student, idempotency_key__startswith=f"FL_BONUS:{student.id}:"
+        ).count()
+        == 3
+    )
+
+    # Another student completing b_test also earns their own independent 100-star completion bonus
+    other_sub_b = ExamSubmission.objects.create(
+        test=b_test,
+        student=stars_env["other_student"],
+        assigned_date=now,
+        expiration_date=now + timezone.timedelta(days=2),
+        completion_date=now,
+        status=ExamSubmission.COMPLETED,
+    )
+    res_other_b = Result.objects.create(test_submission=other_sub_b, correct_answer_count=0, incorrect_answer_count=4)
+    for cs_obj, qs_list in ((b_eng, b_eng_qs), (b_math, b_math_qs)):
+        for q in qs_list:
+            QuestionAnswer.objects.create(
+                result=res_other_b,
+                course_subject=cs_obj,
+                section_id=1,
+                question_id=q.id,
+                is_correct=False,
+                is_skipped=False,
+                time_taken=5,
+                times_visited=1,
+                first_time_taken=5,
+                is_marked_for_review=False,
+            )
+        SectionStats.objects.create(result=res_other_b, course_subject=cs_obj, section_id=1, total_questions=2)
+    other_bonus = award_full_length(other_sub_b.id)
+    assert other_bonus is not None
+    assert other_bonus.stars == 100
+    assert balance(stars_env["other_student"]) == 100
 
 
 @pytest.mark.django_db

@@ -28,6 +28,7 @@ from .models import (
 
 
 MILESTONE_TARGETS = [500, 1000, 2500, 5000]
+FULL_LENGTH_COMPLETION_BONUS = 100
 
 FULL_LENGTH_CATEGORY_ORDER = [
     FullLengthStarRange.BOTH_SUBJECTS,
@@ -269,6 +270,7 @@ def build_rules_summary(settings_obj=None):
 
     return {
         "max_stars": settings_obj.max_stars,
+        "full_length_completion_bonus": FULL_LENGTH_COMPLETION_BONUS,
         "practice_min_questions": settings_obj.practice_min_questions,
         "excluded_course_ids": excluded_ids,
         "excluded_courses": excluded_courses,
@@ -360,15 +362,14 @@ def _was_exited_mid_exam(test_submission):
 def _is_full_length_truly_complete(test_submission):
     """
     Guard against premature TestSubmission.COMPLETED after Module 1.
-    Requires EXAM, non-sectional, status COMPLETED, not exited mid-exam,
+    Requires EXAM, non-sectional, status COMPLETED,
     and every Section sub-section must have SectionStats or all its QuestionAnswers.
+    Mid-exam exits via exit_test also populate SectionStats for all sub-sections.
     """
     test = test_submission.test
     if test.test_type != Test.EXAM or test.is_sectional_test:
         return False
     if test_submission.status != TestSubmission.COMPLETED:
-        return False
-    if _was_exited_mid_exam(test_submission):
         return False
 
     result = getattr(test_submission, "result", None)
@@ -414,10 +415,50 @@ def _is_full_length_truly_complete(test_submission):
     return True
 
 
+def _award_full_length_completion_bonus(student, submission, category, raw_score, settings_obj):
+    """
+    Award a one-time 100-star completion bonus per student + Full Length Test,
+    handled separately from score-based stars to prevent duplicate awards.
+    Applies to all Full Length categories upon successful completion (not mid-exit).
+    """
+    if _was_exited_mid_exam(submission):
+        return None
+
+    bonus_idem_key = f"FL_BONUS:{student.id}:{submission.test_id}"
+    if StarLedgerEntry.objects.filter(idempotency_key=bonus_idem_key).exists():
+        return None
+
+    current_bal = balance(student)
+    headroom = max(0, settings_obj.max_stars - current_bal)
+    awarded = min(FULL_LENGTH_COMPLETION_BONUS, headroom)
+    if awarded <= 0:
+        return None
+
+    cat_label = FULL_LENGTH_CATEGORY_LABELS.get(category, category)
+    try:
+        return StarLedgerEntry.objects.create(
+            student=student,
+            entry_type=StarLedgerEntry.EARN,
+            source_type=StarLedgerEntry.FULL_LENGTH,
+            stars=awarded,
+            stars_before_cap=FULL_LENGTH_COMPLETION_BONUS,
+            test=submission.test,
+            test_submission=submission,
+            score=raw_score,
+            rule_label="Full Length Completion Bonus",
+            idempotency_key=bonus_idem_key,
+            reason=f"Completion bonus ({cat_label})",
+        )
+    except IntegrityError:
+        return None
+
+
 def award_full_length(submission_id):
     """
-    Idempotently award Full Length Test stars for a truly finished EXAM submission.
-    Returns the created StarLedgerEntry, or None when no award applies.
+    Idempotently award Full Length Test score-based stars and a separate one-time
+    100-star completion bonus for a truly finished EXAM submission.
+    Returns the created score StarLedgerEntry (or bonus entry if score delta is 0),
+    or None when no award applies.
     """
     submission = (
         TestSubmission.objects.select_related("test", "test__course", "student")
@@ -441,59 +482,76 @@ def award_full_length(submission_id):
         settings_obj=settings_obj,
         category=category,
     )
-    if tier_stars <= 0 or not rule_label:
+    if not rule_label:
         return None
 
     idem_key = f"FL:{submission.test_id}:{submission.id}"
 
     with transaction.atomic():
         student = User.objects.select_for_update().get(pk=submission.student_id)
-        if StarLedgerEntry.objects.filter(idempotency_key=idem_key).exists():
-            return None
+        score_entry = None
 
-        prior_awarded = (
-            StarLedgerEntry.objects.filter(
-                student=student,
-                test=submission.test,
-                entry_type=StarLedgerEntry.EARN,
-                source_type=StarLedgerEntry.FULL_LENGTH,
-            ).aggregate(total=Coalesce(Sum("stars"), 0))["total"]
-            or 0
+        if not StarLedgerEntry.objects.filter(idempotency_key=idem_key).exists():
+            # Exclude completion bonus rows so score-based upgrades/adjustments remain isolated
+            prior_awarded = (
+                StarLedgerEntry.objects.filter(
+                    student=student,
+                    test=submission.test,
+                    source_type=StarLedgerEntry.FULL_LENGTH,
+                )
+                .exclude(idempotency_key__startswith="FL_BONUS:")
+                .aggregate(total=Coalesce(Sum("stars"), 0))["total"]
+                or 0
+            )
+
+            delta_before_cap = tier_stars - prior_awarded
+            if delta_before_cap != 0:
+                current_bal = balance(student)
+                if delta_before_cap > 0:
+                    headroom = max(0, settings_obj.max_stars - current_bal)
+                    awarded = min(delta_before_cap, headroom)
+                    entry_type = StarLedgerEntry.EARN
+                else:
+                    awarded = max(delta_before_cap, -current_bal)
+                    entry_type = StarLedgerEntry.ADJUSTMENT
+
+                if (delta_before_cap > 0 and awarded > 0) or (delta_before_cap < 0 and awarded < 0):
+                    reason_parts = []
+                    if eval_score != raw_score:
+                        reason_parts.append(f"Normalized score: {eval_score}/{target_max}")
+                    if prior_awarded > 0:
+                        if delta_before_cap > 0:
+                            reason_parts.append(f"Score upgrade (previous awarded: {prior_awarded})")
+                        else:
+                            reason_parts.append(f"Latest score adjustment (previous awarded: {prior_awarded})")
+                    reason = " | ".join(reason_parts)[:255]
+
+                    try:
+                        score_entry = StarLedgerEntry.objects.create(
+                            student=student,
+                            entry_type=entry_type,
+                            source_type=StarLedgerEntry.FULL_LENGTH,
+                            stars=awarded,
+                            stars_before_cap=delta_before_cap,
+                            test=submission.test,
+                            test_submission=submission,
+                            score=raw_score,
+                            rule_label=rule_label,
+                            idempotency_key=idem_key,
+                            reason=reason,
+                        )
+                    except IntegrityError:
+                        score_entry = None
+
+        bonus_entry = _award_full_length_completion_bonus(
+            student=student,
+            submission=submission,
+            category=category,
+            raw_score=raw_score,
+            settings_obj=settings_obj,
         )
 
-        delta_before_cap = tier_stars - prior_awarded
-        if delta_before_cap <= 0:
-            return None
-
-        current_bal = balance(student)
-        headroom = max(0, settings_obj.max_stars - current_bal)
-        awarded = min(delta_before_cap, headroom)
-        if awarded <= 0:
-            return None
-
-        reason_parts = []
-        if eval_score != raw_score:
-            reason_parts.append(f"Normalized score: {eval_score}/{target_max}")
-        if prior_awarded > 0:
-            reason_parts.append(f"Best-score upgrade (previous awarded: {prior_awarded})")
-        reason = " | ".join(reason_parts)[:255]
-
-        try:
-            return StarLedgerEntry.objects.create(
-                student=student,
-                entry_type=StarLedgerEntry.EARN,
-                source_type=StarLedgerEntry.FULL_LENGTH,
-                stars=awarded,
-                stars_before_cap=delta_before_cap,
-                test=submission.test,
-                test_submission=submission,
-                score=raw_score,
-                rule_label=rule_label,
-                idempotency_key=idem_key,
-                reason=reason,
-            )
-        except IntegrityError:
-            return None
+        return score_entry or bonus_entry
 
 
 def _count_first_time_correct_practice_questions(practice_test, result):

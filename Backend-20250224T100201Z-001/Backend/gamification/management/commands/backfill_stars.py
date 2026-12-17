@@ -4,7 +4,9 @@ from django.utils import timezone
 
 from gamification.models import StarLedgerEntry
 from gamification.services import (
+    FULL_LENGTH_COMPLETION_BONUS,
     _is_full_length_truly_complete,
+    _was_exited_mid_exam,
     award_full_length,
     award_practice,
     classify_full_length_test,
@@ -62,23 +64,40 @@ class Command(BaseCommand):
             if not _is_full_length_truly_complete(sub):
                 continue
             fl_candidates += 1
-            if StarLedgerEntry.objects.filter(idempotency_key=f"FL:{sub.test_id}:{sub.id}").exists():
+            score_done = StarLedgerEntry.objects.filter(
+                idempotency_key=f"FL:{sub.test_id}:{sub.id}"
+            ).exists()
+            bonus_done = StarLedgerEntry.objects.filter(
+                idempotency_key=f"FL_BONUS:{sub.student_id}:{sub.test_id}"
+            ).exists()
+            if score_done and (bonus_done or _was_exited_mid_exam(sub)):
                 continue
             if dry_run:
                 cat = classify_full_length_test(sub.test)
                 if cat:
                     _, eval_score, _ = compute_effective_full_length_score(sub, cat)
-                    tier_stars, _ = stars_for_score(sub.test.course, eval_score, category=cat)
+                    tier_stars, rule_lbl = stars_for_score(sub.test.course, eval_score, category=cat)
                 else:
-                    tier_stars = 0
-                if tier_stars > 0:
+                    tier_stars, rule_lbl = 0, None
+                bonus_stars = (
+                    FULL_LENGTH_COMPLETION_BONUS
+                    if rule_lbl and not bonus_done and not _was_exited_mid_exam(sub)
+                    else 0
+                )
+                preview_total = (0 if score_done else tier_stars) + bonus_stars
+                if preview_total > 0:
                     fl_awarded += 1
-                    fl_stars_total += tier_stars
+                    fl_stars_total += preview_total
             else:
                 entry = award_full_length(sub.id)
                 if entry:
                     fl_awarded += 1
-                    fl_stars_total += entry.stars
+                    fl_stars_total += sum(
+                        StarLedgerEntry.objects.filter(
+                            test_submission=sub,
+                            source_type=StarLedgerEntry.FULL_LENGTH,
+                        ).values_list("stars", flat=True)
+                    )
 
         pt_qs = (
             PracticeTest.objects.select_related("student", "course_subject__course", "result")

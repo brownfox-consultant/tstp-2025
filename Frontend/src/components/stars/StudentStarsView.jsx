@@ -653,8 +653,11 @@ export default function StudentStarsView({
 
           {/* Full Length tiers */}
           <div>
-            <div className="text-xs font-semibold text-gray-800 mb-2">
-              Full length tests (best score per test)
+            <div className="text-xs font-semibold text-gray-800 mb-1">
+              Full length tests (latest score + completion bonus)
+            </div>
+            <div className="text-xs text-gray-700 mb-2">
+              +{rulesSummary.full_length_completion_bonus ?? 100} completion bonus stars once per completed test (all categories).
             </div>
             <div className="flex flex-wrap gap-1.5 mb-2">
               {[

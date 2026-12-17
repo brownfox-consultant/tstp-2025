@@ -4844,6 +4844,16 @@ class TestViewSet(viewsets.ModelViewSet):
             category=Notification.TEST,
             reference_id=test_submission.id,
         )
+        try:
+            from gamification.tasks import award_full_length_stars_task
+
+            sub_id = test_submission.id
+            transaction.on_commit(
+                lambda sid=sub_id: award_full_length_stars_task.delay(sid),
+                robust=True,
+            )
+        except Exception:
+            pass
 
         return Response(
             {

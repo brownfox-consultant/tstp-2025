@@ -99,7 +99,7 @@ class StudentAwardStatusView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        entry = None
+        entries = []
         if test_submission_id:
             sub = get_object_or_404(TestSubmission, pk=test_submission_id)
             if sub.student_id != request.user.id:
@@ -107,11 +107,13 @@ class StudentAwardStatusView(APIView):
                     {"detail": "Not authorized."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            entry = StarLedgerEntry.objects.filter(
-                student=request.user,
-                test_submission=sub,
-                entry_type=StarLedgerEntry.EARN,
-            ).first()
+            entries = list(
+                StarLedgerEntry.objects.filter(
+                    student=request.user,
+                    test_submission=sub,
+                    entry_type=StarLedgerEntry.EARN,
+                ).order_by("id")
+            )
         elif practice_test_id:
             pt = get_object_or_404(PracticeTest, pk=practice_test_id)
             if pt.student_id != request.user.id:
@@ -119,24 +121,33 @@ class StudentAwardStatusView(APIView):
                     {"detail": "Not authorized."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            entry = StarLedgerEntry.objects.filter(
-                student=request.user,
-                practice_test=pt,
-                entry_type=StarLedgerEntry.EARN,
-            ).first()
+            entries = list(
+                StarLedgerEntry.objects.filter(
+                    student=request.user,
+                    practice_test=pt,
+                    entry_type=StarLedgerEntry.EARN,
+                ).order_by("id")
+            )
 
-        if not entry:
+        if not entries:
             return Response(
                 {"awarded": False, "stars_earned": 0, "stars_before_cap": 0, "rule_label": None},
                 status=status.HTTP_200_OK,
             )
 
+        total_earned = sum(e.stars for e in entries)
+        total_before_cap = sum(
+            e.stars_before_cap if e.stars_before_cap is not None else e.stars
+            for e in entries
+        )
+        labels = [e.rule_label for e in entries if e.rule_label]
+
         return Response(
             {
-                "awarded": True,
-                "stars_earned": entry.stars,
-                "stars_before_cap": entry.stars_before_cap,
-                "rule_label": entry.rule_label,
+                "awarded": total_earned > 0,
+                "stars_earned": total_earned,
+                "stars_before_cap": total_before_cap,
+                "rule_label": " + ".join(labels) if labels else None,
             },
             status=status.HTTP_200_OK,
         )
