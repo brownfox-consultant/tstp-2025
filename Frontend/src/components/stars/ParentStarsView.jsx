@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Empty, Skeleton, Tag } from "antd";
+import { Alert, Button, Empty, Modal, Skeleton, Tag, Tooltip } from "antd";
 import { ReloadOutlined, TeamOutlined } from "@ant-design/icons";
 import {
   getParentChildStarEntries,
@@ -17,6 +17,7 @@ export default function ParentStarsView() {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [courseDetailChild, setCourseDetailChild] = useState(null);
 
   const loadChildren = useCallback(async () => {
     setLoading(true);
@@ -125,11 +126,34 @@ export default function ParentStarsView() {
                   }`}
                 >
                   <span>{child.student_name}</span>
-                  {(child.courses || []).slice(0, 1).map((c) => (
-                    <Tag key={c.id} className="m-0 text-xs">
-                      {c.name}
-                    </Tag>
-                  ))}
+                  {(child.courses || []).length === 1 && (
+                    <Tag className="m-0 text-xs">{child.courses[0].name}</Tag>
+                  )}
+                  {(child.courses || []).length >= 2 && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Tag className="m-0 text-xs">{child.courses[0].name}</Tag>
+                      <Tooltip title={`Click to view all ${child.courses.length} courses`}>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCourseDetailChild(child);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setCourseDetailChild(child);
+                            }
+                          }}
+                          className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold bg-orange-50 text-[#f59403] border border-orange-200 hover:bg-orange-100 transition cursor-pointer shrink-0"
+                        >
+                          +{child.courses.length - 1} more
+                        </span>
+                      </Tooltip>
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -145,6 +169,44 @@ export default function ParentStarsView() {
         title={`Leaderboard Gamification — ${childSummary?.student_name || "Student"}`}
         subtitle="Track earned stars, milestones, and test achievements."
       />
+
+      {/* Enrolled Courses Details Popup */}
+      <Modal
+        open={Boolean(courseDetailChild)}
+        onCancel={() => setCourseDetailChild(null)}
+        footer={null}
+        width={480}
+        centered
+        destroyOnClose
+        title={
+          courseDetailChild && (
+            <div className="flex items-center gap-2 pr-6">
+              <span className="font-semibold text-gray-800">
+                {courseDetailChild.student_name || "Student"}
+              </span>
+              <Tag color="green" className="m-0 capitalize">
+                Student
+              </Tag>
+              <span className="text-xs font-normal text-gray-500">
+                Enrolled Courses ({courseDetailChild.courses?.length || 0})
+              </span>
+            </div>
+          )
+        }
+      >
+        {courseDetailChild && (
+          <div className="max-h-[360px] overflow-y-auto space-y-2 pt-2">
+            {(courseDetailChild.courses || []).map((c, idx) => (
+              <div
+                key={c.id ?? idx}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-100 bg-gray-50/70"
+              >
+                <span className="text-sm font-semibold text-gray-800">{c.name}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

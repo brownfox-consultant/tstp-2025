@@ -1492,7 +1492,7 @@ export default function FacultyMyPayoutsPage() {
               }
               placement="right"
             >
-              <InfoCircleOutlined className="text-base text-[#f59403] cursor-help" />
+              <InfoCircleOutlined className="text-sm text-gray-500 cursor-help" />
             </Tooltip>
           </h1>
           <p className="text-sm text-gray-500">

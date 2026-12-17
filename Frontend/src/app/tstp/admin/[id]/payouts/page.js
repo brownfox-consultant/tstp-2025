@@ -2207,7 +2207,7 @@ export default function AdminFacultyPayoutsPage() {
               }
               placement="right"
             >
-              <InfoCircleOutlined className="text-base text-[#f59403] cursor-help" />
+              <InfoCircleOutlined className="text-sm text-gray-500 cursor-help" />
             </Tooltip>
           </h1>
           <p className="text-sm text-gray-500">
@@ -2902,7 +2902,7 @@ export default function AdminFacultyPayoutsPage() {
                           </div>
                         ) : (
                           <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500 flex items-center gap-2">
-                            <InfoCircleOutlined className="text-gray-400" />
+                            <InfoCircleOutlined className="text-sm text-gray-500" />
                             This payout has not been marked as paid yet.
                           </div>
                         )}

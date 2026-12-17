@@ -76,7 +76,7 @@ export default function SessionDetailsView({
       return (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1 shadow-xs">
           <div className="font-semibold flex items-center gap-1.5 text-amber-800 text-sm">
-            <InfoCircleOutlined className="text-[#F59403]" />
+            <InfoCircleOutlined className="text-sm text-gray-500" />
             Cancelled due to Faculty Leave
           </div>
           <p className="text-amber-800 m-0">{leaveText}</p>
@@ -92,7 +92,7 @@ export default function SessionDetailsView({
       return (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1 shadow-xs">
           <div className="font-semibold flex items-center gap-1.5 text-amber-800 text-sm">
-            <InfoCircleOutlined className="text-[#F59403]" />
+            <InfoCircleOutlined className="text-sm text-gray-500" />
             Cancelled due to Institute Holiday{holidayName ? `: ${holidayName}` : ""}
           </div>
           <p className="text-amber-800 m-0">{holidayText}</p>

@@ -7,10 +7,11 @@ from gamification.services import (
     _is_full_length_truly_complete,
     award_full_length,
     award_practice,
+    classify_full_length_test,
+    compute_effective_full_length_score,
     stars_for_score,
 )
 from test_manager.models import PracticeTest, Test, TestSubmission
-from test_manager.scoring import compute_full_length_test_score
 
 
 class Command(BaseCommand):
@@ -64,8 +65,12 @@ class Command(BaseCommand):
             if StarLedgerEntry.objects.filter(idempotency_key=f"FL:{sub.test_id}:{sub.id}").exists():
                 continue
             if dry_run:
-                score = compute_full_length_test_score(sub)
-                tier_stars, _ = stars_for_score(sub.test.course, score)
+                cat = classify_full_length_test(sub.test)
+                if cat:
+                    _, eval_score, _ = compute_effective_full_length_score(sub, cat)
+                    tier_stars, _ = stars_for_score(sub.test.course, eval_score, category=cat)
+                else:
+                    tier_stars = 0
                 if tier_stars > 0:
                     fl_awarded += 1
                     fl_stars_total += tier_stars

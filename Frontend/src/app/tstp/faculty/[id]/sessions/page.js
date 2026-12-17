@@ -1739,7 +1739,7 @@ export default function FacultySessionsPage() {
                     <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-amber-900 text-xs flex items-center gap-1.5">
-                          <InfoCircleOutlined className="text-amber-600" />
+                          <InfoCircleOutlined className="text-sm text-gray-500" />
                           Duration Credit Adjustment ({origDuration}m → {editDuration}m)
                         </span>
                         <Tag color={editDuration > origDuration ? "warning" : "success"}>

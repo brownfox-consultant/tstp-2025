@@ -49,8 +49,30 @@ class StarSettings(models.Model):
 
 
 class FullLengthStarRange(models.Model):
-    """Inclusive score tier mapping Full Length Test score to stars."""
+    """Inclusive score tier mapping Full Length Test score to stars per test category."""
 
+    BOTH_SUBJECTS = "BOTH_SUBJECTS"
+    SINGLE_SUBJECT = "SINGLE_SUBJECT"
+    SINGLE_SUBJECT_SINGLE_SECTION = "SINGLE_SUBJECT_SINGLE_SECTION"
+
+    CATEGORY_CHOICES = [
+        (BOTH_SUBJECTS, "Both Subjects (Max 1600)"),
+        (SINGLE_SUBJECT, "Single Subject (Max 800)"),
+        (SINGLE_SUBJECT_SINGLE_SECTION, "Single Subject + Single Section (Max 400)"),
+    ]
+
+    CATEGORY_MAX_SCORES = {
+        BOTH_SUBJECTS: 1600,
+        SINGLE_SUBJECT: 800,
+        SINGLE_SUBJECT_SINGLE_SECTION: 400,
+    }
+
+    category = models.CharField(
+        max_length=40,
+        choices=CATEGORY_CHOICES,
+        default=BOTH_SUBJECTS,
+        db_index=True,
+    )
     min_score = models.PositiveSmallIntegerField()
     max_score = models.PositiveSmallIntegerField()
     stars = models.PositiveSmallIntegerField()
@@ -64,7 +86,7 @@ class FullLengthStarRange(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["min_score"]
+        ordering = ["category", "min_score"]
         constraints = [
             models.CheckConstraint(
                 condition=Q(min_score__lte=F("max_score")),
@@ -73,7 +95,7 @@ class FullLengthStarRange(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.min_score}-{self.max_score} => {self.stars} stars"
+        return f"[{self.category}] {self.min_score}-{self.max_score} => {self.stars} stars"
 
 
 class PracticeStarRule(models.Model):

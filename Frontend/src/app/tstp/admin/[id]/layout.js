@@ -82,11 +82,11 @@ const flatItemsTop = [
     icon: <DollarCircleOutlined />,
     label: "Faculty Payouts",
   },
-  // {
-  //   key: "leaderboard",
-  //   icon: <TrophyOutlined />,
-  //   label: "Leaderboard Gamification",
-  // },
+  {
+    key: "leaderboard",
+    icon: <TrophyOutlined />,
+    label: "Leaderboard Gamification",
+  },
   ...(ENABLE_REQUEST_MODULE
     ? [
       {
@@ -319,10 +319,12 @@ const ADMIN_SESSION_TOP_KEYS = new Set([
   "recordings",
   "credits",
   "payouts",
+  "leaderboard",
   "requests",
 ]);
 const ADMIN_SESSION_RESTRICTED_TABS = new Set([
   ...ADMIN_SESSION_TOP_KEYS,
+  "stars",
   "availability",
   "faculty-availability",
   "student-availability",

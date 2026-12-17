@@ -49,11 +49,11 @@ const getParentMenuItems = (tab) => [
     icon: <WalletOutlined />,
     label: "Credits",
   },
-  // {
-  //   key: "leaderboard",
-  //   icon: <TrophyOutlined />,
-  //   label: "Leaderboard Gamification",
-  // },
+  {
+    key: "leaderboard",
+    icon: <TrophyOutlined />,
+    label: "Leaderboard Gamification",
+  },
   {
     key: "availability",
     icon: <ClockCircleOutlined />,
@@ -104,7 +104,7 @@ const getParentMenuItems = (tab) => [
 ];
 
 // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only parent sidebar keys & filtering
-const PARENT_SESSION_MENU_KEYS = new Set(["sessions", "credits", "availability"]);
+const PARENT_SESSION_MENU_KEYS = new Set(["sessions", "credits", "leaderboard", "stars", "availability"]);
 
 function DashboardLayout({ children }) {
   const pathname = usePathname();

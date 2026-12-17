@@ -15,7 +15,7 @@ import {
   Checkbox,
   Tooltip,
 } from "antd";
-import { ReloadOutlined, CheckCircleOutlined, WarningOutlined, CalendarOutlined, InfoCircleFilled } from "@ant-design/icons";
+import { ReloadOutlined, CheckCircleOutlined, WarningOutlined, CalendarOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { previewSeries } from "@/app/services/tutoringService";
 
@@ -638,10 +638,9 @@ export default function RecurringSeriesModalSection({
               >
                 <span
                   className="inline-flex items-center cursor-default"
-                  style={{ color: "#f59403", cursor: "default" }}
                 >
-                  <InfoCircleFilled
-                    style={{ color: "#f59403", fontSize: "13px", cursor: "default" }}
+                  <InfoCircleOutlined
+                    className="text-sm text-gray-500 cursor-default"
                   />
                 </span>
               </Tooltip>

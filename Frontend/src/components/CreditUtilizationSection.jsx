@@ -247,7 +247,7 @@ export default function CreditUtilizationSection({
                   <span className="text-gray-500">Total:</span>
                   <strong className="text-gray-900 font-semibold">{formatIndianMinutes(totalVal)}</strong>
                   <Tooltip title="Total = Carry-over + Added + Adjustments">
-                    <InfoCircleOutlined className="text-gray-400 text-xs cursor-help" />
+                    <InfoCircleOutlined className="text-sm text-gray-500 cursor-help" />
                   </Tooltip>
                 </span>
 
@@ -255,7 +255,7 @@ export default function CreditUtilizationSection({
                   <span className="text-gray-500">Consumed:</span>
                   <strong className="text-gray-900 font-semibold">{formatIndianMinutes(netUsedVal)}</strong>
                   <Tooltip title="Consumed = Used - Refunds">
-                    <InfoCircleOutlined className="text-gray-400 text-xs cursor-help" />
+                    <InfoCircleOutlined className="text-sm text-gray-500 cursor-help" />
                   </Tooltip>
                 </span>
 
@@ -263,7 +263,7 @@ export default function CreditUtilizationSection({
                   <span className="text-gray-500">Remaining:</span>
                   <strong className="text-gray-900 font-semibold">{formatIndianMinutes(remainingVal)}</strong>
                   <Tooltip title="Remaining = Total - Consumed">
-                    <InfoCircleOutlined className="text-gray-400 text-xs cursor-help" />
+                    <InfoCircleOutlined className="text-sm text-gray-500 cursor-help" />
                   </Tooltip>
                 </span>
               </div>

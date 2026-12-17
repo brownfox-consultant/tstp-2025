@@ -301,7 +301,7 @@ export default function GoogleCalendarDrawer({
 
             {syncStatus?.last_error && (
               <div className="flex items-start gap-1.5 text-red-600 pt-1 border-t border-gray-200/60">
-                <InfoCircleOutlined className="mt-0.5 shrink-0" />
+                <InfoCircleOutlined className="mt-0.5 text-sm text-gray-500 shrink-0" />
                 <span className="break-all">{syncStatus.last_error}</span>
               </div>
             )}

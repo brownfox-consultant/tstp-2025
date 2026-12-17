@@ -15,8 +15,9 @@ class StarSettingsAdmin(admin.ModelAdmin):
 
 @admin.register(FullLengthStarRange)
 class FullLengthStarRangeAdmin(admin.ModelAdmin):
-    list_display = ("min_score", "max_score", "stars", "updated_at")
-    ordering = ("min_score",)
+    list_display = ("category", "min_score", "max_score", "stars", "updated_at")
+    list_filter = ("category",)
+    ordering = ("category", "min_score")
 
 
 @admin.register(PracticeStarRule)

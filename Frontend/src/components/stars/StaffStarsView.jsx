@@ -58,6 +58,7 @@ export default function StaffStarsView({ isAdmin = false }) {
 
   // Admin manual adjustment modal
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [courseDetailRecord, setCourseDetailRecord] = useState(null);
   const [adjustAmount, setAdjustAmount] = useState(50);
   const [adjustReason, setAdjustReason] = useState("");
   const [adjustSubmitting, setAdjustSubmitting] = useState(false);
@@ -170,18 +171,46 @@ export default function StaffStarsView({ isAdmin = false }) {
     {
       title: "Course",
       key: "courses",
-      render: (_, record) =>
-        record.courses?.length ? (
-          <div className="flex flex-wrap gap-1">
-            {record.courses.map((c) => (
-              <Tag key={c.id} className="m-0">
-                {c.name}
-              </Tag>
-            ))}
+      width: 230,
+      render: (_, record) => {
+        const list = record.courses || [];
+        if (list.length === 0) {
+          return <span className="text-gray-500 font-normal">—</span>;
+        }
+        const firstCourseName = list[0]?.name || "";
+        if (list.length === 1) {
+          return (
+            <span
+              className="text-gray-700 font-medium text-sm truncate max-w-[205px] block"
+              title={firstCourseName}
+            >
+              {firstCourseName}
+            </span>
+          );
+        }
+        return (
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span
+              className="text-gray-700 font-medium text-sm truncate max-w-[125px]"
+              title={list.map((c) => c.name).join(", ")}
+            >
+              {firstCourseName}
+            </span>
+            <Tooltip title={`Click to view all ${list.length} courses`}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCourseDetailRecord(record);
+                }}
+                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold bg-orange-50 text-[#f59403] border border-orange-200 hover:bg-orange-100 transition cursor-pointer shrink-0"
+              >
+                +{list.length - 1} more
+              </button>
+            </Tooltip>
           </div>
-        ) : (
-          <span className="text-gray-700 text-xs">—</span>
-        ),
+        );
+      },
     },
     {
       title: "Stars",
@@ -511,6 +540,44 @@ export default function StaffStarsView({ isAdmin = false }) {
           )}
         </div>
       )}
+
+      {/* Enrolled Courses Details Popup */}
+      <Modal
+        open={Boolean(courseDetailRecord)}
+        onCancel={() => setCourseDetailRecord(null)}
+        footer={null}
+        width={480}
+        centered
+        destroyOnClose
+        title={
+          courseDetailRecord && (
+            <div className="flex items-center gap-2 pr-6">
+              <span className="font-semibold text-gray-800">
+                {courseDetailRecord.student_name || courseDetailRecord.student_email || "Student"}
+              </span>
+              <Tag color="green" className="m-0 capitalize">
+                Student
+              </Tag>
+              <span className="text-xs font-normal text-gray-500">
+                Enrolled Courses ({courseDetailRecord.courses?.length || 0})
+              </span>
+            </div>
+          )
+        }
+      >
+        {courseDetailRecord && (
+          <div className="max-h-[360px] overflow-y-auto space-y-2 pt-2">
+            {(courseDetailRecord.courses || []).map((c, idx) => (
+              <div
+                key={c.id ?? idx}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-100 bg-gray-50/70"
+              >
+                <span className="text-sm font-semibold text-gray-800">{c.name}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

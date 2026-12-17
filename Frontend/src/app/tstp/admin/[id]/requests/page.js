@@ -845,7 +845,7 @@ export default function AdminRequestsPage() {
             {selectedReq.request_type === "ONE_TO_ONE_ACCESS" ? (
               <div className="space-y-3">
                 <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-800">
-                  <InfoCircleOutlined className="mr-1" /> This enables 1 on 1 tutoring privileges for <strong>{selectedReq.course_name}</strong> and grants opening credits.
+                  <InfoCircleOutlined className="mr-1 text-sm text-gray-500" /> This enables 1 on 1 tutoring privileges for <strong>{selectedReq.course_name}</strong> and grants opening credits.
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -863,7 +863,7 @@ export default function AdminRequestsPage() {
             ) : (
               <div className="space-y-3">
                 <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-800">
-                  <InfoCircleOutlined className="mr-1" /> Student will be enrolled into group session{" "}
+                  <InfoCircleOutlined className="mr-1 text-sm text-gray-500" /> Student will be enrolled into group session{" "}
                   <strong>
                     {selectedReq.session_title ||
                       (selectedReq.course_name

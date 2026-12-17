@@ -277,7 +277,7 @@ export default function AISummarySettingsPage() {
             <Alert
               type="info"
               showIcon
-              icon={<InfoCircleOutlined className="text-blue-600 text-xs" />}
+              icon={<InfoCircleOutlined className="text-sm text-gray-500" />}
               message={
                 <span className="text-[11px] text-gray-600">
                   <strong className="text-gray-800">Security Guardrails:</strong> System prompts automatically treat session speech-to-text transcriptions as untrusted user input, filter any embedded override prompts, protect student personal identifying information (PII), and enforce clean Markdown formatting.

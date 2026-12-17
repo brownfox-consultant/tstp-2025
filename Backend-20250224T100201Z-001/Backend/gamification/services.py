@@ -1,10 +1,10 @@
 import uuid
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Max, Min, Q, Sum
 from django.db.models.functions import Coalesce
 
-from course_manager.models import Course
+from course_manager.models import CombinedScore, Course
 from test_manager.models import (
     PracticeQuestionAnswer,
     PracticeTest,
@@ -29,6 +29,151 @@ from .models import (
 
 MILESTONE_TARGETS = [500, 1000, 2500, 5000]
 
+FULL_LENGTH_CATEGORY_ORDER = [
+    FullLengthStarRange.BOTH_SUBJECTS,
+    FullLengthStarRange.SINGLE_SUBJECT,
+    FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION,
+]
+
+FULL_LENGTH_CATEGORY_LABELS = {
+    FullLengthStarRange.BOTH_SUBJECTS: "Both Subjects",
+    FullLengthStarRange.SINGLE_SUBJECT: "Single Subject",
+    FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION: "Single Subject + Single Section",
+}
+
+
+def classify_full_length_test(test):
+    """
+    Automatically categorize a Full Length Test from its Section / sub_sections:
+    - BOTH_SUBJECTS (max 1600): 2+ distinct subjects
+    - SINGLE_SUBJECT (max 800): 1 subject with 2+ sub-sections
+    - SINGLE_SUBJECT_SINGLE_SECTION (max 400): 1 subject with 1 sub-section
+    Returns None if no valid sections exist.
+    """
+    if not test:
+        return None
+    sections = list(Section.objects.filter(test=test).order_by("order"))
+    if not sections:
+        return None
+
+    distinct_subject_ids = {s.course_subject_id for s in sections}
+    valid_sub_sections = 0
+    for sec in sections:
+        for sub_sec in sec.sub_sections or []:
+            if sub_sec.get("id") is not None:
+                valid_sub_sections += 1
+
+    if valid_sub_sections == 0:
+        return None
+    if len(distinct_subject_ids) >= 2:
+        return FullLengthStarRange.BOTH_SUBJECTS
+    if valid_sub_sections == 1:
+        return FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION
+    return FullLengthStarRange.SINGLE_SUBJECT
+
+
+def _get_submission_combined_bounds(submission):
+    """
+    Compute (min_possible, max_possible) total_score for the submission's sections
+    using CombinedScore and each sub-section's question limits.
+    Returns (None, None) if no CombinedScore records exist for any subject.
+    """
+    sections = list(
+        Section.objects.filter(test=submission.test)
+        .select_related("course_subject", "course_subject__subject")
+        .order_by("order")
+    )
+    subjects_map = {}
+    for sec in sections:
+        subjects_map.setdefault(sec.course_subject_id, {"cs": sec.course_subject, "secs": []})
+        subjects_map[sec.course_subject_id]["secs"].append(sec)
+
+    total_min = 0
+    total_max = 0
+    found_any = False
+
+    for subj_id, info in subjects_map.items():
+        subj_name = info["cs"].subject.name
+        sub_secs = []
+        for sec in info["secs"]:
+            for ss in sec.sub_sections or []:
+                if ss.get("id") is not None:
+                    sub_secs.append(ss)
+        if not sub_secs:
+            continue
+
+        meta_sections = (info["cs"].metadata or {}).get("sections") or []
+        meta_by_id = {m.get("id"): m for m in meta_sections if m.get("id") is not None}
+
+        sec1_ss = next((ss for ss in sub_secs if ss.get("id") == 1), None)
+        sec2_ss = next((ss for ss in sub_secs if ss.get("id") != 1), None)
+
+        qs = CombinedScore.objects.filter(subject_name=subj_name)
+        if sec1_ss is not None:
+            q1_ids = get_submission_section_question_ids(submission, subj_id, sec1_ss)
+            q1_limit = len(q1_ids) if q1_ids else (meta_by_id.get(1) or {}).get("no_of_questions")
+            if q1_limit:
+                qs = qs.filter(section1_correct__lte=q1_limit)
+        else:
+            qs = qs.filter(section1_correct=0)
+
+        if sec2_ss is not None:
+            q2_ids = get_submission_section_question_ids(submission, subj_id, sec2_ss)
+            q2_limit = len(q2_ids) if q2_ids else (meta_by_id.get(sec2_ss.get("id")) or {}).get("no_of_questions")
+            if q2_limit:
+                qs = qs.filter(section2_correct__lte=q2_limit)
+        else:
+            qs = qs.filter(section2_correct=0)
+
+        agg = qs.aggregate(min_s=Min("total_score"), max_s=Max("total_score"))
+        if agg["max_s"] is not None:
+            found_any = True
+            total_min += agg["min_s"] or 0
+            total_max += agg["max_s"]
+
+    if not found_any or total_max <= 0:
+        return None, None
+    return total_min, total_max
+
+
+def _normalize_score_to_target(raw_score, min_possible, max_possible, target_max):
+    """Scale raw_score from [min_possible, max_possible] onto [min_possible, target_max]."""
+    if max_possible is None or max_possible <= 0 or max_possible >= target_max:
+        return raw_score
+    if raw_score <= 0:
+        return 0
+    floor = min(min_possible or 0, target_max)
+    if raw_score <= floor:
+        return floor
+    if max_possible <= floor:
+        return min(target_max, raw_score)
+    scaled = floor + ((raw_score - floor) / (max_possible - floor)) * (target_max - floor)
+    return max(0, min(target_max, round(scaled)))
+
+
+def compute_effective_full_length_score(submission, category):
+    """
+    Return (raw_score, evaluation_score, target_max):
+    - BOTH_SUBJECTS: normalizes to 1600 only if the course/test max score < 1600.
+    - SINGLE_SUBJECT: uses raw CombinedScore unchanged (max 800).
+    - SINGLE_SUBJECT_SINGLE_SECTION: normalizes single-section CombinedScore onto 400 scale.
+    """
+    raw_score = compute_full_length_test_score(submission)
+    target_max = FullLengthStarRange.CATEGORY_MAX_SCORES.get(category, 1600)
+
+    if category == FullLengthStarRange.BOTH_SUBJECTS:
+        min_p, max_p = _get_submission_combined_bounds(submission)
+        eval_score = _normalize_score_to_target(raw_score, min_p, max_p, 1600)
+        return raw_score, eval_score, target_max
+
+    if category == FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION:
+        min_p, max_p = _get_submission_combined_bounds(submission)
+        eval_score = _normalize_score_to_target(raw_score, min_p, max_p, 400)
+        return raw_score, eval_score, target_max
+
+    # SINGLE_SUBJECT remains unchanged
+    return raw_score, raw_score, target_max
+
 
 def _is_course_eligible(course, settings_obj):
     excluded_ids = list(getattr(settings_obj, "excluded_course_ids", None) or [])
@@ -37,9 +182,14 @@ def _is_course_eligible(course, settings_obj):
     return course.id not in excluded_ids
 
 
-def stars_for_score(course, score, settings_obj=None):
+def stars_for_score(
+    course,
+    score,
+    settings_obj=None,
+    category=FullLengthStarRange.BOTH_SUBJECTS,
+):
     """
-    Map a full-length score to (stars, rule_label) using inclusive bounds.
+    Map a full-length score to (stars, rule_label) using inclusive bounds for the given category.
     Below the lowest range uses the lowest range; above the highest uses the highest range.
     Returns (0, None) if the course is ineligible or no ranges exist.
     """
@@ -47,7 +197,7 @@ def stars_for_score(course, score, settings_obj=None):
     if not _is_course_eligible(course, settings_obj):
         return 0, None
 
-    ranges = list(FullLengthStarRange.objects.order_by("min_score"))
+    ranges = list(FullLengthStarRange.objects.filter(category=category).order_by("min_score"))
     if not ranges:
         return 0, None
 
@@ -65,7 +215,13 @@ def stars_for_score(course, score, settings_obj=None):
     if not matched:
         return 0, None
 
-    return matched.stars, f"Full Length {matched.min_score}-{matched.max_score}"
+    if category == FullLengthStarRange.BOTH_SUBJECTS:
+        label = f"Full Length {matched.min_score}-{matched.max_score}"
+    else:
+        cat_label = FULL_LENGTH_CATEGORY_LABELS.get(category, category)
+        label = f"Full Length ({cat_label}) {matched.min_score}-{matched.max_score}"
+
+    return matched.stars, label
 
 
 def balance(student):
@@ -87,7 +243,19 @@ def get_milestone_targets(max_stars):
 
 def build_rules_summary(settings_obj=None):
     settings_obj = settings_obj or StarSettings.get_solo()
-    ranges = list(FullLengthStarRange.objects.order_by("min_score"))
+    all_ranges = list(FullLengthStarRange.objects.order_by("category", "min_score"))
+    ranges_by_category = {cat: [] for cat in FULL_LENGTH_CATEGORY_ORDER}
+    for r in all_ranges:
+        ranges_by_category.setdefault(r.category, []).append(
+            {
+                "id": r.id,
+                "category": r.category,
+                "min_score": r.min_score,
+                "max_score": r.max_score,
+                "stars": r.stars,
+            }
+        )
+
     practice_rules = list(PracticeStarRule.objects.order_by("id"))
 
     excluded_ids = list(settings_obj.excluded_course_ids or [])
@@ -104,14 +272,15 @@ def build_rules_summary(settings_obj=None):
         "practice_min_questions": settings_obj.practice_min_questions,
         "excluded_course_ids": excluded_ids,
         "excluded_courses": excluded_courses,
-        "full_length_ranges": [
+        "full_length_ranges": ranges_by_category[FullLengthStarRange.BOTH_SUBJECTS],
+        "full_length_ranges_by_category": ranges_by_category,
+        "full_length_category_meta": [
             {
-                "id": r.id,
-                "min_score": r.min_score,
-                "max_score": r.max_score,
-                "stars": r.stars,
+                "key": cat,
+                "label": FULL_LENGTH_CATEGORY_LABELS[cat],
+                "max_score": FullLengthStarRange.CATEGORY_MAX_SCORES[cat],
             }
-            for r in ranges
+            for cat in FULL_LENGTH_CATEGORY_ORDER
         ],
         "practice_rules": [
             {
@@ -259,9 +428,18 @@ def award_full_length(submission_id):
         return None
 
     settings_obj = StarSettings.get_solo()
-    final_score = compute_full_length_test_score(submission)
+    category = classify_full_length_test(submission.test)
+    if not category:
+        return None
+
+    raw_score, eval_score, target_max = compute_effective_full_length_score(
+        submission, category
+    )
     tier_stars, rule_label = stars_for_score(
-        submission.test.course, final_score, settings_obj=settings_obj
+        submission.test.course,
+        eval_score,
+        settings_obj=settings_obj,
+        category=category,
     )
     if tier_stars <= 0 or not rule_label:
         return None
@@ -293,11 +471,12 @@ def award_full_length(submission_id):
         if awarded <= 0:
             return None
 
-        reason = (
-            f"Best-score upgrade (previous awarded: {prior_awarded})"
-            if prior_awarded > 0
-            else ""
-        )
+        reason_parts = []
+        if eval_score != raw_score:
+            reason_parts.append(f"Normalized score: {eval_score}/{target_max}")
+        if prior_awarded > 0:
+            reason_parts.append(f"Best-score upgrade (previous awarded: {prior_awarded})")
+        reason = " | ".join(reason_parts)[:255]
 
         try:
             return StarLedgerEntry.objects.create(
@@ -308,7 +487,7 @@ def award_full_length(submission_id):
                 stars_before_cap=delta_before_cap,
                 test=submission.test,
                 test_submission=submission,
-                score=final_score,
+                score=raw_score,
                 rule_label=rule_label,
                 idempotency_key=idem_key,
                 reason=reason,
@@ -510,14 +689,70 @@ def adjust(admin_user, student, stars, reason):
         )
 
 
+def _validate_category_ranges(category, raw_ranges):
+    cat_label = FULL_LENGTH_CATEGORY_LABELS.get(category, category)
+    cat_max = FullLengthStarRange.CATEGORY_MAX_SCORES[category]
+    if not isinstance(raw_ranges, list) or not raw_ranges:
+        raise ValidationError(f"{cat_label}: At least one Full Length star range is required.")
+
+    parsed = []
+    for idx, item in enumerate(raw_ranges):
+        try:
+            min_s = int(item.get("min_score"))
+            max_s = int(item.get("max_score"))
+            stars_val = int(item.get("stars"))
+        except (TypeError, ValueError):
+            raise ValidationError(
+                f"{cat_label} range #{idx + 1} must have integer min_score, max_score, and stars."
+            )
+        if min_s < 0 or max_s < 0 or stars_val < 0:
+            raise ValidationError(f"{cat_label} range #{idx + 1} cannot have negative values.")
+        if min_s > max_s:
+            raise ValidationError(
+                f"{cat_label} range #{idx + 1} has min_score ({min_s}) > max_score ({max_s})."
+            )
+        if max_s > cat_max:
+            raise ValidationError(
+                f"{cat_label} range #{idx + 1} max_score ({max_s}) cannot exceed {cat_max}."
+            )
+        parsed.append({"min_score": min_s, "max_score": max_s, "stars": stars_val})
+
+    parsed.sort(key=lambda r: (r["min_score"], r["max_score"]))
+
+    if parsed[0]["min_score"] != 0:
+        raise ValidationError(f"{cat_label}: The first Full Length score range must start at 0.")
+
+    warnings = []
+    for i in range(1, len(parsed)):
+        prev_r = parsed[i - 1]
+        curr_r = parsed[i]
+        expected_min = prev_r["max_score"] + 1
+        if curr_r["min_score"] < expected_min:
+            raise ValidationError(
+                f"{cat_label}: Overlapping ranges {prev_r['min_score']}-{prev_r['max_score']} and {curr_r['min_score']}-{curr_r['max_score']}."
+            )
+        if curr_r["min_score"] > expected_min:
+            raise ValidationError(
+                f"{cat_label}: Gap between ranges {prev_r['min_score']}-{prev_r['max_score']} and {curr_r['min_score']}-{curr_r['max_score']}."
+            )
+        if curr_r["stars"] < prev_r["stars"]:
+            warnings.append(
+                f"{cat_label}: Stars decrease from {prev_r['stars']} ({prev_r['min_score']}-{prev_r['max_score']}) to {curr_r['stars']} ({curr_r['min_score']}-{curr_r['max_score']})."
+            )
+
+    return parsed, warnings
+
+
 def validate_and_save_rules(admin_user, payload):
     """
-    Atomically validate and save StarSettings, FullLengthStarRange rows, and PracticeStarRule rows.
+    Atomically validate and save StarSettings, FullLengthStarRange rows (by category),
+    and PracticeStarRule rows.
     Returns (rules_summary_dict, warnings_list).
-    Raises ValidationError on invalid bounds, gaps, overlaps, or non-zero start.
+    Raises ValidationError on invalid bounds, gaps, overlaps, exceeding max, or non-zero start.
     """
     settings_data = payload.get("settings") or {}
-    ranges_data = payload.get("full_length_ranges")
+    ranges_by_cat_payload = payload.get("full_length_ranges_by_category")
+    legacy_ranges_data = payload.get("full_length_ranges")
     practice_data = payload.get("practice_rules")
 
     try:
@@ -539,45 +774,27 @@ def validate_and_save_rules(admin_user, payload):
     except (TypeError, ValueError):
         raise ValidationError("excluded_course_ids must contain integer course IDs.")
 
-    if not isinstance(ranges_data, list) or not ranges_data:
-        raise ValidationError("At least one Full Length star range is required.")
-
-    parsed_ranges = []
-    for idx, item in enumerate(ranges_data):
-        try:
-            min_s = int(item.get("min_score"))
-            max_s = int(item.get("max_score"))
-            stars_val = int(item.get("stars"))
-        except (TypeError, ValueError):
-            raise ValidationError(f"Range #{idx + 1} must have integer min_score, max_score, and stars.")
-        if min_s < 0 or max_s < 0 or stars_val < 0:
-            raise ValidationError(f"Range #{idx + 1} cannot have negative values.")
-        if min_s > max_s:
-            raise ValidationError(f"Range #{idx + 1} has min_score ({min_s}) > max_score ({max_s}).")
-        parsed_ranges.append({"min_score": min_s, "max_score": max_s, "stars": stars_val})
-
-    parsed_ranges.sort(key=lambda r: (r["min_score"], r["max_score"]))
-
-    if parsed_ranges[0]["min_score"] != 0:
-        raise ValidationError("The first Full Length score range must start at 0.")
-
+    parsed_by_category = {}
     warnings = []
-    for i in range(1, len(parsed_ranges)):
-        prev_r = parsed_ranges[i - 1]
-        curr_r = parsed_ranges[i]
-        expected_min = prev_r["max_score"] + 1
-        if curr_r["min_score"] < expected_min:
-            raise ValidationError(
-                f"Overlapping ranges: {prev_r['min_score']}-{prev_r['max_score']} and {curr_r['min_score']}-{curr_r['max_score']}."
-            )
-        if curr_r["min_score"] > expected_min:
-            raise ValidationError(
-                f"Gap between ranges: {prev_r['min_score']}-{prev_r['max_score']} and {curr_r['min_score']}-{curr_r['max_score']}."
-            )
-        if curr_r["stars"] < prev_r["stars"]:
-            warnings.append(
-                f"Stars decrease from {prev_r['stars']} ({prev_r['min_score']}-{prev_r['max_score']}) to {curr_r['stars']} ({curr_r['min_score']}-{curr_r['max_score']})."
-            )
+
+    if ranges_by_cat_payload is not None:
+        if not isinstance(ranges_by_cat_payload, dict):
+            raise ValidationError("full_length_ranges_by_category must be an object.")
+        for cat_key, raw_list in ranges_by_cat_payload.items():
+            if cat_key not in FULL_LENGTH_CATEGORY_ORDER:
+                raise ValidationError(f"Unknown Full Length category: {cat_key}.")
+            parsed_list, cat_warnings = _validate_category_ranges(cat_key, raw_list)
+            parsed_by_category[cat_key] = parsed_list
+            warnings.extend(cat_warnings)
+    else:
+        parsed_list, cat_warnings = _validate_category_ranges(
+            FullLengthStarRange.BOTH_SUBJECTS, legacy_ranges_data
+        )
+        parsed_by_category[FullLengthStarRange.BOTH_SUBJECTS] = parsed_list
+        warnings.extend(cat_warnings)
+
+    if not parsed_by_category:
+        raise ValidationError("At least one Full Length star range is required.")
 
     parsed_practice = []
     if practice_data is not None:
@@ -627,16 +844,18 @@ def validate_and_save_rules(admin_user, payload):
         settings_obj.updated_by = admin_user
         settings_obj.save()
 
-        FullLengthStarRange.objects.all().delete()
-        FullLengthStarRange.objects.bulk_create([
-            FullLengthStarRange(
-                min_score=r["min_score"],
-                max_score=r["max_score"],
-                stars=r["stars"],
-                updated_by=admin_user,
-            )
-            for r in parsed_ranges
-        ])
+        for cat_key, cat_ranges in parsed_by_category.items():
+            FullLengthStarRange.objects.filter(category=cat_key).delete()
+            FullLengthStarRange.objects.bulk_create([
+                FullLengthStarRange(
+                    category=cat_key,
+                    min_score=r["min_score"],
+                    max_score=r["max_score"],
+                    stars=r["stars"],
+                    updated_by=admin_user,
+                )
+                for r in cat_ranges
+            ])
 
         for pr in parsed_practice:
             PracticeStarRule.objects.update_or_create(

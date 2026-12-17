@@ -62,11 +62,11 @@ const facultyItemsTop = [
     icon: <DollarCircleOutlined />,
     label: "Payouts",
   },
-  // {
-  //   key: "leaderboard",
-  //   icon: <TrophyOutlined />,
-  //   label: "Leaderboard Gamification",
-  // },
+  {
+    key: "leaderboard",
+    icon: <TrophyOutlined />,
+    label: "Leaderboard Gamification",
+  },
 ];
 
 const facultyAvailabilityGroup = {
@@ -256,9 +256,10 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
 }
 
 // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants
-const FACULTY_SESSION_TOP_KEYS = new Set(["calendar", "sessions", "payouts"]);
+const FACULTY_SESSION_TOP_KEYS = new Set(["calendar", "sessions", "payouts", "leaderboard"]);
 const FACULTY_SESSION_RESTRICTED_TABS = new Set([
   ...FACULTY_SESSION_TOP_KEYS,
+  "stars",
   "availability",
   "student-availability",
 ]);

@@ -368,7 +368,7 @@ export default function EventDetailModal({
               if (isLeave) {
                 return (
                   <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs mt-1">
-                    <InfoCircleOutlined className="mt-0.5 text-amber-600 flex-shrink-0" />
+                    <InfoCircleOutlined className="mt-0.5 text-sm text-gray-500 flex-shrink-0" />
                     <div>
                       <div className="font-bold text-amber-800">Cancelled due to Faculty Leave</div>
                       <div className="text-amber-700 mt-0.5 leading-relaxed">
@@ -385,7 +385,7 @@ export default function EventDetailModal({
                 const holidayName = session.cancel_reason.replace(/^Institute Holiday\s*[:-]?\s*/i, "").trim();
                 return (
                   <div className="flex items-start gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs mt-1">
-                    <InfoCircleOutlined className="mt-0.5 text-blue-600 flex-shrink-0" />
+                    <InfoCircleOutlined className="mt-0.5 text-sm text-gray-500 flex-shrink-0" />
                     <div>
                       <div className="font-bold text-blue-800">Cancelled due to Institute Holiday{holidayName ? `: ${holidayName}` : ""}</div>
                       <div className="text-blue-700 mt-0.5 leading-relaxed">
@@ -400,7 +400,7 @@ export default function EventDetailModal({
 
               return (
                 <div className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs mt-1">
-                  <InfoCircleOutlined className="mt-0.5 text-red-500 flex-shrink-0" />
+                  <InfoCircleOutlined className="mt-0.5 text-sm text-gray-500 flex-shrink-0" />
                   <div>
                     <span className="font-bold">Reason:</span> {session.cancel_reason}
                   </div>

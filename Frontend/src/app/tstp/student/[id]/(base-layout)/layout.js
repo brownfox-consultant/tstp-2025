@@ -44,6 +44,8 @@ const STUDENT_SESSION_MENU_KEYS = new Set([
   "sessions",
   "credits",
   "recordings",
+  "leaderboard",
+  "stars",
   "availability",
 ]);
 
@@ -101,12 +103,12 @@ function DashboardLayout({ children }) {
       label: "Availability",
       disabled: false,
     },
-    // {
-    //   key: "leaderboard",
-    //   icon: <TrophyOutlined />,
-    //   label: "Leaderboard Gamification",
-    //   disabled: false,
-    // },
+    {
+      key: "leaderboard",
+      icon: <TrophyOutlined />,
+      label: "Leaderboard Gamification",
+      disabled: false,
+    },
     {
       key: "report",
       icon: <BarChartOutlined />,

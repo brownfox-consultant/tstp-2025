@@ -27,6 +27,7 @@ from gamification.services import (
     award_full_length,
     award_practice,
     balance,
+    classify_full_length_test,
     stars_for_score,
 )
 from test_manager.models import (
@@ -779,3 +780,343 @@ def test_backfill_command_dry_run_and_idempotent(stars_env):
     out_apply_2 = StringIO()
     call_command("backfill_stars", stdout=out_apply_2)
     assert balance(stars_env["student"]) == 400
+
+
+@pytest.mark.django_db
+def test_three_categories_classification_proportional_tiers_and_normalization(stars_env):
+    student = stars_env["student"]
+    admin = stars_env["admin"]
+    eng_subj = Subject.objects.get(name="English")
+    math_subj = Subject.objects.get(name="Math")
+
+    # 1. SINGLE_SUBJECT (1 subject, 2 sections => max 800, no normalization)
+    ss_course = Course.objects.create(name="DSAT - English Only Test")
+    ss_eng = CourseSubjects.objects.create(
+        course=ss_course,
+        subject=eng_subj,
+        metadata={
+            "sections": [
+                {"id": 1, "name": "Sec 1", "time_limit": 30, "no_of_questions": 2},
+                {"id": 2, "name": "Sec 2", "time_limit": 30, "no_of_questions": 2},
+            ]
+        },
+        order=1,
+    )
+    ss_qs = [
+        Question.objects.create(
+            course_subject=ss_eng,
+            description=f"SS Q{i}",
+            options=[{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+            created_by=admin,
+            updated_by=admin,
+            question_type=Question.MCQ,
+            test_type=Question.FULL_LENGTH_TEST_TYPE,
+        )
+        for i in range(4)
+    ]
+    ss_test = ExamTest.objects.create(
+        course=ss_course,
+        name="Single Subject FL",
+        test_type=ExamTest.EXAM,
+        is_sectional_test=False,
+        format_type=ExamTest.LINEAR,
+        created_by=admin,
+        updated_by=admin,
+    )
+    sec_ss = Section.objects.get(test=ss_test, course_subject=ss_eng)
+    sec_ss.sub_sections = [
+        {"id": 1, "name": "Sec 1", "duration": 30, "no_of_questions": 2, "questions": [q.id for q in ss_qs[:2]]},
+        {"id": 2, "name": "Sec 2", "duration": 30, "no_of_questions": 2, "questions": [q.id for q in ss_qs[2:4]]},
+    ]
+    sec_ss.save()
+    assert classify_full_length_test(ss_test) == FullLengthStarRange.SINGLE_SUBJECT
+
+    # Seed CombinedScore for 1,1 => 620 (already in stars_env: 601-650 => 150 stars)
+    now = timezone.now()
+    sub_ss = ExamSubmission.objects.create(
+        test=ss_test,
+        student=student,
+        assigned_date=now,
+        expiration_date=now + timezone.timedelta(days=2),
+        completion_date=now,
+        status=ExamSubmission.COMPLETED,
+    )
+    res_ss = Result.objects.create(test_submission=sub_ss, correct_answer_count=2, incorrect_answer_count=2)
+    for sec_id, q_slice in ((1, ss_qs[:2]), (2, ss_qs[2:4])):
+        for idx, q in enumerate(q_slice):
+            QuestionAnswer.objects.create(
+                result=res_ss,
+                course_subject=ss_eng,
+                section_id=sec_id,
+                question_id=q.id,
+                is_correct=(idx == 0),
+                is_skipped=False,
+                time_taken=5,
+                times_visited=1,
+                first_time_taken=5,
+                is_marked_for_review=False,
+            )
+        SectionStats.objects.create(result=res_ss, course_subject=ss_eng, section_id=sec_id, total_questions=2)
+
+    entry_ss = award_full_length(sub_ss.id)
+    assert entry_ss is not None
+    assert entry_ss.score == 620
+    assert entry_ss.stars == 150
+    assert entry_ss.rule_label == "Full Length (Single Subject) 601-650"
+
+    # 2. SINGLE_SUBJECT_SINGLE_SECTION (1 subject, 1 section => normalized onto 400 scale, 125 stars at max)
+    reading_subj, _ = Subject.objects.get_or_create(name="Reading")
+    for s1, s2, val in ((0, 0, 200), (1, 0, 260), (2, 0, 320)):
+        CombinedScore.objects.update_or_create(
+            subject_name="Reading",
+            section1_correct=s1,
+            section2_correct=s2,
+            defaults={"total_score": val},
+        )
+    s400_course = Course.objects.create(name="SAT New Single Sec Test")
+    s400_eng = CourseSubjects.objects.create(
+        course=s400_course,
+        subject=reading_subj,
+        metadata={"sections": [{"id": 1, "name": "Sec 1", "time_limit": 30, "no_of_questions": 2}]},
+        order=1,
+    )
+    s400_qs = [
+        Question.objects.create(
+            course_subject=s400_eng,
+            description=f"S400 Q{i}",
+            options=[{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+            created_by=admin,
+            updated_by=admin,
+            question_type=Question.MCQ,
+            test_type=Question.FULL_LENGTH_TEST_TYPE,
+        )
+        for i in range(2)
+    ]
+    s400_test = ExamTest.objects.create(
+        course=s400_course,
+        name="Single Subj Single Sec FL",
+        test_type=ExamTest.EXAM,
+        is_sectional_test=False,
+        format_type=ExamTest.LINEAR,
+        created_by=admin,
+        updated_by=admin,
+    )
+    sec_400 = Section.objects.get(test=s400_test, course_subject=s400_eng)
+    sec_400.sub_sections = [
+        {"id": 1, "name": "Sec 1", "duration": 30, "no_of_questions": 2, "questions": [q.id for q in s400_qs]},
+    ]
+    sec_400.save()
+    assert classify_full_length_test(s400_test) == FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION
+
+    # 0 correct => score 200 => stays 200 => 0 stars
+    sub_400_zero = ExamSubmission.objects.create(
+        test=s400_test,
+        student=student,
+        assigned_date=now,
+        expiration_date=now + timezone.timedelta(days=2),
+        completion_date=now,
+        status=ExamSubmission.COMPLETED,
+    )
+    res_400_z = Result.objects.create(test_submission=sub_400_zero, correct_answer_count=0, incorrect_answer_count=2)
+    for q in s400_qs:
+        QuestionAnswer.objects.create(
+            result=res_400_z,
+            course_subject=s400_eng,
+            section_id=1,
+            question_id=q.id,
+            is_correct=False,
+            is_skipped=False,
+            time_taken=5,
+            times_visited=1,
+            first_time_taken=5,
+            is_marked_for_review=False,
+        )
+    SectionStats.objects.create(result=res_400_z, course_subject=s400_eng, section_id=1, total_questions=2)
+    assert award_full_length(sub_400_zero.id) is None
+
+    # 2/2 correct => raw score 320 (max for 2 questions with sec2=0) => normalized to 400 => 125 stars
+    sub_400_full = ExamSubmission.objects.create(
+        test=s400_test,
+        student=student,
+        assigned_date=now,
+        expiration_date=now + timezone.timedelta(days=2),
+        completion_date=now,
+        status=ExamSubmission.COMPLETED,
+    )
+    res_400_f = Result.objects.create(test_submission=sub_400_full, correct_answer_count=2, incorrect_answer_count=0)
+    for q in s400_qs:
+        QuestionAnswer.objects.create(
+            result=res_400_f,
+            course_subject=s400_eng,
+            section_id=1,
+            question_id=q.id,
+            is_correct=True,
+            is_skipped=False,
+            time_taken=5,
+            times_visited=1,
+            first_time_taken=5,
+            is_marked_for_review=False,
+        )
+    SectionStats.objects.create(result=res_400_f, course_subject=s400_eng, section_id=1, total_questions=2)
+    entry_400 = award_full_length(sub_400_full.id)
+    assert entry_400 is not None
+    assert entry_400.score == 320
+    assert entry_400.stars == 125
+    assert "Single Subject + Single Section" in entry_400.rule_label
+    assert "376-400" in entry_400.rule_label
+    assert "Normalized score: 400/400" in entry_400.reason
+
+    # 3. BOTH_SUBJECTS with max < 1600 (e.g. 1500 = 700 + 800, or 2 subjects with 1 section each)
+    # Use 2 subjects x 1 section each (Option 3A => classified BOTH_SUBJECTS, normalized onto 1600)
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=2, section2_correct=0, defaults={"total_score": 350}
+    )
+    both_1sec_course = Course.objects.create(name="Both Subj 1 Sec Course")
+    b_eng = CourseSubjects.objects.create(
+        course=both_1sec_course,
+        subject=reading_subj,
+        metadata={"sections": [{"id": 1, "name": "Sec 1", "time_limit": 30, "no_of_questions": 2}]},
+        order=1,
+    )
+    b_math = CourseSubjects.objects.create(
+        course=both_1sec_course,
+        subject=math_subj,
+        metadata={"sections": [{"id": 1, "name": "Sec 1", "time_limit": 30, "no_of_questions": 2}]},
+        order=2,
+    )
+    b_eng_qs = [
+        Question.objects.create(
+            course_subject=b_eng,
+            description=f"BE Q{i}",
+            options=[{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+            created_by=admin,
+            updated_by=admin,
+            question_type=Question.MCQ,
+            test_type=Question.FULL_LENGTH_TEST_TYPE,
+        )
+        for i in range(2)
+    ]
+    b_math_qs = [
+        Question.objects.create(
+            course_subject=b_math,
+            description=f"BM Q{i}",
+            options=[{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+            created_by=admin,
+            updated_by=admin,
+            question_type=Question.MCQ,
+            test_type=Question.FULL_LENGTH_TEST_TYPE,
+        )
+        for i in range(2)
+    ]
+    b_test = ExamTest.objects.create(
+        course=both_1sec_course,
+        name="Both 1 Sec Test",
+        test_type=ExamTest.EXAM,
+        is_sectional_test=False,
+        format_type=ExamTest.LINEAR,
+        created_by=admin,
+        updated_by=admin,
+    )
+    sec_be = Section.objects.get(test=b_test, course_subject=b_eng)
+    sec_be.sub_sections = [
+        {"id": 1, "name": "Sec 1", "duration": 30, "no_of_questions": 2, "questions": [q.id for q in b_eng_qs]},
+    ]
+    sec_be.save()
+    sec_bm = Section.objects.get(test=b_test, course_subject=b_math)
+    sec_bm.sub_sections = [
+        {"id": 1, "name": "Sec 1", "duration": 30, "no_of_questions": 2, "questions": [q.id for q in b_math_qs]},
+    ]
+    sec_bm.save()
+    assert classify_full_length_test(b_test) == FullLengthStarRange.BOTH_SUBJECTS
+
+    sub_b = ExamSubmission.objects.create(
+        test=b_test,
+        student=student,
+        assigned_date=now,
+        expiration_date=now + timezone.timedelta(days=2),
+        completion_date=now,
+        status=ExamSubmission.COMPLETED,
+    )
+    res_b = Result.objects.create(test_submission=sub_b, correct_answer_count=4, incorrect_answer_count=0)
+    for cs_obj, qs_list in ((b_eng, b_eng_qs), (b_math, b_math_qs)):
+        for q in qs_list:
+            QuestionAnswer.objects.create(
+                result=res_b,
+                course_subject=cs_obj,
+                section_id=1,
+                question_id=q.id,
+                is_correct=True,
+                is_skipped=False,
+                time_taken=5,
+                times_visited=1,
+                first_time_taken=5,
+                is_marked_for_review=False,
+            )
+        SectionStats.objects.create(result=res_b, course_subject=cs_obj, section_id=1, total_questions=2)
+
+    entry_b = award_full_length(sub_b.id)
+    assert entry_b is not None
+    assert entry_b.score == 670  # 320 + 350 (actual max for those sections)
+    assert entry_b.stars == 500  # Normalized to 1600 -> 1501-1600 tier
+    assert entry_b.rule_label == "Full Length 1501-1600"
+    assert "Normalized score: 1600/1600" in entry_b.reason
+
+
+@pytest.mark.django_db
+def test_admin_api_three_category_rules_save_and_validation(stars_env):
+    client = APIClient()
+    client.force_authenticate(user=stars_env["admin"])
+
+    r_get = client.get("/api/stars/rules/")
+    assert r_get.status_code == 200
+    assert set(r_get.data["full_length_ranges_by_category"].keys()) == {
+        "BOTH_SUBJECTS",
+        "SINGLE_SUBJECT",
+        "SINGLE_SUBJECT_SINGLE_SECTION",
+    }
+    assert len(r_get.data["full_length_ranges_by_category"]["SINGLE_SUBJECT"]) == 7
+    assert len(r_get.data["full_length_ranges_by_category"]["SINGLE_SUBJECT_SINGLE_SECTION"]) == 7
+
+    # Reject max_score exceeding category max (800 / 400)
+    bad_single = {
+        "settings": {"max_stars": 5000, "practice_min_questions": 10, "excluded_course_ids": []},
+        "full_length_ranges_by_category": {
+            "BOTH_SUBJECTS": [{"min_score": 0, "max_score": 1600, "stars": 100}],
+            "SINGLE_SUBJECT": [{"min_score": 0, "max_score": 900, "stars": 100}],
+            "SINGLE_SUBJECT_SINGLE_SECTION": [{"min_score": 0, "max_score": 400, "stars": 50}],
+        },
+    }
+    assert client.put("/api/stars/rules/", bad_single, format="json").status_code == 400
+
+    bad_single_sec = {
+        "settings": {"max_stars": 5000, "practice_min_questions": 10, "excluded_course_ids": []},
+        "full_length_ranges_by_category": {
+            "BOTH_SUBJECTS": [{"min_score": 0, "max_score": 1600, "stars": 100}],
+            "SINGLE_SUBJECT": [{"min_score": 0, "max_score": 800, "stars": 100}],
+            "SINGLE_SUBJECT_SINGLE_SECTION": [{"min_score": 0, "max_score": 500, "stars": 50}],
+        },
+    }
+    assert client.put("/api/stars/rules/", bad_single_sec, format="json").status_code == 400
+
+    # Valid atomic save across all 3 categories
+    good_payload = {
+        "settings": {"max_stars": 5000, "practice_min_questions": 10, "excluded_course_ids": []},
+        "full_length_ranges_by_category": {
+            "BOTH_SUBJECTS": [
+                {"min_score": 0, "max_score": 800, "stars": 0},
+                {"min_score": 801, "max_score": 1600, "stars": 500},
+            ],
+            "SINGLE_SUBJECT": [
+                {"min_score": 0, "max_score": 400, "stars": 0},
+                {"min_score": 401, "max_score": 800, "stars": 250},
+            ],
+            "SINGLE_SUBJECT_SINGLE_SECTION": [
+                {"min_score": 0, "max_score": 200, "stars": 0},
+                {"min_score": 201, "max_score": 400, "stars": 125},
+            ],
+        },
+    }
+    r_ok = client.put("/api/stars/rules/", good_payload, format="json")
+    assert r_ok.status_code == 200
+    assert r_ok.data["full_length_ranges_by_category"]["SINGLE_SUBJECT"][1]["stars"] == 250
+    assert r_ok.data["full_length_ranges_by_category"]["SINGLE_SUBJECT_SINGLE_SECTION"][1]["stars"] == 125

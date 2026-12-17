@@ -44,6 +44,7 @@ export default function StudentStarsView({
   const [redeemModalOpen, setRedeemModalOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState("ALL");
+  const [howToFlCategory, setHowToFlCategory] = useState("BOTH_SUBJECTS");
   const [entries, setEntries] = useState([]);
   const [entriesLoading, setEntriesLoading] = useState(false);
   const [entriesError, setEntriesError] = useState(null);
@@ -646,7 +647,7 @@ export default function StudentStarsView({
         {/* Right 1 col: How to earn stars */}
         <div className="bg-white rounded-xl border border-gray-200 p-4 md:p-5 shadow-sm h-fit space-y-4">
           <h2 className="text-base font-semibold text-gray-900 m-0 flex items-center gap-2">
-            <InfoCircleOutlined style={{ color: "#f59403" }} aria-hidden="true" />
+            <InfoCircleOutlined className="text-sm text-gray-500" aria-hidden="true" />
             <span>How to earn stars</span>
           </h2>
 
@@ -655,10 +656,37 @@ export default function StudentStarsView({
             <div className="text-xs font-semibold text-gray-800 mb-2">
               Full length tests (best score per test)
             </div>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {[
+                { key: "BOTH_SUBJECTS", label: "Both (1600)" },
+                { key: "SINGLE_SUBJECT", label: "Single (800)" },
+                { key: "SINGLE_SUBJECT_SINGLE_SECTION", label: "1 Sec (400)" },
+              ].map((cat) => {
+                const isSel = howToFlCategory === cat.key;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => setHowToFlCategory(cat.key)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium border transition cursor-pointer ${
+                      isSel
+                        ? "bg-[#f59403] border-[#f59403] text-white font-semibold"
+                        : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="divide-y divide-gray-200 border border-gray-200 rounded-lg overflow-hidden">
-              {(rulesSummary.full_length_ranges || []).map((r, idx) => (
+              {(
+                rulesSummary.full_length_ranges_by_category?.[howToFlCategory] ||
+                (howToFlCategory === "BOTH_SUBJECTS" ? rulesSummary.full_length_ranges : []) ||
+                []
+              ).map((r, idx) => (
                 <div
-                  key={`${r.min_score}-${r.max_score}-${idx}`}
+                  key={`${howToFlCategory}-${r.min_score}-${r.max_score}-${idx}`}
                   className="flex items-center justify-between px-3 py-2 text-xs bg-white"
                 >
                   <span className="font-medium text-gray-900">
@@ -728,26 +756,6 @@ export default function StudentStarsView({
                 );
               })}
             </div>
-          </div>
-
-          {/* Rules notes */}
-          <div className="text-xs text-gray-800 bg-gray-50 rounded-lg p-3 space-y-1 border border-gray-200">
-            <div>
-              • Minimum eligibility: start & attempt at least{" "}
-              <strong>{rulesSummary.practice_min_questions ?? 10} questions</strong> in practice tests (otherwise 0 stars).
-            </div>
-            <div>• Exiting a test early awards 0 stars.</div>
-            <div>• Retaking a full length test awards only the tier improvement difference.</div>
-            {(rulesSummary.excluded_courses || []).length > 0 ? (
-              <div>
-                • Excluded courses (0 stars awarded):{" "}
-                <strong>
-                  {rulesSummary.excluded_courses.map((c) => c.name).join(", ")}
-                </strong>
-              </div>
-            ) : (
-              <div>• Applies to all courses on the 1600 score scale.</div>
-            )}
           </div>
         </div>
       </div>
