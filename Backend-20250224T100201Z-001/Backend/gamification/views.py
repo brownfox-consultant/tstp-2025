@@ -12,18 +12,24 @@ from sTest.utils import CustomPageNumberPagination
 from test_manager.models import PracticeTest, TestSubmission
 from user_manager.models import StudentMetadata, User
 
-from .models import PracticeStarRule, StarLedgerEntry, StarSettings
+from .models import PracticeStarRule, StarLedgerEntry, StarRedemption, StarSettings
 from .permissions import (
     IsStarsAdmin,
     IsStarsAdminOrFaculty,
+    IsStarsDashboardViewer,
     IsStarsParent,
     IsStarsStudent,
 )
-from .serializers import StarLedgerEntrySerializer
+from .serializers import StarLedgerEntrySerializer, StarRedemptionSerializer
 from .services import (
     adjust,
+    award_full_length,
     build_rules_summary,
+    format_full_length_breakdown_label,
+    get_top_scorer_board,
     is_parent_of_student,
+    request_redemption,
+    review_redemption,
     summary,
     validate_and_save_rules,
 )
@@ -107,11 +113,16 @@ class StudentAwardStatusView(APIView):
                     {"detail": "Not authorized."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            try:
+                award_full_length(sub.id)
+            except Exception:
+                pass
             entries = list(
                 StarLedgerEntry.objects.filter(
                     student=request.user,
                     test_submission=sub,
-                    entry_type=StarLedgerEntry.EARN,
+                    source_type=StarLedgerEntry.FULL_LENGTH,
+                    entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT],
                 ).order_by("id")
             )
         elif practice_test_id:
@@ -125,13 +136,20 @@ class StudentAwardStatusView(APIView):
                 StarLedgerEntry.objects.filter(
                     student=request.user,
                     practice_test=pt,
-                    entry_type=StarLedgerEntry.EARN,
+                    source_type=StarLedgerEntry.PRACTICE,
+                    entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT],
                 ).order_by("id")
             )
 
         if not entries:
             return Response(
-                {"awarded": False, "stars_earned": 0, "stars_before_cap": 0, "rule_label": None},
+                {
+                    "awarded": False,
+                    "stars_earned": 0,
+                    "stars_before_cap": 0,
+                    "rule_label": None,
+                    "breakdown": [],
+                },
                 status=status.HTTP_200_OK,
             )
 
@@ -140,14 +158,89 @@ class StudentAwardStatusView(APIView):
             e.stars_before_cap if e.stars_before_cap is not None else e.stars
             for e in entries
         )
-        labels = [e.rule_label for e in entries if e.rule_label]
+
+        breakdown = []
+        if test_submission_id:
+            score_entries = [
+                e for e in entries if not (e.idempotency_key or "").startswith("FL_BONUS:")
+            ]
+            bonus_entries = [
+                e for e in entries if (e.idempotency_key or "").startswith("FL_BONUS:")
+            ]
+
+            score_stars = sum(e.stars for e in score_entries)
+            score_before_cap = sum(
+                e.stars_before_cap if e.stars_before_cap is not None else e.stars
+                for e in score_entries
+            )
+            if score_entries and score_stars > 0:
+                latest_score_entry = score_entries[-1]
+                breakdown.append(
+                    {
+                        "component": "SCORE",
+                        "label": format_full_length_breakdown_label(
+                            latest_score_entry.rule_label, is_bonus=False
+                        ),
+                        "stars": score_stars,
+                        "stars_before_cap": score_before_cap,
+                        "score": latest_score_entry.score,
+                    }
+                )
+
+            for be in bonus_entries:
+                if be.stars > 0:
+                    breakdown.append(
+                        {
+                            "component": "COMPLETION_BONUS",
+                            "label": format_full_length_breakdown_label(
+                                be.rule_label, is_bonus=True
+                            ),
+                            "stars": be.stars,
+                            "stars_before_cap": (
+                                be.stars_before_cap
+                                if be.stars_before_cap is not None
+                                else be.stars
+                            ),
+                            "score": be.score,
+                        }
+                    )
+
+            labels = []
+            if score_entries and score_stars > 0 and score_entries[-1].rule_label:
+                labels.append(score_entries[-1].rule_label)
+            for be in bonus_entries:
+                if be.stars > 0 and be.rule_label:
+                    labels.append(be.rule_label)
+        else:
+            pt_stars = sum(e.stars for e in entries)
+            pt_before_cap = sum(
+                e.stars_before_cap if e.stars_before_cap is not None else e.stars
+                for e in entries
+            )
+            latest_pt_entry = entries[-1]
+            if pt_stars > 0:
+                breakdown.append(
+                    {
+                        "component": "PRACTICE",
+                        "label": latest_pt_entry.rule_label or "Practice Test",
+                        "stars": pt_stars,
+                        "stars_before_cap": pt_before_cap,
+                        "score": latest_pt_entry.score,
+                    }
+                )
+            labels = (
+                [latest_pt_entry.rule_label]
+                if pt_stars > 0 and latest_pt_entry.rule_label
+                else []
+            )
 
         return Response(
             {
                 "awarded": total_earned > 0,
-                "stars_earned": total_earned,
-                "stars_before_cap": total_before_cap,
+                "stars_earned": max(0, total_earned),
+                "stars_before_cap": max(0, total_before_cap),
                 "rule_label": " + ".join(labels) if labels else None,
+                "breakdown": breakdown,
             },
             status=status.HTTP_200_OK,
         )
@@ -232,26 +325,33 @@ class StaffStudentsStarsListView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        earned_q = Q(star_entries__entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT])
         qs = qs.annotate(
             total_stars=Coalesce(Sum("star_entries__stars"), 0),
+            lifetime_earned_stars=Coalesce(
+                Sum("star_entries__stars", filter=earned_q), 0
+            ),
+            total_redeemed_raw=Coalesce(
+                Sum("star_entries__stars", filter=Q(star_entries__entry_type=StarLedgerEntry.REDEEM)), 0
+            ),
             full_length_stars=Coalesce(
                 Sum(
                     "star_entries__stars",
-                    filter=Q(star_entries__source_type=StarLedgerEntry.FULL_LENGTH),
+                    filter=earned_q & Q(star_entries__source_type=StarLedgerEntry.FULL_LENGTH),
                 ),
                 0,
             ),
             practice_stars=Coalesce(
                 Sum(
                     "star_entries__stars",
-                    filter=Q(star_entries__source_type=StarLedgerEntry.PRACTICE),
+                    filter=earned_q & Q(star_entries__source_type=StarLedgerEntry.PRACTICE),
                 ),
                 0,
             ),
             manual_stars=Coalesce(
                 Sum(
                     "star_entries__stars",
-                    filter=Q(star_entries__source_type=StarLedgerEntry.MANUAL),
+                    filter=earned_q & Q(star_entries__source_type=StarLedgerEntry.MANUAL),
                 ),
                 0,
             ),
@@ -285,6 +385,8 @@ class StaffStudentsStarsListView(APIView):
                     "student_email": u.email,
                     "courses": courses_map.get(u.id, []),
                     "balance": bal,
+                    "lifetime_earned_stars": u.lifetime_earned_stars or 0,
+                    "total_redeemed_stars": abs(u.total_redeemed_raw or 0),
                     "max_stars": max_stars,
                     "progress_percent": round(
                         min(100.0, max(0.0, (bal / max_stars) * 100.0)), 1
@@ -323,24 +425,11 @@ class AdminAdjustStudentStarsView(APIView):
     permission_classes = [IsAuthenticated, IsStarsAdmin]
 
     def post(self, request, student_id):
-        student = get_object_or_404(User, pk=student_id, role__name__iexact="student")
-        stars = request.data.get("stars")
-        reason = request.data.get("reason", "")
-
-        try:
-            entry = adjust(request.user, student, stars, reason)
-        except ValidationError as exc:
-            msg = exc.messages[0] if hasattr(exc, "messages") and exc.messages else str(exc)
-            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
-
-        updated_summary = summary(student)
-        updated_summary["courses"] = _student_courses_map([student.id]).get(student.id, [])
         return Response(
             {
-                "entry": StarLedgerEntrySerializer(entry).data,
-                "summary": updated_summary,
+                "detail": "Manual star adjustments are disabled. Admins cannot add or deduct student stars."
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_403_FORBIDDEN,
         )
 
 
@@ -380,3 +469,139 @@ class AdminStarRulesView(APIView):
             return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(self._build_payload(warnings=warnings), status=status.HTTP_200_OK)
+
+
+class TopScorerBoardView(APIView):
+    """
+    Top 3 Scorer Board (Weekly & Monthly) visible across Student, Parent, Faculty, and Admin.
+    Privacy-safe: returns Top 3 + viewer-appropriate standing without leaking #4+ peers.
+    """
+
+    permission_classes = [IsAuthenticated, IsStarsDashboardViewer]
+
+    def get(self, request):
+        period = (request.query_params.get("period") or "weekly").strip().lower()
+        if period not in ("weekly", "monthly"):
+            return Response(
+                {"detail": "period must be 'weekly' or 'monthly'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        course_id_param = (request.query_params.get("course_id") or "").strip()
+        course_id = None
+        if course_id_param:
+            try:
+                course_id = int(course_id_param)
+            except ValueError:
+                return Response(
+                    {"detail": "Invalid course_id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        data = get_top_scorer_board(
+            request.user,
+            period=period,
+            course_id=course_id,
+        )
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class StudentRedemptionsView(APIView):
+    permission_classes = [IsAuthenticated, IsStarsStudent]
+
+    def get(self, request):
+        qs = StarRedemption.objects.filter(student=request.user).select_related(
+            "student", "reviewed_by"
+        )
+        serializer = StarRedemptionSerializer(qs, many=True, context={"request": request})
+        return Response({"results": serializer.data}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        reward_note = request.data.get("reward_note", "")
+        try:
+            redemption = request_redemption(request.user, reward_note=reward_note)
+        except ValidationError as exc:
+            msg = exc.messages[0] if hasattr(exc, "messages") and exc.messages else str(exc)
+            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {
+                "redemption": StarRedemptionSerializer(
+                    redemption, context={"request": request}
+                ).data,
+                "summary": summary(request.user),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ParentChildRedemptionsView(APIView):
+    permission_classes = [IsAuthenticated, IsStarsParent]
+
+    def get(self, request, student_id):
+        child = get_object_or_404(User, pk=student_id, role__name__iexact="student")
+        if not is_parent_of_student(request.user, child.id):
+            return Response(
+                {"detail": "You are not authorized to view this student's redemptions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        qs = StarRedemption.objects.filter(student=child).select_related(
+            "student", "reviewed_by"
+        )
+        serializer = StarRedemptionSerializer(qs, many=True, context={"request": request})
+        return Response({"results": serializer.data}, status=status.HTTP_200_OK)
+
+
+class StaffRedemptionsListView(APIView):
+    permission_classes = [IsAuthenticated, IsStarsAdminOrFaculty]
+
+    def get(self, request):
+        qs = StarRedemption.objects.select_related("student", "reviewed_by")
+
+        status_filter = (request.query_params.get("status") or "").strip().upper()
+        if status_filter and status_filter != "ALL":
+            if status_filter in (
+                StarRedemption.PENDING,
+                StarRedemption.APPROVED,
+                StarRedemption.REJECTED,
+            ):
+                qs = qs.filter(status=status_filter)
+
+        student_id = (request.query_params.get("student_id") or "").strip()
+        if student_id:
+            try:
+                qs = qs.filter(student_id=int(student_id))
+            except ValueError:
+                return Response(
+                    {"detail": "Invalid student_id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(student__name__icontains=search)
+                | Q(student__email__icontains=search)
+                | Q(reward_note__icontains=search)
+            )
+
+        paginator = CustomPageNumberPagination()
+        page = paginator.paginate_queryset(qs, request)
+        serializer = StarRedemptionSerializer(page, many=True, context={"request": request})
+        resp = paginator.get_paginated_response(serializer.data)
+        resp.data["pending_count"] = StarRedemption.objects.filter(
+            status=StarRedemption.PENDING
+        ).count()
+        return resp
+
+
+class AdminReviewRedemptionView(APIView):
+    permission_classes = [IsAuthenticated, IsStarsAdmin]
+
+    def post(self, request, redemption_id):
+        return Response(
+            {
+                "detail": "Admin approval is not required; students redeem stars directly."
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )

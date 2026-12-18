@@ -4,6 +4,7 @@ from .models import (
     FullLengthStarRange,
     PracticeStarRule,
     StarLedgerEntry,
+    StarRedemption,
     StarSettings,
 )
 
@@ -27,7 +28,15 @@ class PracticeStarRuleAdmin(admin.ModelAdmin):
 
 @admin.register(StarLedgerEntry)
 class StarLedgerEntryAdmin(admin.ModelAdmin):
-    list_display = ("id", "student", "entry_type", "source_type", "stars", "stars_before_cap", "rule_label", "created_at")
+    list_display = ("id", "student", "entry_type", "source_type", "stars", "stars_before_cap", "rule_label", "period_anchor_at", "created_at")
     list_filter = ("entry_type", "source_type")
     search_fields = ("student__name", "student__email", "idempotency_key", "rule_label")
     readonly_fields = ("created_at",)
+
+
+@admin.register(StarRedemption)
+class StarRedemptionAdmin(admin.ModelAdmin):
+    list_display = ("id", "student", "stars_requested", "status", "reviewed_by", "reviewed_at", "created_at")
+    list_filter = ("status",)
+    search_fields = ("student__name", "student__email", "reward_note", "admin_note")
+    readonly_fields = ("created_at", "updated_at")

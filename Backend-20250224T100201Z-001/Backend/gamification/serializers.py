@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import StarLedgerEntry
+from .models import StarLedgerEntry, StarRedemption
 
 
 class StarLedgerEntrySerializer(serializers.ModelSerializer):
@@ -64,4 +64,45 @@ class StarLedgerEntrySerializer(serializers.ModelSerializer):
     def get_created_by_name(self, obj):
         if obj.created_by:
             return obj.created_by.name or obj.created_by.email
+        return None
+
+
+class StarRedemptionSerializer(serializers.ModelSerializer):
+    student_name = serializers.SerializerMethodField()
+    student_email = serializers.SerializerMethodField()
+    reviewed_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StarRedemption
+        fields = [
+            "id",
+            "student_id",
+            "student_name",
+            "student_email",
+            "stars_requested",
+            "status",
+            "reward_note",
+            "admin_note",
+            "ledger_entry_id",
+            "reviewed_by_name",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_student_name(self, obj):
+        return obj.student.name or obj.student.email if obj.student else ""
+
+    def get_student_email(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user and getattr(user, "role", None):
+            role_name = (user.role.name or "").strip().lower()
+            if role_name in ("admin", "super admin", "super_admin") or user.is_superuser:
+                return obj.student.email if obj.student else ""
+        return None
+
+    def get_reviewed_by_name(self, obj):
+        if obj.reviewed_by:
+            return obj.reviewed_by.name or obj.reviewed_by.email
         return None

@@ -1,28 +1,38 @@
 import uuid
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
+from django.conf import settings as django_settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Min, Q, Sum
+from django.db.models import Count, Max, Min, Q, Sum
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
-from course_manager.models import CombinedScore, Course
+from course_manager.models import CombinedScore, Course, CourseEnrollment, Question
 from test_manager.models import (
     PracticeQuestionAnswer,
     PracticeTest,
     PracticeTestResult,
     QuestionAnswer,
+    Result,
     Section,
     SectionStats,
     Test,
     TestNavigationHistory,
     TestSubmission,
 )
-from test_manager.scoring import compute_full_length_test_score, get_submission_section_question_ids
+from test_manager.scoring import (
+    get_submission_section_question_ids,
+    lookup_combined_subject_score,
+)
 from user_manager.models import StudentMetadata, User
 
 from .models import (
     FullLengthStarRange,
     PracticeStarRule,
     StarLedgerEntry,
+    StarRedemption,
     StarSettings,
 )
 
@@ -152,6 +162,90 @@ def _normalize_score_to_target(raw_score, min_possible, max_possible, target_max
     return max(0, min(target_max, round(scaled)))
 
 
+def _compute_result_page_full_length_score(test_submission):
+    """
+    Compute the exact final scaled total_score displayed on the Full Length Test result page
+    (ResultViewSet.get_details): counts correct answers per slot in question_ids and performs
+    the same CombinedScore lookup per subject.
+    """
+    try:
+        result = test_submission.result
+    except Result.DoesNotExist:
+        return 0
+
+    if not result:
+        return 0
+
+    test = test_submission.test
+    sections = (
+        Section.objects.filter(test=test)
+        .select_related("course_subject", "course_subject__subject")
+        .order_by("order")
+    )
+
+    subjects_map = {}
+    for section in sections:
+        subj_id = section.course_subject_id
+        if subj_id not in subjects_map:
+            subjects_map[subj_id] = {
+                "course_subject": section.course_subject,
+                "sections": [],
+            }
+        subjects_map[subj_id]["sections"].append(section)
+
+    total_score = 0
+    for subj_id, subject_info in subjects_map.items():
+        course_subject = subject_info["course_subject"]
+        section_1_score = 0
+        section_2_score = 0
+
+        for section in subject_info["sections"]:
+            for sub_section in section.sub_sections or []:
+                question_ids = get_submission_section_question_ids(
+                    test_submission, subj_id, sub_section
+                )
+                if not question_ids:
+                    continue
+
+                valid_qids = set(
+                    Question.objects.filter(id__in=question_ids).values_list(
+                        "id", flat=True
+                    )
+                )
+                question_answers = {
+                    qa.question_id: qa
+                    for qa in QuestionAnswer.objects.filter(
+                        result=result,
+                        course_subject_id=subj_id,
+                        section_id=sub_section["id"],
+                        question_id__in=question_ids,
+                    )
+                }
+
+                section_correct_count = 0
+                for qid in question_ids:
+                    if qid not in valid_qids:
+                        continue
+                    qa = question_answers.get(qid)
+                    if qa and qa.is_correct:
+                        section_correct_count += 1
+
+                if sub_section.get("id") == 1:
+                    section_1_score = section_correct_count
+                else:
+                    section_2_score = section_correct_count
+
+        score_record = lookup_combined_subject_score(
+            course_subject.subject.name,
+            section_1_score,
+            section_2_score,
+        )
+        if score_record:
+            total_score += score_record.total_score
+
+    return total_score
+
+
 def compute_effective_full_length_score(submission, category):
     """
     Return (raw_score, evaluation_score, target_max):
@@ -159,7 +253,7 @@ def compute_effective_full_length_score(submission, category):
     - SINGLE_SUBJECT: uses raw CombinedScore unchanged (max 800).
     - SINGLE_SUBJECT_SINGLE_SECTION: normalizes single-section CombinedScore onto 400 scale.
     """
-    raw_score = compute_full_length_test_score(submission)
+    raw_score = _compute_result_page_full_length_score(submission)
     target_max = FullLengthStarRange.CATEGORY_MAX_SCORES.get(category, 1600)
 
     if category == FullLengthStarRange.BOTH_SUBJECTS:
@@ -304,20 +398,38 @@ def summary(student):
     settings_obj = StarSettings.get_solo()
     entries_qs = StarLedgerEntry.objects.filter(student=student)
 
+    earned_filter = Q(entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT])
     agg = entries_qs.aggregate(
         total_balance=Coalesce(Sum("stars"), 0),
+        lifetime_earned_stars=Coalesce(Sum("stars", filter=earned_filter), 0),
+        redeemed_signed=Coalesce(Sum("stars", filter=Q(entry_type=StarLedgerEntry.REDEEM)), 0),
         full_length_stars=Coalesce(
-            Sum("stars", filter=Q(source_type=StarLedgerEntry.FULL_LENGTH)), 0
+            Sum("stars", filter=earned_filter & Q(source_type=StarLedgerEntry.FULL_LENGTH)), 0
         ),
         practice_stars=Coalesce(
-            Sum("stars", filter=Q(source_type=StarLedgerEntry.PRACTICE)), 0
+            Sum("stars", filter=earned_filter & Q(source_type=StarLedgerEntry.PRACTICE)), 0
         ),
         manual_stars=Coalesce(
-            Sum("stars", filter=Q(source_type=StarLedgerEntry.MANUAL)), 0
+            Sum("stars", filter=earned_filter & Q(source_type=StarLedgerEntry.MANUAL)), 0
         ),
     )
 
+    redeem_agg = StarRedemption.objects.filter(student=student).aggregate(
+        pending_stars=Coalesce(
+            Sum("stars_requested", filter=Q(status=StarRedemption.PENDING)), 0
+        ),
+        pending_count=Count("id", filter=Q(status=StarRedemption.PENDING)),
+        approved_count=Count("id", filter=Q(status=StarRedemption.APPROVED)),
+    )
+
     current_balance = agg["total_balance"] or 0
+    lifetime_earned_stars = agg["lifetime_earned_stars"] or 0
+    total_redeemed_stars = abs(agg["redeemed_signed"] or 0)
+    pending_redeem_stars = redeem_agg["pending_stars"] or 0
+    pending_redemptions_count = redeem_agg["pending_count"] or 0
+    redemptions_count = redeem_agg["approved_count"] or 0
+    available_to_redeem = max(0, current_balance - pending_redeem_stars)
+
     max_stars = max(1, settings_obj.max_stars)
     progress_percent = round(min(100.0, max(0.0, (current_balance / max_stars) * 100.0)), 1)
     stars_to_go = max(0, max_stars - current_balance)
@@ -337,10 +449,17 @@ def summary(student):
         "student_name": student.name or student.email,
         "student_email": student.email,
         "balance": current_balance,
+        "lifetime_earned_stars": lifetime_earned_stars,
+        "total_redeemed_stars": total_redeemed_stars,
+        "redemptions_count": redemptions_count,
+        "pending_redeem_stars": pending_redeem_stars,
+        "pending_redemptions_count": pending_redemptions_count,
+        "available_to_redeem": available_to_redeem,
+        "available_rewards_count": available_to_redeem // max_stars,
         "max_stars": max_stars,
         "progress_percent": progress_percent,
         "stars_to_go": stars_to_go,
-        "redeem_enabled": current_balance >= max_stars,
+        "redeem_enabled": available_to_redeem >= max_stars,
         "totals_by_source": {
             "FULL_LENGTH": agg["full_length_stars"] or 0,
             "PRACTICE": agg["practice_stars"] or 0,
@@ -370,7 +489,12 @@ def _is_full_length_truly_complete(test_submission):
     if test.test_type != Test.EXAM or test.is_sectional_test:
         return False
     if test_submission.status != TestSubmission.COMPLETED:
-        return False
+        has_existing_ledger = StarLedgerEntry.objects.filter(
+            test_submission=test_submission,
+            source_type=StarLedgerEntry.FULL_LENGTH,
+        ).exists()
+        if not has_existing_ledger:
+            return False
 
     result = getattr(test_submission, "result", None)
     if not result:
@@ -420,6 +544,7 @@ def _award_full_length_completion_bonus(student, submission, category, raw_score
     Award a one-time 100-star completion bonus per student + Full Length Test,
     handled separately from score-based stars to prevent duplicate awards.
     Applies to all Full Length categories upon successful completion (not mid-exit).
+    Uncapped per Option A: students continue earning above the redemption threshold.
     """
     if _was_exited_mid_exam(submission):
         return None
@@ -428,9 +553,7 @@ def _award_full_length_completion_bonus(student, submission, category, raw_score
     if StarLedgerEntry.objects.filter(idempotency_key=bonus_idem_key).exists():
         return None
 
-    current_bal = balance(student)
-    headroom = max(0, settings_obj.max_stars - current_bal)
-    awarded = min(FULL_LENGTH_COMPLETION_BONUS, headroom)
+    awarded = FULL_LENGTH_COMPLETION_BONUS
     if awarded <= 0:
         return None
 
@@ -451,6 +574,30 @@ def _award_full_length_completion_bonus(student, submission, category, raw_score
         )
     except IntegrityError:
         return None
+
+
+def _compute_delta_award(delta_before_cap, current_bal, max_stars=None):
+    """Return (awarded_stars, entry_type) without capping positive earnings above threshold, while keeping balance >= 0."""
+    if delta_before_cap > 0:
+        return delta_before_cap, StarLedgerEntry.EARN
+    return max(delta_before_cap, -current_bal), StarLedgerEntry.ADJUSTMENT
+
+
+def format_full_length_breakdown_label(rule_label, is_bonus=False):
+    """Format a Full Length rule_label into a clear student-facing breakdown label."""
+    if is_bonus or rule_label == "Full Length Completion Bonus":
+        return "Full Length Test Completion Bonus"
+    if not rule_label:
+        return "Full Length Test"
+    if rule_label.startswith("Full Length (") and ") " in rule_label:
+        cat_end = rule_label.index(") ")
+        cat_name = rule_label[len("Full Length ("):cat_end]
+        range_part = rule_label[cat_end + 2 :].replace("-", "\u2013")
+        return f"Full Length Test ({cat_name}, {range_part} score range)"
+    if rule_label.startswith("Full Length "):
+        range_part = rule_label[len("Full Length "):].replace("-", "\u2013")
+        return f"Full Length Test ({range_part} score range)"
+    return rule_label
 
 
 def award_full_length(submission_id):
@@ -490,8 +637,9 @@ def award_full_length(submission_id):
     with transaction.atomic():
         student = User.objects.select_for_update().get(pk=submission.student_id)
         score_entry = None
+        existing_base_score = StarLedgerEntry.objects.filter(idempotency_key=idem_key).exists()
 
-        if not StarLedgerEntry.objects.filter(idempotency_key=idem_key).exists():
+        if not existing_base_score:
             # Exclude completion bonus rows so score-based upgrades/adjustments remain isolated
             prior_awarded = (
                 StarLedgerEntry.objects.filter(
@@ -506,14 +654,9 @@ def award_full_length(submission_id):
 
             delta_before_cap = tier_stars - prior_awarded
             if delta_before_cap != 0:
-                current_bal = balance(student)
-                if delta_before_cap > 0:
-                    headroom = max(0, settings_obj.max_stars - current_bal)
-                    awarded = min(delta_before_cap, headroom)
-                    entry_type = StarLedgerEntry.EARN
-                else:
-                    awarded = max(delta_before_cap, -current_bal)
-                    entry_type = StarLedgerEntry.ADJUSTMENT
+                awarded, entry_type = _compute_delta_award(
+                    delta_before_cap, balance(student), settings_obj.max_stars
+                )
 
                 if (delta_before_cap > 0 and awarded > 0) or (delta_before_cap < 0 and awarded < 0):
                     reason_parts = []
@@ -527,6 +670,26 @@ def award_full_length(submission_id):
                     reason = " | ".join(reason_parts)[:255]
 
                     try:
+                        # Anchor retroactive answer-key awards (when original score was 0) to submission's period
+                        anchor_dt = None
+                        prior_sub_entry = (
+                            StarLedgerEntry.objects.filter(
+                                student=student,
+                                test=submission.test,
+                                test_submission=submission,
+                                source_type=StarLedgerEntry.FULL_LENGTH,
+                            )
+                            .order_by("id")
+                            .first()
+                        )
+                        if prior_sub_entry:
+                            anchor_dt = prior_sub_entry.period_anchor_at or prior_sub_entry.created_at
+                        elif (
+                            submission.completion_date
+                            and (timezone.now() - submission.completion_date).total_seconds() > 3600
+                        ):
+                            anchor_dt = submission.completion_date
+
                         score_entry = StarLedgerEntry.objects.create(
                             student=student,
                             entry_type=entry_type,
@@ -539,9 +702,113 @@ def award_full_length(submission_id):
                             rule_label=rule_label,
                             idempotency_key=idem_key,
                             reason=reason,
+                            period_anchor_at=anchor_dt,
                         )
                     except IntegrityError:
                         score_entry = None
+        else:
+            # Reconcile only if the submission's settled final result score differs from what was stored earlier
+            # (e.g., race where award_full_length ran before the final take-test write committed)
+            sub_entries = list(
+                StarLedgerEntry.objects.filter(
+                    student=student,
+                    test=submission.test,
+                    test_submission=submission,
+                    source_type=StarLedgerEntry.FULL_LENGTH,
+                ).order_by("id")
+            )
+            if sub_entries:
+                max_sub_entry_id = sub_entries[-1].id
+                superseded_by_later_attempt = StarLedgerEntry.objects.filter(
+                    student=student,
+                    test=submission.test,
+                    source_type=StarLedgerEntry.FULL_LENGTH,
+                    id__gt=max_sub_entry_id,
+                ).exists()
+
+                if not superseded_by_later_attempt:
+                    score_rows = [
+                        e for e in sub_entries if not (e.idempotency_key or "").startswith("FL_BONUS:")
+                    ]
+                    recorded_score = (
+                        score_rows[-1].score if score_rows else sub_entries[-1].score
+                    )
+                    if recorded_score is not None and recorded_score != raw_score:
+                        StarLedgerEntry.objects.filter(
+                            id__in=[e.id for e in sub_entries if e.score != raw_score]
+                        ).update(score=raw_score)
+
+                        prior_awarded = (
+                            StarLedgerEntry.objects.filter(
+                                student=student,
+                                test=submission.test,
+                                source_type=StarLedgerEntry.FULL_LENGTH,
+                            )
+                            .exclude(idempotency_key__startswith="FL_BONUS:")
+                            .aggregate(total=Coalesce(Sum("stars"), 0))["total"]
+                            or 0
+                        )
+                        delta_before_cap = tier_stars - prior_awarded
+                        if raw_score < recorded_score and delta_before_cap > 0:
+                            delta_before_cap = 0
+
+                        sync_seq = (
+                            sum(
+                                1
+                                for e in sub_entries
+                                if (e.idempotency_key or "").startswith("FL_SYNC:")
+                            )
+                            + 1
+                        )
+                        sync_idem_key = (
+                            f"FL_SYNC:{submission.test_id}:{submission.id}:{sync_seq}:{raw_score}"
+                        )
+                        if delta_before_cap != 0 and not StarLedgerEntry.objects.filter(
+                            idempotency_key=sync_idem_key
+                        ).exists():
+                            awarded, entry_type = _compute_delta_award(
+                                delta_before_cap, balance(student), settings_obj.max_stars
+                            )
+
+                            if (delta_before_cap > 0 and awarded > 0) or (
+                                delta_before_cap < 0 and awarded < 0
+                            ):
+                                reason = (
+                                    f"Final result score sync ({recorded_score} to {raw_score})"
+                                )
+                                if eval_score != raw_score:
+                                    reason = (
+                                        f"Normalized score: {eval_score}/{target_max} | {reason}"
+                                    )
+                                try:
+                                    origin_entry = score_rows[0] if score_rows else sub_entries[0]
+                                    anchor_dt = (
+                                        origin_entry.period_anchor_at or origin_entry.created_at
+                                    )
+                                    score_entry = StarLedgerEntry.objects.create(
+                                        student=student,
+                                        entry_type=entry_type,
+                                        source_type=StarLedgerEntry.FULL_LENGTH,
+                                        stars=awarded,
+                                        stars_before_cap=delta_before_cap,
+                                        test=submission.test,
+                                        test_submission=submission,
+                                        score=raw_score,
+                                        rule_label=rule_label,
+                                        idempotency_key=sync_idem_key,
+                                        reason=reason[:255],
+                                        period_anchor_at=anchor_dt,
+                                    )
+                                except IntegrityError:
+                                    score_entry = None
+
+        # Keep existing bonus entry score synced if a 0-star tier initially created only FL_BONUS with a stale score
+        StarLedgerEntry.objects.filter(
+            student=student,
+            test=submission.test,
+            test_submission=submission,
+            idempotency_key=f"FL_BONUS:{student.id}:{submission.test_id}",
+        ).exclude(score=raw_score).update(score=raw_score)
 
         bonus_entry = _award_full_length_completion_bonus(
             student=student,
@@ -600,11 +867,60 @@ def _count_first_time_correct_practice_questions(practice_test, result):
     return len(current_correct_qids - prior_pt_correct - prior_fl_correct)
 
 
-def award_practice(practice_test_id):
+def _evaluate_practice_stars(practice_test, result, rule, settings_obj):
+    """Compute (raw_stars, correct_count_val, rule_label) for a completed eligible PracticeTest."""
+    total_started_questions = PracticeQuestionAnswer.objects.filter(
+        practice_test_result=result,
+    ).count()
+    answered_count = PracticeQuestionAnswer.objects.filter(
+        practice_test_result=result,
+        is_skipped=False,
+    ).count()
+
+    min_questions = settings_obj.practice_min_questions
+    if total_started_questions < min_questions or answered_count < min_questions:
+        return None, None, None
+
+    correct_count_val = None
+    if rule.award_type == PracticeStarRule.BONUS_PER_CORRECT:
+        correct_count = PracticeQuestionAnswer.objects.filter(
+            practice_test_result=result,
+            is_correct=True,
+            is_skipped=False,
+        ).count()
+        raw_stars = rule.bonus_stars + (correct_count * rule.stars)
+        if raw_stars <= 0:
+            return None, None, None
+        correct_count_val = correct_count
+        rule_label = (
+            f"Practice: {rule.label} "
+            f"({rule.bonus_stars} bonus + {rule.stars}/correct x {correct_count})"
+        )
+    elif rule.award_type == PracticeStarRule.FLAT:
+        if rule.stars <= 0:
+            return None, None, None
+        raw_stars = rule.stars
+        rule_label = f"Practice: {rule.label} ({rule.stars} flat)"
+    else:
+        if rule.stars <= 0:
+            return None, None, None
+        first_time_correct = _count_first_time_correct_practice_questions(
+            practice_test, result
+        )
+        if first_time_correct <= 0:
+            return None, None, None
+        raw_stars = first_time_correct * rule.stars
+        correct_count_val = first_time_correct
+        rule_label = f"Practice: {rule.label} ({rule.stars}/correct x {first_time_correct})"
+
+    return raw_stars, correct_count_val, rule_label
+
+
+def award_practice(practice_test_id, anchor_to_completion=False):
     """
     Idempotently award Practice Test stars for a COMPLETED PracticeTest.
     Eligibility requires starting with >= practice_min_questions and attempting >= practice_min_questions.
-    Unknown or inactive modes award 0 stars.
+    Unknown or inactive modes award 0 stars. Uncapped per Option A.
     """
     practice_test = (
         PracticeTest.objects.select_related(
@@ -639,56 +955,20 @@ def award_practice(practice_test_id):
         if StarLedgerEntry.objects.filter(idempotency_key=idem_key).exists():
             return None
 
-        total_started_questions = PracticeQuestionAnswer.objects.filter(
-            practice_test_result=result,
-        ).count()
-        answered_count = PracticeQuestionAnswer.objects.filter(
-            practice_test_result=result,
-            is_skipped=False,
-        ).count()
-
-        min_questions = settings_obj.practice_min_questions
-        if total_started_questions < min_questions or answered_count < min_questions:
+        raw_stars, correct_count_val, rule_label = _evaluate_practice_stars(
+            practice_test, result, rule, settings_obj
+        )
+        if not raw_stars or raw_stars <= 0:
             return None
 
-        correct_count_val = None
-        if rule.award_type == PracticeStarRule.BONUS_PER_CORRECT:
-            correct_count = PracticeQuestionAnswer.objects.filter(
-                practice_test_result=result,
-                is_correct=True,
-                is_skipped=False,
-            ).count()
-            raw_stars = rule.bonus_stars + (correct_count * rule.stars)
-            if raw_stars <= 0:
-                return None
-            correct_count_val = correct_count
-            rule_label = (
-                f"Practice: {rule.label} "
-                f"({rule.bonus_stars} bonus + {rule.stars}/correct x {correct_count})"
+        awarded = raw_stars
+        anchor_dt = None
+        if anchor_to_completion:
+            anchor_dt = (
+                getattr(result, "updated_at", None)
+                or practice_test.updated_at
+                or practice_test.created_at
             )
-        elif rule.award_type == PracticeStarRule.FLAT:
-            if rule.stars <= 0:
-                return None
-
-            raw_stars = rule.stars
-            rule_label = f"Practice: {rule.label} ({rule.stars} flat)"
-        else:
-            if rule.stars <= 0:
-                return None
-            first_time_correct = _count_first_time_correct_practice_questions(
-                practice_test, result
-            )
-            if first_time_correct <= 0:
-                return None
-            raw_stars = first_time_correct * rule.stars
-            correct_count_val = first_time_correct
-            rule_label = f"Practice: {rule.label} ({rule.stars}/correct x {first_time_correct})"
-
-        current_bal = balance(student)
-        headroom = max(0, settings_obj.max_stars - current_bal)
-        awarded = min(raw_stars, headroom)
-        if awarded <= 0:
-            return None
 
         try:
             return StarLedgerEntry.objects.create(
@@ -701,6 +981,121 @@ def award_practice(practice_test_id):
                 correct_count=correct_count_val,
                 rule_label=rule_label,
                 idempotency_key=idem_key,
+                period_anchor_at=anchor_dt,
+            )
+        except IntegrityError:
+            return None
+
+
+def sync_practice_after_question_edit(practice_test_id):
+    """
+    Reconcile Practice Test stars & correct_count after a question's answer key is updated.
+    Adjusts only the delta via an append-only ledger entry without duplicating prior awards.
+    """
+    practice_test = (
+        PracticeTest.objects.select_related(
+            "student", "course_subject", "course_subject__course"
+        )
+        .filter(pk=practice_test_id)
+        .first()
+    )
+    if not practice_test or not practice_test.question_mode:
+        return None
+
+    result = PracticeTestResult.objects.filter(practice_test=practice_test).first()
+    if not result or result.status != "COMPLETED":
+        return None
+
+    settings_obj = StarSettings.get_solo()
+    course = practice_test.course_subject.course if practice_test.course_subject else None
+    if not _is_course_eligible(course, settings_obj):
+        return None
+
+    rule = PracticeStarRule.objects.filter(
+        mode_key=practice_test.question_mode,
+        is_active=True,
+    ).first()
+    if not rule:
+        return None
+
+    with transaction.atomic():
+        student = User.objects.select_for_update().get(pk=practice_test.student_id)
+        existing_entries = list(
+            StarLedgerEntry.objects.filter(
+                student=student,
+                practice_test=practice_test,
+                source_type=StarLedgerEntry.PRACTICE,
+            ).order_by("id")
+        )
+        if not existing_entries:
+            return award_practice(practice_test.id, anchor_to_completion=True)
+
+        raw_stars, correct_count_val, rule_label = _evaluate_practice_stars(
+            practice_test, result, rule, settings_obj
+        )
+        if raw_stars is None:
+            return None
+
+        recorded_correct = existing_entries[-1].correct_count
+        prior_awarded = sum(e.stars for e in existing_entries)
+
+        if recorded_correct == correct_count_val and raw_stars == prior_awarded:
+            return None
+
+        if correct_count_val is not None:
+            StarLedgerEntry.objects.filter(
+                id__in=[e.id for e in existing_entries if e.correct_count != correct_count_val]
+            ).update(correct_count=correct_count_val)
+
+        delta_before_cap = raw_stars - prior_awarded
+        if (
+            correct_count_val is not None
+            and recorded_correct is not None
+            and correct_count_val < recorded_correct
+            and delta_before_cap > 0
+        ):
+            delta_before_cap = 0
+
+        if delta_before_cap == 0:
+            return None
+
+        sync_seq = (
+            sum(
+                1
+                for e in existing_entries
+                if (e.idempotency_key or "").startswith("PT_SYNC:")
+            )
+            + 1
+        )
+        sync_idem_key = f"PT_SYNC:{practice_test.id}:{sync_seq}:{raw_stars}"
+        if StarLedgerEntry.objects.filter(idempotency_key=sync_idem_key).exists():
+            return None
+
+        awarded, entry_type = _compute_delta_award(
+            delta_before_cap, balance(student), settings_obj.max_stars
+        )
+        if (delta_before_cap > 0 and awarded <= 0) or (delta_before_cap < 0 and awarded >= 0):
+            return None
+
+        reason = (
+            f"Question answer key updated: correct answers {recorded_correct} to {correct_count_val}"
+            if recorded_correct is not None and correct_count_val is not None
+            else "Question answer key updated: practice score synced"
+        )
+        try:
+            anchor_dt = existing_entries[0].period_anchor_at or existing_entries[0].created_at
+            return StarLedgerEntry.objects.create(
+                student=student,
+                entry_type=entry_type,
+                source_type=StarLedgerEntry.PRACTICE,
+                stars=awarded,
+                stars_before_cap=delta_before_cap,
+                practice_test=practice_test,
+                correct_count=correct_count_val,
+                rule_label=rule_label,
+                idempotency_key=sync_idem_key,
+                reason=reason[:255],
+                period_anchor_at=anchor_dt,
             )
         except IntegrityError:
             return None
@@ -719,24 +1114,22 @@ def adjust(admin_user, student, stars, reason):
     if stars_int == 0:
         raise ValidationError("stars cannot be 0.")
 
-    settings_obj = StarSettings.get_solo()
     with transaction.atomic():
         locked_student = User.objects.select_for_update().get(pk=student.pk)
         current_bal = balance(locked_student)
 
         if stars_int > 0:
-            headroom = max(0, settings_obj.max_stars - current_bal)
-            effective = min(stars_int, headroom)
-            if effective <= 0:
-                raise ValidationError("Student is already at the maximum star cap.")
+            effective = stars_int
+            entry_type = StarLedgerEntry.ADJUSTMENT
         else:
             effective = max(stars_int, -current_bal)
+            entry_type = StarLedgerEntry.ADJUSTMENT
             if effective == 0:
                 raise ValidationError("Student balance is already 0 and cannot go negative.")
 
         return StarLedgerEntry.objects.create(
             student=locked_student,
-            entry_type=StarLedgerEntry.ADJUSTMENT,
+            entry_type=entry_type,
             source_type=StarLedgerEntry.MANUAL,
             stars=effective,
             stars_before_cap=stars_int,
@@ -936,3 +1329,402 @@ def is_parent_of_student(parent_user, student_id):
         Q(father=parent_user) | Q(mother=parent_user),
         student_id=student_id,
     ).exists()
+
+
+def request_redemption(student, reward_note=""):
+    """
+    Immediately redeem `settings.max_stars` (default 5,000) stars for a student
+    without waiting for admin approval.
+    Deducts `-cost` via an append-only REDEEM ledger entry while preserving lifetime earned stars.
+    """
+    note_clean = (reward_note or "").strip()[:255]
+    with transaction.atomic():
+        locked_student = User.objects.select_for_update().get(pk=student.pk)
+        settings_obj = StarSettings.get_solo()
+        cost = max(1, settings_obj.max_stars)
+
+        curr_bal = balance(locked_student)
+        if curr_bal < cost:
+            raise ValidationError(
+                f"You need at least {cost:,} stars to redeem a reward "
+                f"(current balance: {curr_bal:,})."
+            )
+
+        now = timezone.now()
+        redemption = StarRedemption.objects.create(
+            student=locked_student,
+            stars_requested=cost,
+            status=StarRedemption.APPROVED,
+            reward_note=note_clean,
+            reviewed_at=now,
+        )
+
+        reason_text = (note_clean or "Reward redeemed")[:255]
+        ledger_entry = StarLedgerEntry.objects.create(
+            student=locked_student,
+            entry_type=StarLedgerEntry.REDEEM,
+            source_type=StarLedgerEntry.MANUAL,
+            stars=-cost,
+            stars_before_cap=-cost,
+            rule_label=f"Reward Redemption ({cost:,} stars)",
+            idempotency_key=f"REDEEM:{redemption.id}",
+            reason=reason_text,
+            created_by=locked_student,
+        )
+
+        redemption.ledger_entry = ledger_entry
+        redemption.save(update_fields=["ledger_entry", "updated_at"])
+        return redemption
+
+
+def review_redemption(admin_user, redemption_id, action, admin_note=""):
+    raise ValidationError(
+        "Admin approval is not required; students redeem stars directly."
+    )
+
+
+def _institute_tz():
+    tz_name = getattr(django_settings, "TIME_ZONE", "Asia/Kolkata") or "Asia/Kolkata"
+    return ZoneInfo(tz_name)
+
+
+def _format_day_short(dt):
+    return f"{dt.strftime('%b')} {dt.day}"
+
+
+def _get_period_bounds(period, reference_dt=None):
+    tz = _institute_tz()
+    now_local = timezone.localtime(reference_dt or timezone.now(), tz)
+    day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    if period == "monthly":
+        curr_start = day_start.replace(day=1)
+        curr_end = (curr_start + timedelta(days=32)).replace(day=1)
+        prev_end = curr_start
+        prev_start = (curr_start - timedelta(days=1)).replace(day=1)
+        curr_label = f"This Month ({curr_start.strftime('%B %Y')})"
+        prev_label = f"Last Month ({prev_start.strftime('%B %Y')})"
+        reset_hint = "Resets on the 1st of every month"
+    else:
+        curr_start = day_start - timedelta(days=day_start.weekday())
+        curr_end = curr_start + timedelta(days=7)
+        prev_end = curr_start
+        prev_start = curr_start - timedelta(days=7)
+        curr_end_disp = curr_end - timedelta(seconds=1)
+        prev_end_disp = prev_end - timedelta(seconds=1)
+        curr_label = f"This Week ({_format_day_short(curr_start)} – {_format_day_short(curr_end_disp)})"
+        prev_label = f"Last Week ({_format_day_short(prev_start)} – {_format_day_short(prev_end_disp)})"
+        reset_hint = "Resets every Monday at 12:00 AM"
+
+    return {
+        "curr_start": curr_start,
+        "curr_end": curr_end,
+        "curr_label": curr_label,
+        "prev_start": prev_start,
+        "prev_end": prev_end,
+        "prev_label": prev_label,
+        "reset_hint": reset_hint,
+        "now_local": now_local,
+    }
+
+
+def _aggregate_period_rankings(start_dt, end_dt, course_id=None):
+    """
+    Aggregate active students' net earned test stars within [start_dt, end_dt),
+    honoring period_anchor_at so late answer-key syncs count in the test's original period.
+    Excludes REDEEM and MANUAL entries. Deterministic tie-breaking:
+      1. period_stars DESC
+      2. tests_count DESC
+      3. achieved_at ASC (earlier achiever wins tie)
+      4. student_id ASC
+    """
+    qs = (
+        StarLedgerEntry.objects.filter(
+            entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT],
+            source_type__in=[StarLedgerEntry.FULL_LENGTH, StarLedgerEntry.PRACTICE],
+            student__is_active=True,
+            student__role__name__iexact="student",
+        )
+        .annotate(effective_at=Coalesce("period_anchor_at", "created_at"))
+        .filter(effective_at__gte=start_dt, effective_at__lt=end_dt)
+    )
+
+    if course_id is not None:
+        enrolled_ids = CourseEnrollment.objects.filter(course_id=course_id).values_list(
+            "student_id", flat=True
+        )
+        qs = qs.filter(student_id__in=enrolled_ids)
+
+    rows = list(
+        qs.values("student_id").annotate(
+            period_stars=Coalesce(Sum("stars"), 0),
+            fl_stars=Coalesce(
+                Sum("stars", filter=Q(source_type=StarLedgerEntry.FULL_LENGTH)), 0
+            ),
+            practice_stars=Coalesce(
+                Sum("stars", filter=Q(source_type=StarLedgerEntry.PRACTICE)), 0
+            ),
+            fl_tests=Count(
+                "test_submission_id",
+                distinct=True,
+                filter=Q(source_type=StarLedgerEntry.FULL_LENGTH, test_submission__isnull=False),
+            ),
+            pt_tests=Count(
+                "practice_test_id",
+                distinct=True,
+                filter=Q(source_type=StarLedgerEntry.PRACTICE, practice_test__isnull=False),
+            ),
+            achieved_at=Max("effective_at"),
+        )
+    )
+
+    positive_rows = [r for r in rows if (r.get("period_stars") or 0) > 0]
+    for r in positive_rows:
+        r["tests_count"] = (r.get("fl_tests") or 0) + (r.get("pt_tests") or 0)
+
+    positive_rows.sort(
+        key=lambda r: (
+            -(r["period_stars"] or 0),
+            -(r["tests_count"] or 0),
+            r["achieved_at"],
+            r["student_id"],
+        )
+    )
+    return positive_rows
+
+
+def _student_streak_weeks_map(student_ids, reference_dt=None):
+    """
+    Compute consecutive weekly participation streaks (weeks with net > 0 test stars)
+    for a list of student IDs in one DB query.
+    Graceful on a brand-new week: if a student hasn't scored in the current week yet,
+    streak starts counting backwards from last week so active streaks stay alive mid-week.
+    """
+    if not student_ids:
+        return {}
+
+    tz = _institute_tz()
+    now_local = timezone.localtime(reference_dt or timezone.now(), tz)
+    day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    curr_week_start = day_start - timedelta(days=day_start.weekday())
+    lookback_start = curr_week_start - timedelta(weeks=26)
+
+    entries = (
+        StarLedgerEntry.objects.filter(
+            student_id__in=student_ids,
+            entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT],
+            source_type__in=[StarLedgerEntry.FULL_LENGTH, StarLedgerEntry.PRACTICE],
+        )
+        .annotate(effective_at=Coalesce("period_anchor_at", "created_at"))
+        .filter(effective_at__gte=lookback_start, effective_at__lt=curr_week_start + timedelta(days=7))
+        .values_list("student_id", "effective_at", "stars")
+    )
+
+    week_totals = {sid: {} for sid in student_ids}
+    for sid, eff_dt, stars_val in entries:
+        local_dt = timezone.localtime(eff_dt, tz)
+        wk_start = (local_dt - timedelta(days=local_dt.weekday())).date()
+        week_totals.setdefault(sid, {})
+        week_totals[sid][wk_start] = week_totals[sid].get(wk_start, 0) + (stars_val or 0)
+
+    curr_wk_date = curr_week_start.date()
+    prev_wk_date = (curr_week_start - timedelta(weeks=1)).date()
+    streaks = {}
+    for sid in student_ids:
+        totals = week_totals.get(sid, {})
+        if totals.get(curr_wk_date, 0) > 0:
+            cursor = curr_wk_date
+        elif totals.get(prev_wk_date, 0) > 0:
+            cursor = prev_wk_date
+        else:
+            streaks[sid] = 0
+            continue
+
+        count = 0
+        while totals.get(cursor, 0) > 0 and count < 27:
+            count += 1
+            cursor = cursor - timedelta(weeks=1)
+        streaks[sid] = count
+    return streaks
+
+
+def _format_board_display_name(user):
+    raw_name = (getattr(user, "name", None) or "").strip()
+    if raw_name:
+        return raw_name
+    return f"Student #{user.id}"
+
+
+def _initials_from_name(name):
+    parts = [p for p in (name or "").strip().split() if p]
+    if not parts:
+        return "ST"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+def get_top_scorer_board(viewer, period="weekly", course_id=None, reference_dt=None):
+    """
+    Build the Top 3 Scorer Board payload for Student, Parent, Faculty, and Admin viewers.
+    Privacy-safe: exposes Top 3 only (never emails, phones, or ranks #4+ of peers).
+    Students see their own rank/gap; Parents see linked children's standing; Staff see active scorer count.
+    """
+    from .permissions import (
+        is_stars_admin,
+        is_stars_faculty,
+        is_stars_parent,
+        is_stars_student,
+    )
+
+    period_key = "monthly" if (period or "").strip().lower() == "monthly" else "weekly"
+    bounds = _get_period_bounds(period_key, reference_dt=reference_dt)
+
+    rankings = _aggregate_period_rankings(
+        bounds["curr_start"], bounds["curr_end"], course_id=course_id
+    )
+    prev_rankings = _aggregate_period_rankings(
+        bounds["prev_start"], bounds["prev_end"], course_id=course_id
+    )
+
+    viewer_is_student = is_stars_student(viewer)
+    viewer_is_parent = is_stars_parent(viewer)
+    viewer_is_staff = is_stars_admin(viewer) or is_stars_faculty(viewer)
+
+    linked_child_ids = []
+    if viewer_is_parent:
+        linked_child_ids = list(
+            StudentMetadata.objects.filter(
+                Q(father=viewer) | Q(mother=viewer),
+                student__is_active=True,
+            )
+            .values_list("student_id", flat=True)
+            .distinct()
+        )
+    linked_child_set = set(linked_child_ids)
+
+    top_rows = rankings[:3]
+    top_ids = [r["student_id"] for r in top_rows]
+
+    user_ids_to_load = set(top_ids)
+    if prev_rankings:
+        user_ids_to_load.add(prev_rankings[0]["student_id"])
+    if linked_child_ids:
+        user_ids_to_load.update(linked_child_ids)
+
+    users_map = {
+        u.id: u
+        for u in User.objects.filter(id__in=user_ids_to_load, is_active=True)
+    }
+
+    enrollments = (
+        CourseEnrollment.objects.filter(student_id__in=top_ids)
+        .select_related("course")
+        .order_by("course__name")
+    )
+    courses_map = {}
+    for enr in enrollments:
+        courses_map.setdefault(enr.student_id, []).append(
+            {"id": enr.course_id, "name": enr.course.name}
+        )
+
+    top_3 = []
+    for idx, row in enumerate(top_rows, start=1):
+        sid = row["student_id"]
+        stu = users_map.get(sid)
+        display_name = _format_board_display_name(stu) if stu else f"Student #{sid}"
+        top_3.append(
+            {
+                "rank": idx,
+                "student_id": sid,
+                "display_name": display_name,
+                "initials": _initials_from_name(display_name),
+                "courses": courses_map.get(sid, []),
+                "stars": row["period_stars"],
+                "full_length_stars": row["fl_stars"],
+                "practice_stars": row["practice_stars"],
+                "tests_count": row["tests_count"],
+                "is_self": bool(viewer_is_student and sid == viewer.id),
+                "is_linked_child": bool(viewer_is_parent and sid in linked_child_set),
+            }
+        )
+
+    previous_winner = None
+    if prev_rankings:
+        prev_row = prev_rankings[0]
+        prev_stu = users_map.get(prev_row["student_id"])
+        if prev_stu:
+            previous_winner = {
+                "period_label": bounds["prev_label"],
+                "display_name": _format_board_display_name(prev_stu),
+                "stars": prev_row["period_stars"],
+            }
+
+    rank_lookup = {
+        row["student_id"]: (idx, row)
+        for idx, row in enumerate(rankings, start=1)
+    }
+    third_stars = top_3[2]["stars"] if len(top_3) >= 3 else 0
+
+    def _build_standing(student_id):
+        hit = rank_lookup.get(student_id)
+        if hit:
+            r_num, r_data = hit
+            p_stars = r_data["period_stars"]
+            t_count = r_data["tests_count"]
+        else:
+            r_num = None
+            p_stars = 0
+            t_count = 0
+
+        in_top_3 = bool(r_num is not None and r_num <= 3)
+        if in_top_3:
+            stars_to_top_3 = 0
+        elif len(top_3) < 3:
+            stars_to_top_3 = 1 if p_stars == 0 else 0
+        else:
+            stars_to_top_3 = max(1, (third_stars - p_stars) + 1)
+
+        return {
+            "student_id": student_id,
+            "rank": r_num,
+            "stars": p_stars,
+            "tests_count": t_count,
+            "in_top_3": in_top_3,
+            "stars_to_top_3": stars_to_top_3,
+        }
+
+    my_standing = None
+    children_standing = []
+
+    if viewer_is_student:
+        streaks = _student_streak_weeks_map([viewer.id], reference_dt=reference_dt)
+        st = _build_standing(viewer.id)
+        st["streak_weeks"] = streaks.get(viewer.id, 0)
+        my_standing = st
+    elif viewer_is_parent and linked_child_ids:
+        streaks = _student_streak_weeks_map(linked_child_ids, reference_dt=reference_dt)
+        for cid in linked_child_ids:
+            child_user = users_map.get(cid)
+            if not child_user:
+                continue
+            st = _build_standing(cid)
+            st["student_name"] = _format_board_display_name(child_user)
+            st["streak_weeks"] = streaks.get(cid, 0)
+            children_standing.append(st)
+        children_standing.sort(key=lambda c: (c["rank"] is None, c["rank"] or 999999, c["student_name"]))
+
+    return {
+        "period": period_key,
+        "period_label": bounds["curr_label"],
+        "period_start": bounds["curr_start"].isoformat(),
+        "period_end": bounds["curr_end"].isoformat(),
+        "resets_at": bounds["curr_end"].isoformat(),
+        "reset_hint": bounds["reset_hint"],
+        "top_3": top_3,
+        "previous_winner": previous_winner,
+        "my_standing": my_standing,
+        "children_standing": children_standing,
+        "active_scorers_count": len(rankings) if (viewer_is_staff or len(rankings) > 0) else 0,
+        "viewer_role": "staff" if viewer_is_staff else ("parent" if viewer_is_parent else "student"),
+    }

@@ -1176,23 +1176,18 @@ export default function StudentSessionsClient({
 
         <div suppressHydrationWarning>
           {isOneToOne ? (
-            <div className="flex items-center gap-4">
-              {/* Credit Balance Card */}
-              <Card className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-indigo-50 shadow-sm py-1 px-3" suppressHydrationWarning>
-                <div className="flex items-center gap-3" suppressHydrationWarning>
-                  <div className="w-10 h-10 rounded-xl bg-[#0071BC] text-white flex items-center justify-center text-lg shadow-sm">
-                    <WalletOutlined />
-                  </div>
-                  <div suppressHydrationWarning>
-                    <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider" suppressHydrationWarning>
-                      Credit Balance
-                    </div>
-                    <div className="text-xl font-bold text-gray-900 leading-none" suppressHydrationWarning>
-                      <span suppressHydrationWarning>{balance}</span> <span className="text-xs font-medium text-gray-500">credits</span>
-                    </div>
-                  </div>
-                </div>
-              </Card>
+            <div className="flex items-center gap-3 flex-wrap">
+              {/* Credit Balance Pill (matches Credits module Remaining pill style) */}
+              <span
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-gray-700 bg-gray-50 border border-gray-200 px-3 py-2 rounded-lg whitespace-nowrap"
+                suppressHydrationWarning
+              >
+                <WalletOutlined className="text-gray-500 text-sm" />
+                <span className="text-gray-500">Credit Balance:</span>
+                <strong className="text-gray-900 font-semibold" suppressHydrationWarning>
+                  {balance} credits
+                </strong>
+              </span>
 
               <Button
                 type="primary"

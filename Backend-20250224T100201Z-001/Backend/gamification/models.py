@@ -195,6 +195,7 @@ class StarLedgerEntry(models.Model):
         on_delete=models.SET_NULL,
         related_name="created_star_entries",
     )
+    period_anchor_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -202,6 +203,7 @@ class StarLedgerEntry(models.Model):
         indexes = [
             models.Index(fields=["student", "created_at"], name="gamif_ledger_stu_created_idx"),
             models.Index(fields=["student", "source_type"], name="gamif_ledger_stu_source_idx"),
+            models.Index(fields=["source_type", "entry_type", "created_at"], name="gamif_ledger_board_idx"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -212,3 +214,63 @@ class StarLedgerEntry(models.Model):
 
     def __str__(self):
         return f"{self.student_id} {self.entry_type} {self.stars:+d} ({self.idempotency_key})"
+
+
+class StarRedemption(models.Model):
+    """Tracks student star redemption requests and Admin approval/fulfillment."""
+
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    STATUS_CHOICES = [
+        (PENDING, "Pending approval"),
+        (APPROVED, "Approved & deducted"),
+        (REJECTED, "Rejected"),
+    ]
+
+    student = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="star_redemptions",
+    )
+    stars_requested = models.PositiveIntegerField()
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=PENDING,
+        db_index=True,
+    )
+    reward_note = models.CharField(max_length=255, blank=True, default="")
+    admin_note = models.CharField(max_length=255, blank=True, default="")
+    ledger_entry = models.OneToOneField(
+        StarLedgerEntry,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="redemption",
+    )
+    reviewed_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_star_redemptions",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["student", "status"], name="gamif_redeem_stu_status_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(stars_requested__gte=1),
+                name="gamification_redemption_stars_gte_1",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Redemption({self.student_id}, {self.stars_requested} stars, {self.status})"

@@ -351,14 +351,14 @@ export default function AdminStarRulesPanel() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-800 mb-1">
-              <span>Max star cap</span>
+              <span>Reward redemption threshold</span>
               <Tooltip
                 overlayStyle={{ maxWidth: 280 }}
-                title="Maximum star balance a student can hold. Once reached, new awards are capped until the balance decreases."
+                title="Stars required per reward redemption (default 5,000). Students continue earning stars past this threshold, and each redemption immediately deducts this amount."
               >
                 <InfoCircleOutlined
                   className="text-sm text-gray-500 cursor-default"
-                  aria-label="Max star cap info"
+                  aria-label="Reward redemption threshold info"
                 />
               </Tooltip>
             </label>

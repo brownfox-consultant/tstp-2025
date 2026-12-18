@@ -5,11 +5,13 @@ import {
   Alert,
   Button,
   Empty,
+  Input,
   Modal,
   Pagination,
   Skeleton,
   Tag,
   Tooltip,
+  message,
 } from "antd";
 import {
   CheckCircleFilled,
@@ -21,6 +23,8 @@ import {
   TrophyOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { requestStarRedemption } from "@/app/services/starsService";
+import TopScorerBoard from "./TopScorerBoard";
 
 const SOURCE_TABS = [
   { key: "ALL", label: "All" },
@@ -28,9 +32,34 @@ const SOURCE_TABS = [
   { key: "PRACTICE", label: "Practice" },
 ];
 
+const formatLedgerRuleLabel = (entry) => {
+  const raw = entry?.rule_label;
+  if (!raw) return "";
+  if (entry?.source_type !== "FULL_LENGTH") return raw;
+  if (raw === "Full Length Completion Bonus") {
+    return "Full Length Test Completion Bonus";
+  }
+  if (raw.startsWith("Full Length (") && raw.includes(") ")) {
+    const closeIdx = raw.indexOf(") ");
+    const cat = raw.slice("Full Length (".length, closeIdx);
+    const range = raw.slice(closeIdx + 2).replace("-", "\u2013");
+    return `Full Length Test (${cat}, ${range} score range)`;
+  }
+  if (raw.startsWith("Full Length ")) {
+    const range = raw.slice("Full Length ".length).replace("-", "\u2013");
+    return `Full Length Test (${range} score range)`;
+  }
+  return raw;
+};
+
 export default function StudentStarsView({
   summaryData,
   fetchEntriesFn,
+  fetchRedemptionsFn = null,
+  canRequestRedeem = false,
+  showTopScorerBoard = false,
+  boardRole = "student",
+  onSummaryUpdated = null,
   loading = false,
   error = null,
   onRetry,
@@ -42,6 +71,10 @@ export default function StudentStarsView({
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [displayBalance, setDisplayBalance] = useState(0);
   const [redeemModalOpen, setRedeemModalOpen] = useState(false);
+  const [rewardNote, setRewardNote] = useState("");
+  const [redeemSubmitting, setRedeemSubmitting] = useState(false);
+  const [redemptions, setRedemptions] = useState([]);
+  const [redemptionsLoading, setRedemptionsLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState("ALL");
   const [howToFlCategory, setHowToFlCategory] = useState("BOTH_SUBJECTS");
@@ -123,14 +156,60 @@ export default function StudentStarsView({
     }
   }, [summaryData?.student_id, summaryData?.balance, activeTab, page, loadEntries]);
 
+  const loadRedemptions = useCallback(async () => {
+    if (!fetchRedemptionsFn || !summaryData?.student_id) return;
+    setRedemptionsLoading(true);
+    try {
+      const res = await fetchRedemptionsFn();
+      setRedemptions(res?.data?.results || []);
+    } catch {
+      setRedemptions([]);
+    } finally {
+      setRedemptionsLoading(false);
+    }
+  }, [fetchRedemptionsFn, summaryData?.student_id]);
+
+  useEffect(() => {
+    loadRedemptions();
+  }, [loadRedemptions, summaryData?.pending_redemptions_count, summaryData?.redemptions_count]);
+
   const maxStars = summaryData?.max_stars ?? 5000;
   const progressPercent = summaryData?.progress_percent ?? 0;
   const starsToGo = summaryData?.stars_to_go ?? Math.max(0, maxStars - targetBalance);
-  const redeemEnabled = targetBalance >= maxStars;
+  const pendingRedeemStars = summaryData?.pending_redeem_stars ?? 0;
+  const availableToRedeem =
+    summaryData?.available_to_redeem ?? Math.max(0, targetBalance - pendingRedeemStars);
+  const lifetimeEarned = summaryData?.lifetime_earned_stars ?? targetBalance;
+  const totalRedeemed = summaryData?.total_redeemed_stars ?? 0;
+  const redemptionsCount = summaryData?.redemptions_count ?? 0;
+  const redeemEnabled = summaryData?.redeem_enabled ?? availableToRedeem >= maxStars;
+  const goalReached = targetBalance >= maxStars;
   const milestones = summaryData?.milestones || [];
   const nextMilestone = milestones.find((m) => !m.unlocked) || null;
   const totals = summaryData?.totals_by_source || {};
   const rulesSummary = summaryData?.rules_summary || {};
+
+  const handleSubmitRedeemRequest = async () => {
+    setRedeemSubmitting(true);
+    try {
+      const res = await requestStarRedemption({ reward_note: rewardNote.trim() });
+      message.success(`${maxStars.toLocaleString()} stars redeemed successfully!`);
+      setRedeemModalOpen(false);
+      setRewardNote("");
+      if (res?.data?.summary && onSummaryUpdated) {
+        onSummaryUpdated(res.data.summary);
+      } else if (onRetry) {
+        onRetry();
+      }
+      loadRedemptions();
+    } catch (err) {
+      message.error(
+        err?.response?.data?.detail || "Unable to redeem stars right now."
+      );
+    } finally {
+      setRedeemSubmitting(false);
+    }
+  };
 
   const ringRadius = 46;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -188,8 +267,22 @@ export default function StudentStarsView({
         ) : null}
       </div>
 
+      {/* Top Scorer Board inside Gamification */}
+      {showTopScorerBoard ? (
+        <TopScorerBoard
+          role={boardRole}
+          onScrollToDetails={() => {
+            if (typeof document !== "undefined") {
+              const el = document.getElementById("star-balance-section");
+              el?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          }}
+        />
+      ) : null}
+
       {/* Hero Card */}
       <div
+        id="star-balance-section"
         className={`relative overflow-hidden rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50/70 p-5 md:p-6 shadow-sm ${
           !prefersReducedMotion && redeemEnabled ? "ring-2 ring-amber-300/70" : ""
         }`}
@@ -242,19 +335,19 @@ export default function StudentStarsView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-amber-900 mb-0.5">
-                    Star balance
+                    Redeemable star balance
                   </div>
                   <div className="flex items-baseline gap-2 flex-wrap">
                     <span className="text-3xl md:text-4xl font-extrabold text-gray-900 tabular-nums leading-none">
                       {(mounted ? displayBalance : targetBalance).toLocaleString()}
                     </span>
                     <span className="text-sm font-medium text-gray-700">
-                      / {maxStars.toLocaleString()} stars
+                      / {maxStars.toLocaleString()} reward goal
                     </span>
                   </div>
                 </div>
 
-                {redeemEnabled ? (
+                {goalReached ? (
                   <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-950 border border-amber-300 shadow-xs">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <circle cx="12" cy="9" r="6" fill="#F59E0B" stroke="#B45309" strokeWidth="1.5" />
@@ -299,8 +392,12 @@ export default function StudentStarsView({
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-gray-800 mt-1.5 font-medium">
                   <span>
-                    {redeemEnabled
-                      ? "All milestone awards unlocked"
+                    {goalReached
+                      ? targetBalance > maxStars
+                        ? `${targetBalance.toLocaleString()} redeemable stars (${Math.floor(
+                            targetBalance / maxStars
+                          )} reward${Math.floor(targetBalance / maxStars) === 1 ? "" : "s"} eligible)`
+                        : "Reward goal reached — ready to redeem"
                       : `${starsToGo.toLocaleString()} stars to go`}
                   </span>
                   <span className="font-semibold text-amber-900 tabular-nums">
@@ -309,7 +406,7 @@ export default function StudentStarsView({
                 </div>
               </div>
 
-              {/* Structured Source Breakdown Badges */}
+              {/* Structured Source & Lifetime Breakdown Badges */}
               <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                 <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-50/90 text-blue-950 border border-blue-200 shadow-xs">
                   <span className="w-2 h-2 rounded-full bg-blue-500" aria-hidden="true" />
@@ -334,13 +431,29 @@ export default function StudentStarsView({
                     </strong>
                   </div>
                 ) : null}
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50/95 text-amber-950 border border-amber-200 shadow-xs">
+                  <StarFilled style={{ color: "#F59E0B", fontSize: 12 }} aria-hidden="true" />
+                  <span>Lifetime earned:</span>
+                  <strong className="tabular-nums font-bold">
+                    {lifetimeEarned.toLocaleString()}
+                  </strong>
+                </div>
+                {totalRedeemed > 0 ? (
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-orange-50/95 text-orange-950 border border-orange-200 shadow-xs">
+                    <GiftOutlined style={{ color: "#C2410C", fontSize: 12 }} aria-hidden="true" />
+                    <span>Redeemed:</span>
+                    <strong className="tabular-nums font-bold">
+                      {totalRedeemed.toLocaleString()} ({redemptionsCount})
+                    </strong>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
 
-          {/* Redeem Placeholder CTA */}
+          {/* Redeem CTA */}
           <div className="lg:border-l lg:border-amber-200/80 lg:pl-6 flex flex-col items-center justify-center flex-shrink-0">
-            <div className="w-full sm:w-auto min-w-[215px] rounded-xl bg-white/85 border border-amber-200/90 px-5 py-3.5 shadow-xs flex flex-col items-center gap-2.5">
+            <div className="w-full sm:w-auto min-w-[225px] rounded-xl bg-white/85 border border-amber-200/90 px-5 py-3.5 shadow-xs flex flex-col items-center gap-2.5">
               <div
                 className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-100 via-amber-50 to-orange-100 border border-amber-300 shadow-xs flex items-center justify-center"
                 aria-hidden="true"
@@ -362,39 +475,46 @@ export default function StudentStarsView({
               </div>
               <Tooltip
                 title={
-                  redeemEnabled
-                    ? "Click to preview reward redemption"
+                  !canRequestRedeem
+                    ? `Students can redeem rewards at ${maxStars.toLocaleString()} stars`
+                    : redeemEnabled
+                    ? `Redeem ${maxStars.toLocaleString()} stars immediately`
                     : `Unlocks at ${maxStars.toLocaleString()} stars`
                 }
               >
                 <span className="inline-block w-full sm:w-auto">
                   <button
                     type="button"
-                    disabled={!redeemEnabled}
-                    aria-disabled={!redeemEnabled}
+                    disabled={!canRequestRedeem || !redeemEnabled}
+                    aria-disabled={!canRequestRedeem || !redeemEnabled}
                     onClick={() => {
-                      if (redeemEnabled) {
+                      if (canRequestRedeem && redeemEnabled) {
                         setRedeemModalOpen(true);
                       }
                     }}
                     className={
-                      redeemEnabled
+                      canRequestRedeem && redeemEnabled
                         ? "w-full inline-flex items-center justify-center gap-2.5 px-5 py-2 rounded-xl bg-gradient-to-r from-[#F59403] via-[#F59E0B] to-[#EA580C] text-white text-sm font-bold border-none shadow-md shadow-amber-500/30 ring-2 ring-amber-300/70 hover:shadow-lg hover:shadow-amber-500/40 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer"
                         : "w-full inline-flex items-center justify-center gap-2.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-50 via-white to-orange-50 text-amber-950/90 text-sm font-semibold border border-amber-300/90 shadow-sm cursor-not-allowed"
                     }
                   >
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center ${
-                        redeemEnabled ? "bg-white/20" : "bg-amber-100 border border-amber-200"
+                        canRequestRedeem && redeemEnabled
+                          ? "bg-white/20"
+                          : "bg-amber-100 border border-amber-200"
                       }`}
                     >
                       <GiftOutlined
-                        style={{ color: redeemEnabled ? "#FFFFFF" : "#B45309", fontSize: 13 }}
+                        style={{
+                          color: canRequestRedeem && redeemEnabled ? "#FFFFFF" : "#B45309",
+                          fontSize: 13,
+                        }}
                         aria-hidden="true"
                       />
                     </span>
                     <span>Redeem stars</span>
-                    {!redeemEnabled ? (
+                    {!canRequestRedeem || !redeemEnabled ? (
                       <LockOutlined
                         style={{ color: "#92400E", fontSize: 12 }}
                         aria-hidden="true"
@@ -405,7 +525,7 @@ export default function StudentStarsView({
               </Tooltip>
               <span className="text-xs font-medium text-gray-800 text-center">
                 {redeemEnabled
-                  ? "Unlocked at cap — preview available"
+                  ? `Ready to redeem ${maxStars.toLocaleString()} stars`
                   : `Unlocks at ${maxStars.toLocaleString()} stars`}
               </span>
             </div>
@@ -460,6 +580,51 @@ export default function StudentStarsView({
           ))}
         </div>
       </div>
+
+      {/* Redeemed Rewards History */}
+      {fetchRedemptionsFn && (redemptions.length > 0 || redemptionsLoading) ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-4 md:p-5 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-semibold text-gray-900 m-0 flex items-center gap-2">
+              <GiftOutlined style={{ color: "#D97706" }} aria-hidden="true" />
+              <span>Redeemed rewards</span>
+            </h2>
+            <span className="text-xs text-gray-700 font-medium">
+              {redemptions.length} {redemptions.length === 1 ? "reward" : "rewards"}
+            </span>
+          </div>
+          {redemptionsLoading && redemptions.length === 0 ? (
+            <Skeleton active paragraph={{ rows: 2 }} />
+          ) : (
+            <div className="space-y-2.5">
+              {redemptions.map((req) => (
+                <div
+                  key={req.id}
+                  className="rounded-xl border border-gray-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-gray-900">
+                        {req.stars_requested.toLocaleString()} stars reward
+                      </span>
+                      <Tag
+                        color={req.status === "REJECTED" ? "red" : "green"}
+                        className="m-0 font-medium"
+                      >
+                        {req.status === "REJECTED" ? "Cancelled" : "Redeemed"}
+                      </Tag>
+                    </div>
+                    <div className="text-xs text-gray-700 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>Redeemed {dayjs(req.created_at).format("MMM D, YYYY h:mm A")}</span>
+                      {req.reward_note ? <span>Note: {req.reward_note}</span> : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {/* Achievements + How to Earn */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -557,7 +722,9 @@ export default function StudentStarsView({
                           </span>
                           <Tag
                             color={
-                              entry.source_type === "FULL_LENGTH"
+                              entry.entry_type === "REDEEM"
+                                ? "orange"
+                                : entry.source_type === "FULL_LENGTH"
                                 ? "blue"
                                 : entry.source_type === "PRACTICE"
                                 ? "green"
@@ -565,7 +732,9 @@ export default function StudentStarsView({
                             }
                             className="m-0"
                           >
-                            {entry.source_type === "FULL_LENGTH"
+                            {entry.entry_type === "REDEEM"
+                              ? "Redeemed"
+                              : entry.source_type === "FULL_LENGTH"
                               ? "Full length"
                               : entry.source_type === "PRACTICE"
                               ? "Practice"
@@ -592,7 +761,7 @@ export default function StudentStarsView({
                             </span>
                           ) : null}
                           <span className="text-gray-900 font-medium">
-                            {entry.rule_label}
+                            {formatLedgerRuleLabel(entry)}
                           </span>
                         </div>
 
@@ -763,26 +932,48 @@ export default function StudentStarsView({
         </div>
       </div>
 
-      {/* Redeem Placeholder Modal */}
+      {/* Redeem Modal */}
       <Modal
         open={redeemModalOpen}
-        onCancel={() => setRedeemModalOpen(false)}
-        footer={[
-          <Button key="ok" type="primary" onClick={() => setRedeemModalOpen(false)}>
-            Got it
-          </Button>,
-        ]}
+        onCancel={() => {
+          if (!redeemSubmitting) setRedeemModalOpen(false);
+        }}
+        onOk={handleSubmitRedeemRequest}
+        confirmLoading={redeemSubmitting}
+        okText={`Redeem now (${maxStars.toLocaleString()} stars)`}
         title={
           <span className="flex items-center gap-2">
             <GiftOutlined style={{ color: "#F59E0B" }} />
-            <span>Star redemption</span>
+            <span>Redeem stars</span>
           </span>
         }
         centered
       >
-        <p className="text-sm text-gray-800 mb-0">
-          Redemption is coming soon. Your earned balance ({targetBalance.toLocaleString()} stars) is safely saved in your achievement ledger.
-        </p>
+        <div className="space-y-3 pt-1">
+          <p className="text-sm text-gray-800 mb-0">
+            Redeem <strong>{maxStars.toLocaleString()} stars</strong> immediately from your
+            redeemable balance ({targetBalance.toLocaleString()} stars).
+          </p>
+          <p className="text-xs text-gray-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-0">
+            {maxStars.toLocaleString()} stars will be deducted immediately and{" "}
+            <strong>
+              {Math.max(0, targetBalance - maxStars).toLocaleString()} stars
+            </strong>{" "}
+            will carry forward, while your lifetime earned star total stays preserved.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold text-gray-800 mb-1">
+              Reward note or preference
+            </label>
+            <Input.TextArea
+              rows={2}
+              value={rewardNote}
+              onChange={(e) => setRewardNote(e.target.value)}
+              placeholder="Enter any reward preference or note..."
+              maxLength={255}
+            />
+          </div>
+        </div>
       </Modal>
     </div>
   );

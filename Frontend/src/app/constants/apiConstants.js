@@ -181,5 +181,10 @@ export const STARS_STUDENT_DETAIL = (studentId) => `${BASE_URL}/api/stars/studen
 export const STARS_STUDENT_ENTRIES = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/entries/`;
 export const STARS_STUDENT_ADJUST = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/adjust/`;
 export const STARS_RULES = `${BASE_URL}/api/stars/rules/`;
+export const STARS_TOP_SCORERS = `${BASE_URL}/api/stars/top-scorers/`;
+export const STARS_STUDENT_REDEMPTIONS = `${BASE_URL}/api/stars/redemptions/`;
+export const STARS_CHILD_REDEMPTIONS = (studentId) => `${BASE_URL}/api/stars/children/${studentId}/redemptions/`;
+export const STARS_ADMIN_REDEMPTIONS = `${BASE_URL}/api/stars/admin/redemptions/`;
+export const STARS_ADMIN_REDEMPTION_REVIEW = (redemptionId) => `${BASE_URL}/api/stars/admin/redemptions/${redemptionId}/review/`;
 
 

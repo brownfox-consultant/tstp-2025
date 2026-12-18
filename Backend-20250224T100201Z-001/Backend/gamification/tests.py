@@ -20,6 +20,7 @@ from gamification.models import (
     FullLengthStarRange,
     PracticeStarRule,
     StarLedgerEntry,
+    StarRedemption,
     StarSettings,
 )
 from gamification.services import (
@@ -28,7 +29,11 @@ from gamification.services import (
     award_practice,
     balance,
     classify_full_length_test,
+    get_top_scorer_board,
+    request_redemption,
+    review_redemption,
     stars_for_score,
+    summary,
 )
 from test_manager.models import (
     PracticeQuestionAnswer,
@@ -589,25 +594,23 @@ def test_practice_modes_ten_question_eligibility_and_bonus_per_correct(stars_env
 
 
 @pytest.mark.django_db
-def test_cap_and_manual_adjustment(stars_env):
+def test_uncapped_earning_above_threshold_and_manual_adjustment(stars_env):
     student = stars_env["student"]
     admin = stars_env["admin"]
 
     # Bring balance to 4900 via adjustment
-    adjust(admin, student, 4900, "Seed balance for cap test")
+    adjust(admin, student, 4900, "Seed balance for threshold test")
     assert balance(student) == 4900
 
-    # Award 200-star tier -> clamped to 100, stars_before_cap == 200
+    # Award 400-star tier + 100 completion bonus -> uncapped past 5000 threshold (Point 1 Option A)
     test = _create_fl_test(stars_env)
-    sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1)  # 1360 -> 400 tier
-    # Adjust FullLength range temporarily or test 200 tier directly with 1001-1200?
-    # 1360 gives 400 -> clamped to 100, stars_before_cap == 400
+    sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1)  # 1360 -> 400 tier + 100 bonus
     entry = award_full_length(sub.id)
-    assert entry.stars == 100
+    assert entry.stars == 400
     assert entry.stars_before_cap == 400
-    assert balance(student) == 5000
+    assert balance(student) == 5400
 
-    # At 5000 cap, nothing more awarded
+    # Above 5000 threshold, student still earns practice stars cleanly
     pt = PracticeTest.objects.create(student=student, course_subject=stars_env["sat_eng"], question_mode="INCORRECT")
     ptr = PracticeTestResult.objects.create(practice_test=pt, correct_answer_count=10, incorrect_answer_count=0, status="COMPLETED")
     for idx in range(10):
@@ -622,30 +625,19 @@ def test_cap_and_manual_adjustment(stars_env):
             first_time_taken=5,
             is_marked_for_review=False,
         )
-    assert award_practice(pt.id) is None
-    assert balance(student) == 5000
+    entry_pt = award_practice(pt.id)
+    assert entry_pt.stars == 15
+    assert balance(student) == 5415
 
-    # Reduce balance via adjustment -> student can earn again (5 bonus + 10 correct = 15 stars)
+    # Reduce balance via manual adjustment -> reflected immediately while negative adjustment floors at 0
     adjust(admin, student, -200, "Admin deduction")
-    assert balance(student) == 4800
+    assert balance(student) == 5215
 
-    pt2 = PracticeTest.objects.create(student=student, course_subject=stars_env["sat_eng"], question_mode="INCORRECT")
-    ptr2 = PracticeTestResult.objects.create(practice_test=pt2, correct_answer_count=10, incorrect_answer_count=0, status="COMPLETED")
-    for idx in range(10):
-        PracticeQuestionAnswer.objects.create(
-            practice_test_result=ptr2,
-            question=stars_env["eng_pt_qs"][idx],
-            order=idx,
-            is_correct=True,
-            is_skipped=False,
-            time_taken=5,
-            times_visited=1,
-            first_time_taken=5,
-            is_marked_for_review=False,
-        )
-    entry_pt2 = award_practice(pt2.id)
-    assert entry_pt2.stars == 15
-    assert balance(student) == 4815
+    s_data = summary(student)
+    assert s_data["balance"] == 5215
+    assert s_data["lifetime_earned_stars"] == 5215
+    assert s_data["total_redeemed_stars"] == 0
+    assert s_data["redeem_enabled"] is True
 
 
 @pytest.mark.django_db
@@ -1192,3 +1184,746 @@ def test_admin_api_three_category_rules_save_and_validation(stars_env):
     assert r_ok.status_code == 200
     assert r_ok.data["full_length_ranges_by_category"]["SINGLE_SUBJECT"][1]["stars"] == 250
     assert r_ok.data["full_length_ranges_by_category"]["SINGLE_SUBJECT_SINGLE_SECTION"][1]["stars"] == 125
+
+
+@pytest.mark.django_db
+def test_gamification_matches_result_page_score_with_duplicate_dynamic_slot_and_breakdown(stars_env):
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=1, defaults={"total_score": 560}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=1, defaults={"total_score": 550}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    test = ExamTest.objects.create(
+        course=stars_env["sat_course"],
+        name="Dynamic Dup Slot Test",
+        test_type=ExamTest.EXAM,
+        is_sectional_test=False,
+        format_type=ExamTest.DYNAMIC,
+        created_by=stars_env["admin"],
+        updated_by=stars_env["admin"],
+    )
+    eng_qids = [q.id for q in stars_env["eng_fl_qs"]]
+    math_qids = [q.id for q in stars_env["math_fl_qs"]]
+    for sec in Section.objects.filter(test=test):
+        sec.sub_sections = [
+            {"id": 1, "name": "Sec 1", "duration": 30, "no_of_questions": 2, "questions": []},
+            {"id": 2, "name": "Sec 2", "duration": 30, "no_of_questions": 2, "questions": []},
+        ]
+        sec.save()
+
+    now = timezone.now()
+    # English Sec 1 contains a duplicated question_id [eng_qids[0], eng_qids[0]] -> UI counts 2 correct (560 + 740 = 1300)
+    sub = ExamSubmission.objects.create(
+        test=test,
+        student=stars_env["student"],
+        assigned_date=now,
+        expiration_date=now + timezone.timedelta(days=2),
+        completion_date=now,
+        status=ExamSubmission.COMPLETED,
+        selected_question_ids={
+            f"{stars_env['sat_eng'].id}_1": [eng_qids[0], eng_qids[0]],
+            f"{stars_env['sat_eng'].id}_2": eng_qids[2:4],
+            f"{stars_env['sat_math'].id}_1": math_qids[:2],
+            f"{stars_env['sat_math'].id}_2": math_qids[2:4],
+        },
+    )
+    result = Result.objects.create(test_submission=sub, correct_answer_count=0, incorrect_answer_count=0)
+
+    # Answer eng_qids[0] correctly (counted twice by ResultViewSet.get_details), eng_qids[2] correctly, eng_qids[3] wrong
+    QuestionAnswer.objects.create(
+        result=result, course_subject=stars_env["sat_eng"], section_id=1, question_id=eng_qids[0],
+        is_correct=True, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False, order=0
+    )
+    QuestionAnswer.objects.create(
+        result=result, course_subject=stars_env["sat_eng"], section_id=2, question_id=eng_qids[2],
+        is_correct=True, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False, order=0
+    )
+    QuestionAnswer.objects.create(
+        result=result, course_subject=stars_env["sat_eng"], section_id=2, question_id=eng_qids[3],
+        is_correct=False, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False, order=1
+    )
+    for sec_id, qs_pair in [(1, math_qids[:2]), (2, math_qids[2:4])]:
+        QuestionAnswer.objects.create(
+            result=result, course_subject=stars_env["sat_math"], section_id=sec_id, question_id=qs_pair[0],
+            is_correct=True, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False, order=0
+        )
+        QuestionAnswer.objects.create(
+            result=result, course_subject=stars_env["sat_math"], section_id=sec_id, question_id=qs_pair[1],
+            is_correct=False, is_skipped=False, time_taken=5, times_visited=1, first_time_taken=5, is_marked_for_review=False, order=1
+        )
+    for cs in (stars_env["sat_eng"], stars_env["sat_math"]):
+        for sid in (1, 2):
+            SectionStats.objects.create(result=result, course_subject=cs, section_id=sid, total_questions=2)
+
+    client = APIClient()
+    client.force_authenticate(user=stars_env["student"])
+    r_details = client.get(f"/api/result/details/?test_submission_id={sub.id}")
+    assert r_details.status_code == 200
+    assert r_details.json()["total_score"] == 1300
+
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 400
+    sub_entries = list(StarLedgerEntry.objects.filter(test_submission=sub).order_by("id"))
+    assert len(sub_entries) == 2
+    assert all(e.score == 1300 for e in sub_entries)
+
+    r_banner = client.get(f"/api/stars/award-status/?test_submission_id={sub.id}")
+    assert r_banner.status_code == 200
+    assert r_banner.data["awarded"] is True
+    assert r_banner.data["stars_earned"] == 400
+    assert r_banner.data["breakdown"] == [
+        {
+            "component": "SCORE",
+            "label": "Full Length Test (1201\u20131300 score range)",
+            "stars": 300,
+            "stars_before_cap": 300,
+            "score": 1300,
+        },
+        {
+            "component": "COMPLETION_BONUS",
+            "label": "Full Length Test Completion Bonus",
+            "stars": 100,
+            "stars_before_cap": 100,
+            "score": 1300,
+        },
+    ]
+
+
+@pytest.mark.django_db
+def test_stale_score_reconciliation_syncs_to_final_result_score(stars_env):
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 460}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=1, defaults={"total_score": 560}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    test = _create_fl_test(stars_env, name="Race Sync Test")
+    # Initially Eng Sec 2 is wrong -> 460 + 740 = 1200 (200 score stars + 100 bonus = 300)
+    sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=1, math_s2=1)
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 300
+    assert StarLedgerEntry.objects.filter(test_submission=sub).first().score == 1200
+
+    # Late take-test commits Eng Sec 2 answer -> final score becomes 560 + 740 = 1300 (tier 1201-1300 => 300 stars)
+    # Also verify reconciliation succeeds even if a trailing take-test resets status to IN_PROGRESS.
+    qa_late = QuestionAnswer.objects.filter(
+        result=sub.result, course_subject=stars_env["sat_eng"], section_id=2, is_correct=False
+    ).first()
+    qa_late.is_correct = True
+    qa_late.is_skipped = False
+    qa_late.save()
+    sub.status = ExamSubmission.IN_PROGRESS
+    sub.save(update_fields=["status"])
+
+    client = APIClient()
+    client.force_authenticate(user=stars_env["student"])
+    r_banner = client.get(f"/api/stars/award-status/?test_submission_id={sub.id}")
+    assert r_banner.status_code == 200
+    assert r_banner.data["stars_earned"] == 400
+    assert balance(stars_env["student"]) == 400
+    assert all(e.score == 1300 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+    assert [b["component"] for b in r_banner.data["breakdown"]] == ["SCORE", "COMPLETION_BONUS"]
+    assert r_banner.data["breakdown"][0]["stars"] == 300
+    assert r_banner.data["breakdown"][0]["label"] == "Full Length Test (1201\u20131300 score range)"
+    assert r_banner.data["breakdown"][1]["stars"] == 100
+
+    # Calling award_full_length again is idempotent
+    assert award_full_length(sub.id) is None
+    assert balance(stars_env["student"]) == 400
+
+
+@pytest.mark.django_db
+def test_stale_score_same_tier_1290_to_1300_updates_recorded_score_idempotently(stars_env):
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 550}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=1, defaults={"total_score": 560}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    test = _create_fl_test(stars_env, name="Same Tier Sync Test")
+    sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=1, math_s2=1)
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 400
+    assert all(e.score == 1290 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+
+    # Final answer saves -> 1300 (same 1201-1300 tier)
+    qa_late = QuestionAnswer.objects.filter(
+        result=sub.result, course_subject=stars_env["sat_eng"], section_id=2, is_correct=False
+    ).first()
+    qa_late.is_correct = True
+    qa_late.is_skipped = False
+    qa_late.save()
+
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 400
+    entries = list(StarLedgerEntry.objects.filter(test_submission=sub))
+    assert len(entries) == 2
+    assert all(e.score == 1300 for e in entries)
+
+
+@pytest.mark.django_db
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    CELERY_TASK_ALWAYS_EAGER=True,
+)
+def test_question_answer_change_syncs_full_length_and_practice_stars(
+    stars_env, django_capture_on_commit_callbacks
+):
+    from gamification.services import award_practice
+
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 460}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=1, defaults={"total_score": 560}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    test = _create_fl_test(stars_env, name="Reeval FL Test")
+    # Eng Sec 1 q0=[0] right, q1=[1] wrong; Eng Sec 2 q2=[0] right, q3=[1] wrong -> 460 + 740 = 1200 (200 + 100 = 300 stars)
+    sub = _create_completed_fl_submission(stars_env, test, eng_s1=1, eng_s2=0, math_s1=1, math_s2=1)
+    for qa in QuestionAnswer.objects.filter(result=sub.result):
+        qa.selected_options = [0] if qa.is_correct else [1]
+        qa.save(update_fields=["selected_options"])
+
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 300
+    assert all(e.score == 1200 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+
+    # Also create an eligible Practice Test (UNANSWERED: 10 Qs, 7 right -> 5 + 7 = 12 stars) with unique descriptions
+    pt_qs = [
+        Question.objects.create(
+            course_subject=stars_env["sat_eng"],
+            description=f"Unique PT Reeval Q {idx}",
+            options=[{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+            created_by=stars_env["admin"],
+            updated_by=stars_env["admin"],
+            test_type=Question.SELF_PRACTICE_TEST_TYPE,
+        )
+        for idx in range(10)
+    ]
+    pt = PracticeTest.objects.create(
+        student=stars_env["student"],
+        course_subject=stars_env["sat_eng"],
+        question_mode="UNANSWERED",
+    )
+    pt_res = PracticeTestResult.objects.create(
+        practice_test=pt, correct_answer_count=7, incorrect_answer_count=3, status="COMPLETED"
+    )
+    for idx, q in enumerate(pt_qs[:10]):
+        is_right = idx < 7
+        PracticeQuestionAnswer.objects.create(
+            practice_test_result=pt_res,
+            question=q,
+            order=idx,
+            is_correct=is_right,
+            is_skipped=False,
+            selected_options=[0] if is_right else [1],
+            time_taken=5,
+            times_visited=1,
+            first_time_taken=5,
+            is_marked_for_review=False,
+        )
+    award_practice(pt.id)
+    assert balance(stars_env["student"]) == 312  # 300 FL + 12 Practice
+
+    # Also create an ineligible Test.PRACTICE submission -> must remain 0 stars even after re-eval
+    prac_exam = _create_fl_test(stars_env, test_type=ExamTest.PRACTICE, name="Admin Practice Type")
+    sub_prac = _create_completed_fl_submission(stars_env, prac_exam, eng_s1=1, eng_s2=0, math_s1=1, math_s2=1)
+    for qa in QuestionAnswer.objects.filter(result=sub_prac.result):
+        qa.selected_options = [0] if qa.is_correct else [1]
+        qa.save(update_fields=["selected_options"])
+
+    admin_client = APIClient()
+    admin_client.force_authenticate(user=stars_env["admin"])
+    student_client = APIClient()
+    student_client.force_authenticate(user=stars_env["student"])
+
+    target_fl_q = stars_env["eng_fl_qs"][3]  # Eng Sec 2 wrong Q (selected_options=[1])
+    target_pt_q = pt_qs[8]  # Practice wrong Q (selected_options=[1])
+
+    with patch("course_manager.views.send_question_update_email.delay"):
+        # 1) Admin changes FL question answer key from option 0 -> option 1 (score increases 1200 -> 1300)
+        with django_capture_on_commit_callbacks(execute=True):
+            r_up = admin_client.put(
+                f"/api/question/{target_fl_q.id}/",
+                {
+                    "question_type": target_fl_q.question_type,
+                    "question_subtype": target_fl_q.question_subtype,
+                    "options": [{"text": "A", "is_correct": False}, {"text": "B", "is_correct": True}],
+                    "course_updates": [{"course_subject_id": stars_env["sat_eng"].id, "is_active": True}],
+                },
+                format="json",
+            )
+        assert r_up.status_code == 200
+        assert balance(stars_env["student"]) == 412  # +100 score upgrade (300 -> 400 FL, +12 PT), bonus preserved once
+        assert StarLedgerEntry.objects.filter(idempotency_key__startswith="FL_BONUS:").count() == 1
+        assert all(e.score == 1300 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+        assert StarLedgerEntry.objects.filter(test_submission=sub_prac).count() == 0
+
+        # 2) Admin reverts FL question answer key back to option 0 (score decreases 1300 -> 1200)
+        with django_capture_on_commit_callbacks(execute=True):
+            r_down = admin_client.put(
+                f"/api/question/{target_fl_q.id}/",
+                {
+                    "question_type": target_fl_q.question_type,
+                    "question_subtype": target_fl_q.question_subtype,
+                    "options": [{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+                    "course_updates": [{"course_subject_id": stars_env["sat_eng"].id, "is_active": True}],
+                },
+                format="json",
+            )
+        assert r_down.status_code == 200
+        assert balance(stars_env["student"]) == 312  # -100 deduction, +100 bonus preserved
+        assert all(e.score == 1200 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+
+        # 3) Admin flips FL question again 1200 -> 1300 (must work cleanly without colliding on key)
+        with django_capture_on_commit_callbacks(execute=True):
+            r_up2 = admin_client.put(
+                f"/api/question/{target_fl_q.id}/",
+                {
+                    "question_type": target_fl_q.question_type,
+                    "question_subtype": target_fl_q.question_subtype,
+                    "options": [{"text": "A", "is_correct": False}, {"text": "B", "is_correct": True}],
+                    "course_updates": [{"course_subject_id": stars_env["sat_eng"].id, "is_active": True}],
+                },
+                format="json",
+            )
+        assert r_up2.status_code == 200
+        assert balance(stars_env["student"]) == 412
+        assert all(e.score == 1300 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+
+        # 4) Admin updates Practice question answer key (7 -> 8 correct => +1 star, then 8 -> 7 => -1 star)
+        with django_capture_on_commit_callbacks(execute=True):
+            r_pt_up = admin_client.put(
+                f"/api/question/{target_pt_q.id}/",
+                {
+                    "question_type": target_pt_q.question_type,
+                    "question_subtype": target_pt_q.question_subtype,
+                    "options": [{"text": "A", "is_correct": False}, {"text": "B", "is_correct": True}],
+                    "course_updates": [{"course_subject_id": stars_env["sat_eng"].id, "is_active": True}],
+                },
+                format="json",
+            )
+        assert r_pt_up.status_code == 200
+        assert balance(stars_env["student"]) == 413
+        assert all(e.correct_count == 8 for e in StarLedgerEntry.objects.filter(practice_test=pt))
+
+        with django_capture_on_commit_callbacks(execute=True):
+            r_pt_down = admin_client.put(
+                f"/api/question/{target_pt_q.id}/",
+                {
+                    "question_type": target_pt_q.question_type,
+                    "question_subtype": target_pt_q.question_subtype,
+                    "options": [{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}],
+                    "course_updates": [{"course_subject_id": stars_env["sat_eng"].id, "is_active": True}],
+                },
+                format="json",
+            )
+        assert r_pt_down.status_code == 200
+        assert balance(stars_env["student"]) == 412
+        assert all(e.correct_count == 7 for e in StarLedgerEntry.objects.filter(practice_test=pt))
+
+        r_pt_banner = student_client.get(f"/api/stars/award-status/?practice_test_id={pt.id}")
+        assert r_pt_banner.status_code == 200
+        assert r_pt_banner.data["stars_earned"] == 12
+
+
+@pytest.mark.django_db
+def test_score_decrease_after_capped_award_never_adds_stars(stars_env):
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 550}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=1, defaults={"total_score": 600}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    from gamification.services import adjust
+
+    # Put student near threshold: 4900 stars
+    adjust(stars_env["admin"], stars_env["student"], 4900, "Near threshold setup")
+
+    test = _create_fl_test(stars_env, name="Score Decrease Guard Test")
+    # 600 + 740 = 1340 (400 tier, uncapped -> 5300; mid-exited so FL_BONUS never applies)
+    sub = _create_completed_fl_submission(
+        stars_env, test, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1, exited=True
+    )
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 5300
+
+    # Score drops 1340 -> 1290 (400 tier -> 300 tier) -> must deduct -100, never add stars
+    qa_drop = QuestionAnswer.objects.filter(
+        result=sub.result, course_subject=stars_env["sat_eng"], section_id=2, is_correct=True
+    ).first()
+    qa_drop.is_correct = False
+    qa_drop.save(update_fields=["is_correct"])
+
+    # Simulate partial redemption before sync
+    StarLedgerEntry.objects.create(
+        student=stars_env["student"],
+        entry_type=StarLedgerEntry.REDEEM,
+        source_type=StarLedgerEntry.MANUAL,
+        stars=-200,
+        rule_label="Test Redeem",
+        idempotency_key="TEST_REDEEM_CAP_GUARD",
+    )
+    assert balance(stars_env["student"]) == 5100
+
+    award_full_length(sub.id)
+    assert balance(stars_env["student"]) == 5000
+    assert all(e.score == 1290 for e in StarLedgerEntry.objects.filter(test_submission=sub))
+
+
+@pytest.mark.django_db
+def test_top_scorer_board_weekly_monthly_reset_and_previous_winner(stars_env):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Kolkata")
+    role_student = stars_env["student"].role
+    s1 = stars_env["student"]
+    s2 = stars_env["other_student"]
+    s3 = User.objects.create_user(
+        email="top_s3@example.com", phone_number="+919000000201", name="Student Three", role=role_student
+    )
+    s4 = User.objects.create_user(
+        email="top_s4@example.com", phone_number="+919000000202", name="Student Four", role=role_student
+    )
+
+    ref_wed = datetime(2026, 12, 16, 14, 0, 0, tzinfo=tz)  # Wednesday Dec 16, 2026 IST (Week: Dec 14-20)
+    last_wk = datetime(2026, 12, 10, 12, 0, 0, tzinfo=tz)  # Thursday Dec 10, 2026 IST (Last Week)
+    last_month = datetime(2026, 11, 20, 12, 0, 0, tzinfo=tz)  # Nov 2026
+
+    # Last week winner: s4 with 600 stars
+    e_lw = StarLedgerEntry.objects.create(
+        student=s4,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.FULL_LENGTH,
+        stars=600,
+        rule_label="Last Week Test",
+        idempotency_key="BOARD_LW_S4",
+    )
+    StarLedgerEntry.objects.filter(pk=e_lw.pk).update(created_at=last_wk)
+
+    # Last month winner (Nov): s2 with 700 stars
+    e_lm = StarLedgerEntry.objects.create(
+        student=s2,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.FULL_LENGTH,
+        stars=700,
+        rule_label="Last Month Test",
+        idempotency_key="BOARD_LM_S2",
+    )
+    StarLedgerEntry.objects.filter(pk=e_lm.pk).update(created_at=last_month)
+
+    # Current week (Dec 14-20): s2=450, s1=300, s3=200, s4=100
+    for stu, pts, key in [
+        (s2, 450, "BOARD_CW_S2"),
+        (s1, 300, "BOARD_CW_S1"),
+        (s3, 200, "BOARD_CW_S3"),
+        (s4, 100, "BOARD_CW_S4"),
+    ]:
+        e = StarLedgerEntry.objects.create(
+            student=stu,
+            entry_type=StarLedgerEntry.EARN,
+            source_type=StarLedgerEntry.FULL_LENGTH,
+            stars=pts,
+            rule_label="Curr Week Test",
+            idempotency_key=key,
+        )
+        StarLedgerEntry.objects.filter(pk=e.pk).update(created_at=ref_wed)
+
+    # Earlier in Dec (same month Dec 2, outside current week): s1 +500
+    dec_early = datetime(2026, 12, 2, 10, 0, 0, tzinfo=tz)
+    e_dec = StarLedgerEntry.objects.create(
+        student=s1,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.FULL_LENGTH,
+        stars=500,
+        rule_label="Dec Early Test",
+        idempotency_key="BOARD_DEC_S1",
+    )
+    StarLedgerEntry.objects.filter(pk=e_dec.pk).update(created_at=dec_early)
+
+    # Weekly board for s4 (#4)
+    w_board = get_top_scorer_board(s4, period="weekly", reference_dt=ref_wed)
+    assert [row["student_id"] for row in w_board["top_3"]] == [s2.id, s1.id, s3.id]
+    assert [row["stars"] for row in w_board["top_3"]] == [450, 300, 200]
+    assert w_board["previous_winner"]["display_name"] == "Student Four"
+    assert w_board["previous_winner"]["stars"] == 600
+    assert w_board["my_standing"]["rank"] == 4
+    assert w_board["my_standing"]["stars"] == 100
+    assert w_board["my_standing"]["in_top_3"] is False
+    assert w_board["my_standing"]["stars_to_top_3"] == 101
+
+    # Monthly board: Dec totals -> s1=800, s2=450, s4=700 (600+100), s3=200 => Top 3: s1, s4, s2
+    m_board = get_top_scorer_board(s1, period="monthly", reference_dt=ref_wed)
+    assert [row["student_id"] for row in m_board["top_3"]] == [s1.id, s4.id, s2.id]
+    assert [row["stars"] for row in m_board["top_3"]] == [800, 700, 450]
+    assert m_board["top_3"][0]["is_self"] is True
+    assert m_board["previous_winner"]["display_name"] == "Other Student"
+    assert m_board["previous_winner"]["stars"] == 700
+
+    # Automatic weekly reset on next Monday (Dec 21, 2026 IST): current Top 3 is empty!
+    next_mon = datetime(2026, 12, 21, 9, 0, 0, tzinfo=tz)
+    reset_board = get_top_scorer_board(s1, period="weekly", reference_dt=next_mon)
+    assert reset_board["top_3"] == []
+    assert reset_board["my_standing"]["rank"] is None
+    assert reset_board["my_standing"]["stars"] == 0
+    assert reset_board["my_standing"]["streak_weeks"] >= 1  # streak still active mid-week!
+    assert reset_board["previous_winner"]["stars"] == 450
+
+
+@pytest.mark.django_db
+def test_top_scorer_board_tie_breaking_inactive_and_redeem_exclusion(stars_env):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Kolkata")
+    ref_dt = datetime(2026, 12, 16, 15, 0, 0, tzinfo=tz)
+    earlier = datetime(2026, 12, 15, 10, 0, 0, tzinfo=tz)
+    later = datetime(2026, 12, 16, 10, 0, 0, tzinfo=tz)
+
+    s1 = stars_env["student"]
+    s2 = stars_env["other_student"]
+    inactive_stu = User.objects.create_user(
+        email="inactive_board@example.com",
+        phone_number="+919000000205",
+        name="Inactive High Scorer",
+        role=s1.role,
+        is_active=False,
+    )
+
+    # Inactive student has 900 -> must NOT appear
+    e_inact = StarLedgerEntry.objects.create(
+        student=inactive_stu,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.FULL_LENGTH,
+        stars=900,
+        rule_label="Test",
+        idempotency_key="TIE_INACT",
+    )
+    StarLedgerEntry.objects.filter(pk=e_inact.pk).update(created_at=earlier)
+
+    # Tie: s2 earned 300 earlier, s1 earned 300 later (same tests_count) -> s2 ranks #1!
+    e_s2 = StarLedgerEntry.objects.create(
+        student=s2,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.PRACTICE,
+        stars=300,
+        rule_label="Practice Tie",
+        idempotency_key="TIE_S2",
+    )
+    StarLedgerEntry.objects.filter(pk=e_s2.pk).update(created_at=earlier)
+
+    e_s1 = StarLedgerEntry.objects.create(
+        student=s1,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.PRACTICE,
+        stars=300,
+        rule_label="Practice Tie",
+        idempotency_key="TIE_S1",
+    )
+    StarLedgerEntry.objects.filter(pk=e_s1.pk).update(created_at=later)
+
+    # REDEEM and MANUAL adjustments must NOT alter s2's weekly competition score
+    adjust(stars_env["admin"], s1, 500, "Manual bonus excluded from board")
+    e_redeem = StarLedgerEntry.objects.create(
+        student=s2,
+        entry_type=StarLedgerEntry.REDEEM,
+        source_type=StarLedgerEntry.MANUAL,
+        stars=-250,
+        rule_label="Redeem",
+        idempotency_key="TIE_REDEEM_S2",
+    )
+    StarLedgerEntry.objects.filter(pk=e_redeem.pk).update(created_at=later)
+
+    board = get_top_scorer_board(s1, period="weekly", reference_dt=ref_dt)
+    assert [r["student_id"] for r in board["top_3"]] == [s2.id, s1.id]
+    assert [r["stars"] for r in board["top_3"]] == [300, 300]
+
+
+@pytest.mark.django_db
+def test_top_scorer_board_late_answer_key_sync_original_period_attribution(stars_env):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=1, defaults={"total_score": 600}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 550}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    tz = ZoneInfo("Asia/Kolkata")
+    last_month_dt = datetime(2026, 11, 18, 12, 0, 0, tzinfo=tz)
+    curr_week_dt = datetime(2026, 12, 16, 12, 0, 0, tzinfo=tz)
+
+    test = _create_fl_test(stars_env, name="Late Key Edit Board Test")
+    sub = _create_completed_fl_submission(
+        stars_env, test, eng_s1=1, eng_s2=1, math_s1=1, math_s2=1, exited=True
+    )  # 1340 -> 400 tier
+    orig_entry = award_full_length(sub.id)
+    StarLedgerEntry.objects.filter(pk=orig_entry.pk).update(created_at=last_month_dt)
+
+    # Admin corrects answer key in Dec (now score drops 1340 -> 1290 -> -100 delta)
+    qa_drop = QuestionAnswer.objects.filter(
+        result=sub.result, course_subject=stars_env["sat_eng"], section_id=2, is_correct=True
+    ).first()
+    qa_drop.is_correct = False
+    qa_drop.save(update_fields=["is_correct"])
+    sync_entry = award_full_length(sub.id)
+    assert sync_entry.stars == -100
+    assert sync_entry.period_anchor_at is not None
+
+    # Current week (Dec 14-20) must NOT show any negative distortion
+    dec_board = get_top_scorer_board(stars_env["student"], period="weekly", reference_dt=curr_week_dt)
+    assert dec_board["top_3"] == []
+    assert dec_board["my_standing"]["stars"] == 0
+
+    # November month reflects the corrected 300 stars (400 - 100)
+    nov_board = get_top_scorer_board(stars_env["student"], period="monthly", reference_dt=last_month_dt)
+    assert len(nov_board["top_3"]) == 1
+    assert nov_board["top_3"][0]["stars"] == 300
+
+
+@pytest.mark.django_db
+def test_top_scorer_board_permissions_privacy_and_parent_standing(stars_env):
+    student = stars_env["student"]
+    other_student = stars_env["other_student"]
+    StarLedgerEntry.objects.create(
+        student=student,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.FULL_LENGTH,
+        stars=400,
+        rule_label="Board API Test",
+        idempotency_key="BOARD_API_S1",
+    )
+
+    client = APIClient()
+
+    # All 4 allowed roles succeed & no email/phone leaked
+    for user in (student, stars_env["parent"], stars_env["faculty"], stars_env["admin"]):
+        client.force_authenticate(user=user)
+        resp = client.get("/api/stars/top-scorers/?period=weekly")
+        assert resp.status_code == 200
+        assert len(resp.data["top_3"]) == 1
+        top_row = resp.data["top_3"][0]
+        assert top_row["display_name"] == "Sean Doe"
+        assert "email" not in top_row
+        assert "phone" not in top_row
+
+    # Parent sees linked child's standing
+    client.force_authenticate(user=stars_env["parent"])
+    r_parent = client.get("/api/stars/top-scorers/?period=weekly")
+    assert len(r_parent.data["children_standing"]) == 1
+    assert r_parent.data["children_standing"][0]["student_id"] == student.id
+    assert r_parent.data["children_standing"][0]["rank"] == 1
+
+    # Mentor & Content Developer remain denied
+    for denied in (stars_env["mentor"], stars_env["cd"]):
+        client.force_authenticate(user=denied)
+        assert client.get("/api/stars/top-scorers/?period=weekly").status_code == 403
+
+    # /api/stars/me/ still contains no rank key
+    client.force_authenticate(user=student)
+    assert "rank" not in str(client.get("/api/stars/me/").data).lower()
+
+
+@pytest.mark.django_db
+def test_instant_student_redemption_and_disabled_manual_adjust(stars_env):
+    student = stars_env["student"]
+    admin = stars_env["admin"]
+    faculty = stars_env["faculty"]
+    parent = stars_env["parent"]
+
+    # Seed 5400 stars cleanly via test helper (balance grows past 5000)
+    adjust(admin, student, 5400, "Earned past threshold")
+    client = APIClient()
+
+    # Admin API manual star adjustment is strictly disabled (403)
+    client.force_authenticate(user=admin)
+    r_adj = client.post(
+        f"/api/stars/students/{student.id}/adjust/",
+        {"stars": 100, "reason": "Manual"},
+        format="json",
+    )
+    assert r_adj.status_code == 403
+    assert balance(student) == 5400
+
+    # Student clicks Redeem -> instantly deducts 5000 without admin approval
+    client.force_authenticate(user=student)
+    r_req = client.post(
+        "/api/stars/redemptions/",
+        {"reward_note": "Amazon Gift Card"},
+        format="json",
+    )
+    assert r_req.status_code == 201
+    assert r_req.data["redemption"]["status"] == StarRedemption.APPROVED
+
+    s_done = r_req.data["summary"]
+    assert s_done["balance"] == 400
+    assert s_done["lifetime_earned_stars"] == 5400
+    assert s_done["total_redeemed_stars"] == 5000
+    assert s_done["redemptions_count"] == 1
+    assert s_done["pending_redeem_stars"] == 0
+    assert s_done["available_to_redeem"] == 400
+    assert s_done["redeem_enabled"] is False
+    assert s_done["totals_by_source"]["MANUAL"] == 5400
+
+    # Second redemption at 400 balance fails cleanly
+    r_req2 = client.post("/api/stars/redemptions/", {"reward_note": "Second try"}, format="json")
+    assert r_req2.status_code == 400
+
+    # Parent can view linked child's redemptions, not unrelated student
+    client.force_authenticate(user=parent)
+    r_parent = client.get(f"/api/stars/children/{student.id}/redemptions/")
+    assert r_parent.status_code == 200
+    assert len(r_parent.data["results"]) == 1
+    assert client.get(f"/api/stars/children/{stars_env['other_student'].id}/redemptions/").status_code == 403
+
+    # Faculty cannot redeem on behalf of student
+    client.force_authenticate(user=faculty)
+    assert client.post("/api/stars/redemptions/", {}, format="json").status_code == 403

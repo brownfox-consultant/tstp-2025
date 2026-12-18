@@ -5,7 +5,6 @@ import {
   Alert,
   Button,
   Input,
-  InputNumber,
   Modal,
   Select,
   Skeleton,
@@ -16,23 +15,24 @@ import {
 } from "antd";
 import {
   ArrowLeftOutlined,
-  EditOutlined,
   EyeOutlined,
   SearchOutlined,
   SettingOutlined,
   StarFilled,
   TeamOutlined,
+  TrophyOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { getCoursesInsideAuth } from "@/app/services/courseService";
 import {
-  adjustStudentStars,
+  getStaffRedemptions,
   getStaffStudentStarEntries,
   getStaffStudentStars,
   getStaffStudentsStars,
 } from "@/app/services/starsService";
 import AdminStarRulesPanel from "./AdminStarRulesPanel";
 import StudentStarsView from "./StudentStarsView";
+import TopScorerBoard from "./TopScorerBoard";
 
 export default function StaffStarsView({ isAdmin = false }) {
   const [activeMainTab, setActiveMainTab] = useState("students");
@@ -56,12 +56,7 @@ export default function StaffStarsView({ isAdmin = false }) {
   const [selectedSummary, setSelectedSummary] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // Admin manual adjustment modal
-  const [adjustOpen, setAdjustOpen] = useState(false);
   const [courseDetailRecord, setCourseDetailRecord] = useState(null);
-  const [adjustAmount, setAdjustAmount] = useState(50);
-  const [adjustReason, setAdjustReason] = useState("");
-  const [adjustSubmitting, setAdjustSubmitting] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -128,31 +123,10 @@ export default function StaffStarsView({ isAdmin = false }) {
     [selectedStudentId]
   );
 
-  const handleAdjustSubmit = async () => {
-    if (!adjustAmount || adjustAmount === 0) {
-      message.error("Stars amount cannot be 0.");
-      return;
-    }
-    if (!adjustReason.trim()) {
-      message.error("Please enter a reason.");
-      return;
-    }
-    setAdjustSubmitting(true);
-    try {
-      const res = await adjustStudentStars(selectedStudentId, {
-        stars: adjustAmount,
-        reason: adjustReason.trim(),
-      });
-      setSelectedSummary(res.data?.summary || selectedSummary);
-      message.success("Stars adjusted successfully.");
-      setAdjustOpen(false);
-      setAdjustReason("");
-    } catch (err) {
-      message.error(err?.response?.data?.detail || "Unable to adjust stars.");
-    } finally {
-      setAdjustSubmitting(false);
-    }
-  };
+  const fetchSelectedRedemptions = useCallback(
+    () => getStaffRedemptions({ student_id: selectedStudentId, page_size: 50 }),
+    [selectedStudentId]
+  );
 
   const columns = [
     {
@@ -218,11 +192,19 @@ export default function StaffStarsView({ isAdmin = false }) {
       key: "stars",
       sorter: true,
       sortOrder: sortBy === "stars" ? (sortDir === "asc" ? "ascend" : "descend") : null,
-      render: (val) => (
-        <span className="inline-flex items-center gap-1 font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
-          <StarFilled style={{ color: "#F59E0B" }} aria-hidden="true" />
-          {(val ?? 0).toLocaleString()}
-        </span>
+      render: (val, record) => (
+        <div>
+          <span className="inline-flex items-center gap-1 font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+            <StarFilled style={{ color: "#F59E0B" }} aria-hidden="true" />
+            {(val ?? 0).toLocaleString()}
+          </span>
+          {(record.total_redeemed_stars || 0) > 0 ? (
+            <div className="text-[11px] text-gray-700 mt-0.5">
+              Lifetime: {(record.lifetime_earned_stars ?? val ?? 0).toLocaleString()} · Redeemed:{" "}
+              {(record.total_redeemed_stars ?? 0).toLocaleString()}
+            </div>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -335,69 +317,23 @@ export default function StaffStarsView({ isAdmin = false }) {
         <StudentStarsView
           summaryData={selectedSummary}
           fetchEntriesFn={fetchSelectedEntries}
+          fetchRedemptionsFn={fetchSelectedRedemptions}
           loading={detailLoading}
           onRetry={() => loadStudentDetail(selectedStudentId)}
           title={`Leaderboard Gamification — ${selectedSummary?.student_name || "Student"}`}
           subtitle="Track earned stars, milestones, and test achievements."
           extraHeaderActions={
-            <>
-              <Button
-                icon={<ArrowLeftOutlined />}
-                onClick={() => {
-                  setSelectedStudentId(null);
-                  setSelectedSummary(null);
-                }}
-              >
-                Back to students
-              </Button>
-              {isAdmin ? (
-                <Button
-                  type="primary"
-                  icon={<EditOutlined />}
-                  onClick={() => setAdjustOpen(true)}
-                >
-                  Adjust stars
-                </Button>
-              ) : null}
-            </>
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={() => {
+                setSelectedStudentId(null);
+                setSelectedSummary(null);
+              }}
+            >
+              Back to students
+            </Button>
           }
         />
-
-        {isAdmin ? (
-          <Modal
-            open={adjustOpen}
-            onCancel={() => setAdjustOpen(false)}
-            onOk={handleAdjustSubmit}
-            confirmLoading={adjustSubmitting}
-            okText="Apply adjustment"
-            title={`Adjust stars for ${selectedSummary?.student_name || "student"}`}
-          >
-            <div className="space-y-4 pt-2">
-              <div>
-                <label className="block text-xs font-semibold text-gray-800 mb-1">
-                  Stars delta (positive to add, negative to deduct)
-                </label>
-                <InputNumber
-                  value={adjustAmount}
-                  onChange={(v) => setAdjustAmount(v ?? 0)}
-                  className="w-full"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-800 mb-1">
-                  Reason (required)
-                </label>
-                <Input.TextArea
-                  rows={3}
-                  value={adjustReason}
-                  onChange={(e) => setAdjustReason(e.target.value)}
-                  placeholder="Enter reason for adjustment..."
-                  maxLength={255}
-                />
-              </div>
-            </div>
-          </Modal>
-        ) : null}
       </div>
     );
   }
@@ -417,25 +353,39 @@ export default function StaffStarsView({ isAdmin = false }) {
           </p>
         </div>
 
-        {isAdmin ? (
-          <div
-            className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1"
-            role="tablist"
+        <div
+          className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1 flex-wrap"
+          role="tablist"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMainTab === "students"}
+            onClick={() => setActiveMainTab("students")}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border-none cursor-pointer transition ${
+              activeMainTab === "students"
+                ? "bg-[#f59403] text-white shadow-sm"
+                : "bg-transparent text-gray-700 hover:text-gray-900"
+            }`}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMainTab === "students"}
-              onClick={() => setActiveMainTab("students")}
-              className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border-none cursor-pointer transition ${
-                activeMainTab === "students"
-                  ? "bg-[#f59403] text-white shadow-sm"
-                  : "bg-transparent text-gray-700 hover:text-gray-900"
-              }`}
-            >
-              <TeamOutlined />
-              <span>Students progress</span>
-            </button>
+            <TeamOutlined />
+            <span>Students progress</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMainTab === "top_scorers"}
+            onClick={() => setActiveMainTab("top_scorers")}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border-none cursor-pointer transition ${
+              activeMainTab === "top_scorers"
+                ? "bg-[#f59403] text-white shadow-sm"
+                : "bg-transparent text-gray-700 hover:text-gray-900"
+            }`}
+          >
+            <TrophyOutlined />
+            <span>Top Scorer Board</span>
+          </button>
+          {isAdmin ? (
             <button
               type="button"
               role="tab"
@@ -450,12 +400,14 @@ export default function StaffStarsView({ isAdmin = false }) {
               <SettingOutlined />
               <span>Gamification rules</span>
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
       {activeMainTab === "rules" && isAdmin ? (
         <AdminStarRulesPanel />
+      ) : activeMainTab === "top_scorers" ? (
+        <TopScorerBoard role={isAdmin ? "admin" : "faculty"} />
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 p-4 md:p-5 shadow-sm space-y-4">
           {/* Filter Bar */}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { getMyStarEntries, getMyStars } from "@/app/services/starsService";
+import { getMyRedemptions, getMyStarEntries, getMyStars } from "@/app/services/starsService";
 import StudentStarsView from "@/components/stars/StudentStarsView";
 
 export default function StudentLeaderboardPage() {
@@ -30,6 +30,11 @@ export default function StudentLeaderboardPage() {
     <StudentStarsView
       summaryData={summaryData}
       fetchEntriesFn={getMyStarEntries}
+      fetchRedemptionsFn={getMyRedemptions}
+      canRequestRedeem={true}
+      showTopScorerBoard={true}
+      boardRole="student"
+      onSummaryUpdated={setSummaryData}
       loading={loading}
       error={error}
       onRetry={loadMyStars}

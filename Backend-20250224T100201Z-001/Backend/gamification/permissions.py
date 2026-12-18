@@ -53,3 +53,17 @@ class IsStarsAdminOrFaculty(permissions.BasePermission):
         if not request.user or not request.user.is_authenticated:
             return False
         return is_stars_admin(request.user) or is_stars_faculty(request.user)
+
+
+class IsStarsDashboardViewer(permissions.BasePermission):
+    """Allow Admin, Faculty, Student, and Parent; deny Mentor & Content Developer."""
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        return (
+            is_stars_admin(request.user)
+            or is_stars_faculty(request.user)
+            or is_stars_student(request.user)
+            or is_stars_parent(request.user)
+        )

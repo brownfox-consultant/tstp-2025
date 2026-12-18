@@ -11,6 +11,11 @@ import {
   STARS_STUDENT_ADJUST,
   STARS_STUDENT_DETAIL,
   STARS_STUDENT_ENTRIES,
+  STARS_TOP_SCORERS,
+  STARS_STUDENT_REDEMPTIONS,
+  STARS_CHILD_REDEMPTIONS,
+  STARS_ADMIN_REDEMPTIONS,
+  STARS_ADMIN_REDEMPTION_REVIEW,
 } from "../constants/apiConstants";
 
 const getCsrfHeaders = () => {
@@ -92,6 +97,44 @@ export const getStarRules = () =>
 
 export const updateStarRules = (payload) =>
   axios.put(STARS_RULES, payload, {
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getTopScorerBoard = (params = {}) =>
+  axios.get(STARS_TOP_SCORERS, {
+    params,
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getMyRedemptions = () =>
+  axios.get(STARS_STUDENT_REDEMPTIONS, {
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const requestStarRedemption = (payload = {}) =>
+  axios.post(STARS_STUDENT_REDEMPTIONS, payload, {
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getParentChildRedemptions = (studentId) =>
+  axios.get(STARS_CHILD_REDEMPTIONS(studentId), {
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getStaffRedemptions = (params = {}) =>
+  axios.get(STARS_ADMIN_REDEMPTIONS, {
+    params,
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const reviewStarRedemption = (redemptionId, payload) =>
+  axios.post(STARS_ADMIN_REDEMPTION_REVIEW(redemptionId), payload, {
     withCredentials: true,
     headers: { ...getCsrfHeaders() },
   });

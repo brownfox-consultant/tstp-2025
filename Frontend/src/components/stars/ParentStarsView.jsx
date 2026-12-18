@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Empty, Modal, Skeleton, Tag, Tooltip } from "antd";
 import { ReloadOutlined, TeamOutlined } from "@ant-design/icons";
 import {
+  getParentChildRedemptions,
   getParentChildStarEntries,
   getParentChildStars,
   getParentChildrenStars,
@@ -66,6 +67,11 @@ export default function ParentStarsView() {
 
   const fetchChildEntries = useCallback(
     (params) => getParentChildStarEntries(selectedChildId, params),
+    [selectedChildId]
+  );
+
+  const fetchChildRedemptions = useCallback(
+    () => getParentChildRedemptions(selectedChildId),
     [selectedChildId]
   );
 
@@ -164,6 +170,9 @@ export default function ParentStarsView() {
       <StudentStarsView
         summaryData={childSummary}
         fetchEntriesFn={fetchChildEntries}
+        fetchRedemptionsFn={fetchChildRedemptions}
+        showTopScorerBoard={true}
+        boardRole="parent"
         loading={detailLoading}
         onRetry={() => loadSelectedChild(selectedChildId)}
         title={`Leaderboard Gamification — ${childSummary?.student_name || "Student"}`}
