@@ -22,12 +22,17 @@ import {
 
 // Context & Services
 import { useGlobalContext } from "@/context/store";
-import { getTestsList, getPracticeTests } from "@/app/services/authService";
+import {
+  getTestsList,
+  getPracticeTests,
+  getPracticeInactivityStatus,
+} from "@/app/services/authService";
 import { BASE_URL } from "@/app/constants/apiConstants";
 
 // Styles
 import "@/app/Dashboard.css";
 import StudentDashboardImprovement from "@/components/StudentDashboardImprovement";
+import PracticeInactivityAlert from "@/components/PracticeInactivityAlert";
 
 /**
  * Student Dashboard Page Component
@@ -68,6 +73,7 @@ function DashboardPage() {
   // Test Lists State
   const [latestFullLengthTests, setLatestFullLengthTests] = useState([]);
   const [latestPracticeTests, setLatestPracticeTests] = useState([]);
+  const [practiceInactivity, setPracticeInactivity] = useState(null);
 
   // Course Filter State
   const [coursesList, setCoursesList] = useState([]);
@@ -143,6 +149,26 @@ function DashboardPage() {
 
     loadLastActivity();
   }, [selectedCourseId]);
+
+  /**
+   * Fetch overall Practice Test inactivity status (independent of course filter)
+   */
+  useEffect(() => {
+    if (isFreeUser) return;
+    let active = true;
+    getPracticeInactivityStatus()
+      .then((res) => {
+        if (active && res?.data) {
+          setPracticeInactivity(res.data);
+        }
+      })
+      .catch(() => {
+        if (active) setPracticeInactivity(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isFreeUser]);
 
   /**
    * Fetch heatmap data for all courses
@@ -511,6 +537,12 @@ function DashboardPage() {
       <div className="grid gap-5 mb-8">
         {/* Statistics Component */}
         <DashBoardStatsComponent date={selectedTab} />
+
+        {/* Practice Test Inactivity Alert above Areas of Improvement */}
+        <PracticeInactivityAlert
+          status={practiceInactivity}
+          onStartPractice={() => handleNavigation("/test?tab=self")}
+        />
 
         <StudentDashboardImprovement />
 

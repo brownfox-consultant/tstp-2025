@@ -7,6 +7,7 @@ import {
   getParentChildRedemptions,
   getParentChildStarEntries,
   getParentChildStars,
+  getParentChildTopScorerWeeklyHistory,
   getParentChildrenStars,
 } from "@/app/services/starsService";
 import StudentStarsView from "./StudentStarsView";
@@ -72,6 +73,11 @@ export default function ParentStarsView() {
 
   const fetchChildRedemptions = useCallback(
     () => getParentChildRedemptions(selectedChildId),
+    [selectedChildId]
+  );
+
+  const fetchChildLeaderboardHistory = useCallback(
+    (params) => getParentChildTopScorerWeeklyHistory(selectedChildId, params),
     [selectedChildId]
   );
 
@@ -171,6 +177,7 @@ export default function ParentStarsView() {
         summaryData={childSummary}
         fetchEntriesFn={fetchChildEntries}
         fetchRedemptionsFn={fetchChildRedemptions}
+        fetchLeaderboardHistoryFn={fetchChildLeaderboardHistory}
         showTopScorerBoard={true}
         boardRole="parent"
         loading={detailLoading}

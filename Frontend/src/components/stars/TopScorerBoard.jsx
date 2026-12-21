@@ -1,15 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
 import { Alert, Button, Skeleton } from "antd";
 import {
   ArrowDownOutlined,
-  FireFilled,
+  CalendarOutlined,
+  DownOutlined,
   ReloadOutlined,
   StarFilled,
 } from "@ant-design/icons";
-import { getTopScorerBoard } from "@/app/services/starsService";
+import {
+  getAdminTopScorerWeeklyHistory,
+  getTopScorerBoard,
+} from "@/app/services/starsService";
+import WeeklyHistoryAccordionTable from "./WeeklyHistoryAccordionTable";
 
 /** Custom Trophy Cup SVG per podium rank (1 = Gold, 2 = Silver, 3 = Bronze) */
 function TrophyCupIcon({ rank = 1, size = 30, muted = false }) {
@@ -174,10 +178,6 @@ export default function TopScorerBoard({
   onScrollToDetails = null,
   className = "",
 }) {
-  const router = useRouter();
-  const params = useParams();
-  const routeUserId = params?.id;
-
   const [period, setPeriod] = useState("weekly");
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -236,12 +236,13 @@ export default function TopScorerBoard({
     (role === "student" || role === "parent") && typeof onScrollToDetails === "function";
 
   return (
-    <section
-      aria-label="Top scorer board"
-      className={`relative overflow-hidden rounded-2xl border border-amber-200/90 shadow-sm flex flex-col ${
-        showScrollArrow ? "md:min-h-[calc(100vh-145px)]" : ""
-      } ${className}`}
-    >
+    <div className={role === "admin" ? `space-y-4 ${className}` : className}>
+      <section
+        aria-label="Top scorer board"
+        className={`relative overflow-hidden rounded-2xl border border-amber-200/90 shadow-sm flex flex-col ${
+          showScrollArrow ? "md:min-h-[calc(100vh-145px)]" : ""
+        }`}
+      >
       <UniqueStageBackdrop />
 
       <div className="relative z-10 flex-1 flex flex-col justify-between p-4 md:p-6 gap-4">
@@ -448,101 +449,82 @@ export default function TopScorerBoard({
         {/* Bottom Footer: Standing Strip + Viewport-Bottom Scroll Arrow */}
         <div className="space-y-3 mt-auto">
           {!loading && !error ? (
-            <div className="rounded-xl bg-white border border-gray-200 px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-xs shadow-xs">
-              <div className="flex flex-wrap items-center gap-2 text-gray-900">
-                {role === "student" && myStanding ? (
-                  <>
-                    <span className="font-bold">
-                      Your {period === "weekly" ? "weekly" : "monthly"} standing:
-                    </span>
-                    {myStanding.rank ? (
-                      <span className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 font-semibold">
-                        <span>Rank {myStanding.rank}</span>
-                        <span className="text-amber-300" aria-hidden="true">|</span>
-                        <span>{myStanding.stars.toLocaleString()} stars</span>
+            <div className="rounded-xl bg-white border border-gray-200 px-4 py-3 flex flex-col gap-2 text-xs shadow-xs">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="min-w-0 text-gray-900">
+                  {role === "student" && myStanding ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">
+                        Your {period === "weekly" ? "weekly" : "monthly"} standing:
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gray-50 border border-gray-200 font-semibold">
-                        0 stars earned yet
-                      </span>
-                    )}
-
-                    {myStanding.in_top_3 ? (
-                      <span className="font-bold text-amber-900">
-                        You are on the Top 3 Podium!
-                      </span>
-                    ) : myStanding.stars === 0 ? (
-                      <span className="text-gray-800">
-                        Finish a practice or full-length test to compete for a trophy.
-                      </span>
-                    ) : (
-                      <span className="text-gray-800 font-medium">
-                        {myStanding.stars_to_top_3.toLocaleString()} more star
-                        {myStanding.stars_to_top_3 === 1 ? "" : "s"} needed to reach the podium.
-                      </span>
-                    )}
-
-                    {myStanding.streak_weeks >= 1 ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-950 border border-orange-200 font-semibold">
-                        <FireFilled style={{ color: "#EA580C", fontSize: 11 }} aria-hidden="true" />
-                        <span>{myStanding.streak_weeks}-week active streak</span>
-                      </span>
-                    ) : null}
-
-                    {!myStanding.in_top_3 && routeUserId ? (
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/tstp/student/${routeUserId}/test?tab=self`)}
-                        className="px-3 py-1 rounded-lg bg-[#F59403] hover:bg-[#d98202] text-white font-semibold border-none cursor-pointer transition"
-                      >
-                        Practice now
-                      </button>
-                    ) : null}
-                  </>
-                ) : role === "parent" && childrenStanding.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold">Your child&apos;s standing:</span>
-                    {childrenStanding.map((c) => (
-                      <span
-                        key={c.student_id}
-                        className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-amber-50/70 border border-amber-200 font-medium"
-                      >
-                        <strong className="text-gray-900">{c.student_name}</strong>
-                        <span className="text-amber-300" aria-hidden="true">|</span>
-                        <span>
-                          {c.rank
-                            ? `Rank ${c.rank} (${c.stars.toLocaleString()} stars)`
-                            : "0 stars earned yet"}
+                      {myStanding.rank ? (
+                        <span className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 font-semibold">
+                          <span>Rank {myStanding.rank}</span>
+                          <span className="text-amber-300" aria-hidden="true">|</span>
+                          <span>{myStanding.stars.toLocaleString()} stars</span>
                         </span>
-                        {c.streak_weeks >= 1 ? (
-                          <>
-                            <span className="text-amber-300" aria-hidden="true">|</span>
-                            <span className="text-orange-800 font-semibold">
-                              {c.streak_weeks}w streak
-                            </span>
-                          </>
-                        ) : null}
-                      </span>
-                    ))}
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-gray-100 border border-gray-200 font-semibold text-gray-800">
+                          0 stars earned yet
+                        </span>
+                      )}
+                    </div>
+                  ) : role === "parent" && childrenStanding.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">Your child&apos;s standing:</span>
+                      {childrenStanding.map((c) => (
+                        <span
+                          key={c.student_id}
+                          className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-amber-50/70 border border-amber-200 font-medium"
+                        >
+                          <strong className="text-gray-900">{c.student_name}</strong>
+                          <span className="text-amber-300" aria-hidden="true">|</span>
+                          <span>
+                            {c.rank
+                              ? `Rank ${c.rank} (${c.stars.toLocaleString()} stars)`
+                              : "0 stars earned yet"}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="font-medium text-gray-800">
+                      Active scorers this {period === "weekly" ? "week" : "month"}:{" "}
+                      <strong className="text-gray-900">
+                        {(board?.active_scorers_count || 0).toLocaleString()}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+
+                {previousWinner ? (
+                  <div className="flex items-center gap-1.5 text-gray-800 flex-shrink-0">
+                    <StarFilled style={{ color: "#F59E0B", fontSize: 13 }} aria-hidden="true" />
+                    <span>
+                      {previousWinner.period_label} Champion:{" "}
+                      <strong className="text-gray-900">{previousWinner.display_name}</strong> (
+                      {previousWinner.stars.toLocaleString()} stars)
+                    </span>
                   </div>
-                ) : (
-                  <span className="font-medium text-gray-800">
-                    Active scorers this {period === "weekly" ? "week" : "month"}:{" "}
-                    <strong className="text-gray-900">
-                      {(board?.active_scorers_count || 0).toLocaleString()}
-                    </strong>
-                  </span>
-                )}
+                ) : null}
               </div>
 
-              {previousWinner ? (
-                <div className="text-gray-800 flex items-center gap-1.5 flex-shrink-0">
-                  <StarFilled style={{ color: "#F59E0B", fontSize: 13 }} aria-hidden="true" />
-                  <span>
-                    {previousWinner.period_label} Champion:{" "}
-                    <strong className="text-gray-900">{previousWinner.display_name}</strong> (
-                    {previousWinner.stars.toLocaleString()} stars)
-                  </span>
+              {role === "student" && myStanding ? (
+                <div className="border-t border-gray-100 pt-2 text-center text-gray-800 font-medium">
+                  {myStanding.in_top_3 ? (
+                    <span className="font-semibold text-amber-900">
+                      You are in the Top 3!
+                    </span>
+                  ) : myStanding.stars === 0 ? (
+                    <span>
+                      Finish a practice or full-length test to compete for a Top 3 spot.
+                    </span>
+                  ) : (
+                    <span>
+                      {myStanding.stars_to_top_3.toLocaleString()} more star
+                      {myStanding.stars_to_top_3 === 1 ? "" : "s"} needed to reach the Top 3.
+                    </span>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -563,6 +545,100 @@ export default function TopScorerBoard({
           ) : null}
         </div>
       </div>
+      </section>
+
+      {role === "admin" ? <AdminWeeklyHistorySection /> : null}
+    </div>
+  );
+}
+
+function AdminWeeklyHistorySection() {
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [monthsData, setMonthsData] = useState(null);
+  const [activeMonthKeys, setActiveMonthKeys] = useState([]);
+
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getAdminTopScorerWeeklyHistory({ months: 6 });
+      const months = res?.data?.months || [];
+      setMonthsData(months);
+      const firstWithRows = months.find((m) => (m.rows || []).length > 0);
+      setActiveMonthKeys(
+        firstWithRows
+          ? [firstWithRows.month_key]
+          : months[0]
+          ? [months[0].month_key]
+          : []
+      );
+    } catch (err) {
+      setError(err?.response?.data?.detail || "Unable to load weekly history.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleToggle = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next && monthsData === null && !loading) {
+      loadHistory();
+    }
+  };
+
+  return (
+    <section
+      aria-label="Admin weekly history"
+      className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden"
+    >
+      <button
+        type="button"
+        onClick={handleToggle}
+        aria-expanded={expanded}
+        className="w-full flex items-center justify-between gap-3 px-4 md:px-5 py-3.5 bg-white hover:bg-gray-50 transition cursor-pointer border-0 text-left"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center flex-shrink-0">
+            <CalendarOutlined style={{ color: "#D97706", fontSize: 16 }} aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm md:text-base font-bold text-gray-900 m-0">
+              Weekly History (Last 6 Months)
+            </h3>
+            <p className="text-xs text-gray-700 m-0 mt-0.5">
+              Month-wise top 3 weekly scorers (Wednesday – Tuesday)
+            </p>
+          </div>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-gray-200 bg-gray-50 text-xs font-semibold text-gray-800 flex-shrink-0">
+          <span>{expanded ? "Hide" : "Show"}</span>
+          <DownOutlined
+            style={{
+              fontSize: 11,
+              transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
+              transition: "transform 0.2s ease",
+            }}
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+
+      {expanded ? (
+        <div className="border-t border-gray-200 p-4 md:p-5 bg-gray-50/40">
+          <WeeklyHistoryAccordionTable
+            monthsData={monthsData}
+            loading={loading}
+            error={error}
+            onRetry={loadHistory}
+            activeMonthKeys={activeMonthKeys}
+            onChangeActiveMonthKeys={setActiveMonthKeys}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

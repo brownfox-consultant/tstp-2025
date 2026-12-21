@@ -6,14 +6,17 @@ import {
   STARS_CHILD_ENTRIES,
   STARS_ME,
   STARS_ME_ENTRIES,
+  STARS_ME_TOP_SCORERS_HISTORY,
   STARS_RULES,
   STARS_STUDENTS,
   STARS_STUDENT_ADJUST,
   STARS_STUDENT_DETAIL,
   STARS_STUDENT_ENTRIES,
   STARS_TOP_SCORERS,
+  STARS_TOP_SCORERS_HISTORY,
   STARS_STUDENT_REDEMPTIONS,
   STARS_CHILD_REDEMPTIONS,
+  STARS_CHILD_TOP_SCORERS_HISTORY,
   STARS_ADMIN_REDEMPTIONS,
   STARS_ADMIN_REDEMPTION_REVIEW,
 } from "../constants/apiConstants";
@@ -103,6 +106,27 @@ export const updateStarRules = (payload) =>
 
 export const getTopScorerBoard = (params = {}) =>
   axios.get(STARS_TOP_SCORERS, {
+    params,
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getAdminTopScorerWeeklyHistory = (params = {}) =>
+  axios.get(STARS_TOP_SCORERS_HISTORY, {
+    params,
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getMyTopScorerWeeklyHistory = (params = {}) =>
+  axios.get(STARS_ME_TOP_SCORERS_HISTORY, {
+    params,
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const getParentChildTopScorerWeeklyHistory = (studentId, params = {}) =>
+  axios.get(STARS_CHILD_TOP_SCORERS_HISTORY(studentId), {
     params,
     withCredentials: true,
     headers: { ...getCsrfHeaders() },

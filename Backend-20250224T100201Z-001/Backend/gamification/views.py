@@ -26,6 +26,8 @@ from .services import (
     award_full_length,
     build_rules_summary,
     format_full_length_breakdown_label,
+    get_admin_weekly_history,
+    get_student_weekly_history,
     get_top_scorer_board,
     is_parent_of_student,
     request_redemption,
@@ -33,6 +35,99 @@ from .services import (
     summary,
     validate_and_save_rules,
 )
+
+
+def _combine_full_length_entries(raw_entries):
+    """
+    Combine Full Length score and completion bonus ledger entries sharing the same
+    test_submission_id into one display item with a bifurcated `breakdown` list,
+    while preserving chronological (newest-first) order and leaving all other entries untouched.
+    """
+    ordered_keys = []
+    fl_groups = {}
+    singles = {}
+
+    for entry in raw_entries:
+        if entry.source_type == StarLedgerEntry.FULL_LENGTH and entry.test_submission_id:
+            g_key = ("FL_SUB", entry.test_submission_id)
+            if g_key not in fl_groups:
+                fl_groups[g_key] = []
+                ordered_keys.append(g_key)
+            fl_groups[g_key].append(entry)
+        else:
+            s_key = ("ENTRY", entry.id)
+            singles[s_key] = entry
+            ordered_keys.append(s_key)
+
+    combined_items = []
+    for key in ordered_keys:
+        if key[0] == "ENTRY":
+            data = StarLedgerEntrySerializer(singles[key]).data
+            data["breakdown"] = []
+            combined_items.append(data)
+            continue
+
+        group = sorted(fl_groups[key], key=lambda e: e.id)
+        latest = group[-1]
+        data = StarLedgerEntrySerializer(latest).data
+
+        score_rows = [
+            e for e in group if not (e.idempotency_key or "").startswith("FL_BONUS:")
+        ]
+        bonus_rows = [
+            e for e in group if (e.idempotency_key or "").startswith("FL_BONUS:")
+        ]
+
+        total_stars = sum(e.stars for e in group)
+        total_before_cap = sum(
+            e.stars_before_cap if e.stars_before_cap is not None else e.stars
+            for e in group
+        )
+
+        breakdown = []
+        if score_rows:
+            score_stars = sum(e.stars for e in score_rows)
+            if score_stars != 0:
+                breakdown.append(
+                    {
+                        "component": "SCORE",
+                        "label": format_full_length_breakdown_label(
+                            score_rows[-1].rule_label, is_bonus=False
+                        ),
+                        "stars": score_stars,
+                    }
+                )
+
+        if bonus_rows:
+            bonus_stars = sum(e.stars for e in bonus_rows)
+            if bonus_stars != 0:
+                breakdown.append(
+                    {
+                        "component": "COMPLETION_BONUS",
+                        "label": format_full_length_breakdown_label(
+                            bonus_rows[-1].rule_label, is_bonus=True
+                        ),
+                        "stars": bonus_stars,
+                    }
+                )
+
+        meaningful_notes = []
+        for e in score_rows:
+            txt = (e.reason or "").strip()
+            if txt and txt not in meaningful_notes:
+                meaningful_notes.append(txt)
+
+        data["stars"] = total_stars
+        data["stars_before_cap"] = total_before_cap
+        data["score"] = latest.score
+        data["breakdown"] = breakdown
+        data["reason"] = " | ".join(meaningful_notes)
+        if breakdown:
+            data["rule_label"] = " + ".join(b["label"] for b in breakdown)
+
+        combined_items.append(data)
+
+    return combined_items
 
 
 def _paginated_entries_response(request, student):
@@ -54,11 +149,12 @@ def _paginated_entries_response(request, student):
         ):
             qs = qs.filter(source_type=source_type)
 
-    qs = qs.order_by("-created_at", "-id")
+    raw_entries = list(qs.order_by("-created_at", "-id"))
+    combined_items = _combine_full_length_entries(raw_entries)
+
     paginator = CustomPageNumberPagination()
-    page = paginator.paginate_queryset(qs, request)
-    serializer = StarLedgerEntrySerializer(page, many=True)
-    return paginator.get_paginated_response(serializer.data)
+    page = paginator.paginate_queryset(combined_items, request)
+    return paginator.get_paginated_response(page)
 
 
 def _student_courses_map(student_ids):
@@ -503,6 +599,57 @@ class TopScorerBoardView(APIView):
             period=period,
             course_id=course_id,
         )
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class AdminTopScorerWeeklyHistoryView(APIView):
+    """Admin-only last 6 months of completed Wednesday-Tuesday Top 3 history, grouped month-wise."""
+
+    permission_classes = [IsAuthenticated, IsStarsAdmin]
+
+    def get(self, request):
+        months_param = request.query_params.get("months", 6)
+        try:
+            months = int(months_param)
+        except (TypeError, ValueError):
+            months = 6
+        data = get_admin_weekly_history(months=months)
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class StudentMyTopScorerWeeklyHistoryView(APIView):
+    """Student-only last 6 months of own Top 3 weekly leaderboard placements (Wednesday-Tuesday)."""
+
+    permission_classes = [IsAuthenticated, IsStarsStudent]
+
+    def get(self, request):
+        months_param = request.query_params.get("months", 6)
+        try:
+            months = int(months_param)
+        except (TypeError, ValueError):
+            months = 6
+        data = get_student_weekly_history(request.user, months=months)
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class ParentChildTopScorerWeeklyHistoryView(APIView):
+    """Parent-only last 6 months of a linked child's Top 3 weekly leaderboard placements (Wednesday-Tuesday)."""
+
+    permission_classes = [IsAuthenticated, IsStarsParent]
+
+    def get(self, request, student_id):
+        child = get_object_or_404(User, pk=student_id, role__name__iexact="student")
+        if not is_parent_of_student(request.user, child.id):
+            return Response(
+                {"detail": "You are not authorized to view this student's leaderboard history."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        months_param = request.query_params.get("months", 6)
+        try:
+            months = int(months_param)
+        except (TypeError, ValueError):
+            months = 6
+        data = get_student_weekly_history(child, months=months)
         return Response(data, status=status.HTTP_200_OK)
 
 

@@ -172,16 +172,19 @@ export const PAYOUTS_PROOF_DOWNLOAD = (id) => `${BASE_URL}/api/payouts/${id}/pro
 // Module: Student Stars (Gamification) APIs
 export const STARS_ME = `${BASE_URL}/api/stars/me/`;
 export const STARS_ME_ENTRIES = `${BASE_URL}/api/stars/me/entries/`;
+export const STARS_ME_TOP_SCORERS_HISTORY = `${BASE_URL}/api/stars/me/top-scorers/history/`;
 export const STARS_AWARD_STATUS = `${BASE_URL}/api/stars/award-status/`;
 export const STARS_CHILDREN = `${BASE_URL}/api/stars/children/`;
 export const STARS_CHILD_DETAIL = (studentId) => `${BASE_URL}/api/stars/children/${studentId}/`;
 export const STARS_CHILD_ENTRIES = (studentId) => `${BASE_URL}/api/stars/children/${studentId}/entries/`;
+export const STARS_CHILD_TOP_SCORERS_HISTORY = (studentId) => `${BASE_URL}/api/stars/children/${studentId}/top-scorers/history/`;
 export const STARS_STUDENTS = `${BASE_URL}/api/stars/students/`;
 export const STARS_STUDENT_DETAIL = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/`;
 export const STARS_STUDENT_ENTRIES = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/entries/`;
 export const STARS_STUDENT_ADJUST = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/adjust/`;
 export const STARS_RULES = `${BASE_URL}/api/stars/rules/`;
 export const STARS_TOP_SCORERS = `${BASE_URL}/api/stars/top-scorers/`;
+export const STARS_TOP_SCORERS_HISTORY = `${BASE_URL}/api/stars/top-scorers/history/`;
 export const STARS_STUDENT_REDEMPTIONS = `${BASE_URL}/api/stars/redemptions/`;
 export const STARS_CHILD_REDEMPTIONS = (studentId) => `${BASE_URL}/api/stars/children/${studentId}/redemptions/`;
 export const STARS_ADMIN_REDEMPTIONS = `${BASE_URL}/api/stars/admin/redemptions/`;

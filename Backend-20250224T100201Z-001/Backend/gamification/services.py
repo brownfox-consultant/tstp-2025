@@ -1388,8 +1388,18 @@ def _institute_tz():
     return ZoneInfo(tz_name)
 
 
+WEEK_START_WEEKDAY = 2  # Wednesday (Monday=0 .. Sunday=6)
+
+
 def _format_day_short(dt):
     return f"{dt.strftime('%b')} {dt.day}"
+
+
+def _wed_week_start_dt(dt_local):
+    """Return Wednesday 00:00:00 of the Wednesday-Tuesday week containing dt_local."""
+    day_start = dt_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    offset = (day_start.weekday() - WEEK_START_WEEKDAY) % 7
+    return day_start - timedelta(days=offset)
 
 
 def _get_period_bounds(period, reference_dt=None):
@@ -1406,7 +1416,7 @@ def _get_period_bounds(period, reference_dt=None):
         prev_label = f"Last Month ({prev_start.strftime('%B %Y')})"
         reset_hint = "Resets on the 1st of every month"
     else:
-        curr_start = day_start - timedelta(days=day_start.weekday())
+        curr_start = _wed_week_start_dt(now_local)
         curr_end = curr_start + timedelta(days=7)
         prev_end = curr_start
         prev_start = curr_start - timedelta(days=7)
@@ -1414,7 +1424,7 @@ def _get_period_bounds(period, reference_dt=None):
         prev_end_disp = prev_end - timedelta(seconds=1)
         curr_label = f"This Week ({_format_day_short(curr_start)} – {_format_day_short(curr_end_disp)})"
         prev_label = f"Last Week ({_format_day_short(prev_start)} – {_format_day_short(prev_end_disp)})"
-        reset_hint = "Resets every Monday at 12:00 AM"
+        reset_hint = "Resets every Wednesday at 12:00 AM"
 
     return {
         "curr_start": curr_start,
@@ -1505,8 +1515,7 @@ def _student_streak_weeks_map(student_ids, reference_dt=None):
 
     tz = _institute_tz()
     now_local = timezone.localtime(reference_dt or timezone.now(), tz)
-    day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
-    curr_week_start = day_start - timedelta(days=day_start.weekday())
+    curr_week_start = _wed_week_start_dt(now_local)
     lookback_start = curr_week_start - timedelta(weeks=26)
 
     entries = (
@@ -1523,7 +1532,7 @@ def _student_streak_weeks_map(student_ids, reference_dt=None):
     week_totals = {sid: {} for sid in student_ids}
     for sid, eff_dt, stars_val in entries:
         local_dt = timezone.localtime(eff_dt, tz)
-        wk_start = (local_dt - timedelta(days=local_dt.weekday())).date()
+        wk_start = _wed_week_start_dt(local_dt).date()
         week_totals.setdefault(sid, {})
         week_totals[sid][wk_start] = week_totals[sid].get(wk_start, 0) + (stars_val or 0)
 
@@ -1728,3 +1737,200 @@ def get_top_scorer_board(viewer, period="weekly", course_id=None, reference_dt=N
         "active_scorers_count": len(rankings) if (viewer_is_staff or len(rankings) > 0) else 0,
         "viewer_role": "staff" if viewer_is_staff else ("parent" if viewer_is_parent else "student"),
     }
+
+
+def _build_weekly_history(months=6, student_id=None, reference_dt=None):
+    """
+    Compute the last `months` calendar months of completed Wednesday-Tuesday
+    Top 3 Scorer Board results in one aggregation pass.
+    Each week is uniquely assigned to the calendar month of its Wednesday start date
+    (preventing duplicate weeks across month boundaries) and strictly filters within
+    [week_start, week_end) prior to the current live week so later star awards never
+    alter finalized historical weeks.
+    When `student_id` is provided, global Top 3 ranks are computed first and then
+    filtered to keep only that student's Top 3 placements.
+    """
+    months_count = max(1, min(12, int(months or 6)))
+    tz = _institute_tz()
+    now_local = timezone.localtime(reference_dt or timezone.now(), tz)
+    curr_week_start = _wed_week_start_dt(now_local)
+
+    # Generate last `months_count` calendar months newest -> oldest
+    month_buckets = []
+    cursor_month = now_local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    for _ in range(months_count):
+        month_buckets.append((cursor_month.year, cursor_month.month, cursor_month))
+        cursor_month = (cursor_month - timedelta(days=1)).replace(day=1)
+
+    allowed_months = {(y, m) for y, m, _ in month_buckets}
+    oldest_month_start = month_buckets[-1][2]
+    query_end = curr_week_start
+
+    # Enumerate every Wednesday in [oldest_month_start, curr_week_start)
+    wed_offset = (WEEK_START_WEEKDAY - oldest_month_start.weekday()) % 7
+    first_wed = oldest_month_start + timedelta(days=wed_offset)
+    query_start = first_wed
+
+    if query_start >= query_end:
+        return {
+            "months": [
+                {
+                    "month_key": f"{y:04d}-{m:02d}",
+                    "month_label": dt.strftime("%B %Y"),
+                    "rows": [],
+                }
+                for y, m, dt in month_buckets
+            ],
+            "week_schedule": "Wednesday – Tuesday",
+        }
+
+    entries = (
+        StarLedgerEntry.objects.filter(
+            entry_type__in=[StarLedgerEntry.EARN, StarLedgerEntry.ADJUSTMENT],
+            source_type__in=[StarLedgerEntry.FULL_LENGTH, StarLedgerEntry.PRACTICE],
+            student__is_active=True,
+            student__role__name__iexact="student",
+        )
+        .annotate(effective_at=Coalesce("period_anchor_at", "created_at"))
+        .filter(effective_at__gte=query_start, effective_at__lt=query_end)
+        .values_list(
+            "student_id",
+            "effective_at",
+            "stars",
+            "entry_type",
+            "source_type",
+            "test_submission_id",
+            "practice_test_id",
+        )
+    )
+
+    # Aggregate in memory by (wk_start_date, student_id)
+    weekly_agg = {}
+    for sid, eff_dt, stars_val, e_type, src_type, sub_id, pt_id in entries:
+        local_dt = timezone.localtime(eff_dt, tz)
+        wk_start_date = _wed_week_start_dt(local_dt).date()
+        if (wk_start_date.year, wk_start_date.month) not in allowed_months:
+            continue
+
+        stu_map = weekly_agg.setdefault(wk_start_date, {})
+        rec = stu_map.get(sid)
+        if rec is None:
+            rec = {
+                "student_id": sid,
+                "period_stars": 0,
+                "fl_subs": set(),
+                "pt_ids": set(),
+                "unlinked_tests": 0,
+                "achieved_at": eff_dt,
+            }
+            stu_map[sid] = rec
+
+        rec["period_stars"] += stars_val or 0
+        if src_type == StarLedgerEntry.FULL_LENGTH and sub_id:
+            rec["fl_subs"].add(sub_id)
+        elif src_type == StarLedgerEntry.PRACTICE and pt_id:
+            rec["pt_ids"].add(pt_id)
+        elif e_type == StarLedgerEntry.EARN and (stars_val or 0) > 0:
+            rec["unlinked_tests"] += 1
+        if eff_dt > rec["achieved_at"]:
+            rec["achieved_at"] = eff_dt
+
+    # Compute global top 3 per completed week first, then filter if scoped to one student
+    week_top3_map = {}
+    needed_user_ids = set()
+    for wk_start_date, stu_map in weekly_agg.items():
+        positive = [
+            {
+                "student_id": r["student_id"],
+                "period_stars": r["period_stars"],
+                "tests_count": len(r["fl_subs"]) + len(r["pt_ids"]) + r["unlinked_tests"],
+                "achieved_at": r["achieved_at"],
+            }
+            for r in stu_map.values()
+            if r["period_stars"] > 0
+        ]
+        if not positive:
+            continue
+        positive.sort(
+            key=lambda r: (
+                -r["period_stars"],
+                -r["tests_count"],
+                r["achieved_at"],
+                r["student_id"],
+            )
+        )
+        top_slice = [
+            (rank_idx, item)
+            for rank_idx, item in enumerate(positive[:3], start=1)
+            if student_id is None or item["student_id"] == student_id
+        ]
+        if not top_slice:
+            continue
+        week_top3_map[wk_start_date] = top_slice
+        for _, r in top_slice:
+            needed_user_ids.add(r["student_id"])
+
+    users_map = {
+        u.id: u
+        for u in User.objects.filter(id__in=needed_user_ids, is_active=True)
+    }
+
+    # Build month -> week -> top 3 rows (newest month first, newest week first)
+    weeks_by_month = {(y, m): [] for y, m, _ in month_buckets}
+    for wk_start_date in sorted(week_top3_map.keys(), reverse=True):
+        ym = (wk_start_date.year, wk_start_date.month)
+        if ym in weeks_by_month:
+            weeks_by_month[ym].append(wk_start_date)
+
+    months_payload = []
+    for y, m, m_dt in month_buckets:
+        flat_rows = []
+        for wk_start_date in weeks_by_month[(y, m)]:
+            wk_end_date = wk_start_date + timedelta(days=6)
+            if wk_start_date.year != wk_end_date.year:
+                wk_label = (
+                    f"{_format_day_short(wk_start_date)}, {wk_start_date.year} – "
+                    f"{_format_day_short(wk_end_date)}, {wk_end_date.year}"
+                )
+            else:
+                wk_label = f"{_format_day_short(wk_start_date)} – {_format_day_short(wk_end_date)}"
+
+            for rank_idx, item in week_top3_map[wk_start_date]:
+                sid = item["student_id"]
+                stu = users_map.get(sid)
+                flat_rows.append(
+                    {
+                        "row_key": f"{wk_start_date.isoformat()}-{rank_idx}-{sid}",
+                        "week_start": wk_start_date.isoformat(),
+                        "week_end": wk_end_date.isoformat(),
+                        "week_label": wk_label,
+                        "rank": rank_idx,
+                        "student_id": sid,
+                        "student_name": _format_board_display_name(stu) if stu else f"Student #{sid}",
+                        "tests_count": item["tests_count"],
+                        "stars_earned": item["period_stars"],
+                    }
+                )
+
+        months_payload.append(
+            {
+                "month_key": f"{y:04d}-{m:02d}",
+                "month_label": m_dt.strftime("%B %Y"),
+                "rows": flat_rows,
+            }
+        )
+
+    return {
+        "months": months_payload,
+        "week_schedule": "Wednesday – Tuesday",
+    }
+
+
+def get_admin_weekly_history(months=6, reference_dt=None):
+    return _build_weekly_history(months=months, student_id=None, reference_dt=reference_dt)
+
+
+def get_student_weekly_history(student, months=6, reference_dt=None):
+    if not student:
+        return _build_weekly_history(months=months, student_id=-1, reference_dt=reference_dt)
+    return _build_weekly_history(months=months, student_id=student.id, reference_dt=reference_dt)

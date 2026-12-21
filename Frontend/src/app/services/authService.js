@@ -1103,6 +1103,17 @@ export const getPracticeTests = (params) => {
     .catch(handleAPIError);
 };
 
+export const getPracticeInactivityStatus = () => {
+  return axios
+    .get(`${PRACTICE_BASE_URL}inactivity-status/`, {
+      withCredentials: true,
+      headers: {
+        "ngrok-skip-browser-warning": "69420",
+      },
+    })
+    .catch(handleAPIError);
+};
+
 export const startPractice = (payload) => {
   return axios
     .post(`${PRACTICE_BASE_URL}start-practice/`, payload, {

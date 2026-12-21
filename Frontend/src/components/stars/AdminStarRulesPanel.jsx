@@ -102,6 +102,7 @@ export default function AdminStarRulesPanel() {
   const [error, setError] = useState(null);
 
   const [maxStars, setMaxStars] = useState(5000);
+  const [fullLengthCompletionBonus, setFullLengthCompletionBonus] = useState(100);
   const [practiceMinQuestions, setPracticeMinQuestions] = useState(10);
   const [excludedCourseIds, setExcludedCourseIds] = useState([]);
   const [allCourses, setAllCourses] = useState([]);
@@ -137,6 +138,7 @@ export default function AdminStarRulesPanel() {
       const res = await getStarRules();
       const d = res.data || {};
       setMaxStars(d.max_stars ?? 5000);
+      setFullLengthCompletionBonus(d.full_length_completion_bonus ?? 100);
       setPracticeMinQuestions(d.practice_min_questions ?? 10);
       setExcludedCourseIds(d.excluded_course_ids || []);
       setAllCourses(d.all_courses || []);
@@ -404,11 +406,23 @@ export default function AdminStarRulesPanel() {
       <div className="bg-white rounded-xl border border-gray-200 p-4 md:p-5 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-gray-900 m-0">
-              Full length score ranges
+            <h3 className="text-base font-semibold text-gray-900 m-0 inline-flex items-center gap-1.5">
+              <span>Full length score ranges</span>
+              <Tooltip
+                overlayStyle={{ maxWidth: 310 }}
+                title={`In addition to score-tier stars, students earn +${fullLengthCompletionBonus} completion bonus stars once per completed Full Length Test across all categories (excluding mid-exam exits).`}
+              >
+                <InfoCircleOutlined
+                  className="text-sm text-gray-500 cursor-default"
+                  aria-label="Full length completion bonus info"
+                />
+              </Tooltip>
             </h3>
             <p className="text-xs text-gray-700 mt-0.5 mb-0">
               Each category range must start at 0, stay contiguous with no gaps or overlaps, and stay within its maximum score.
+            </p>
+            <p className="text-xs font-medium text-amber-900 mt-1 mb-0">
+              Completion bonus: +{fullLengthCompletionBonus} stars awarded once per completed Full Length Test (all categories, excluding mid-exam exits).
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

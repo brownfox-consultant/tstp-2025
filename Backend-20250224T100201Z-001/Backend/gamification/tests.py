@@ -29,6 +29,8 @@ from gamification.services import (
     award_practice,
     balance,
     classify_full_length_test,
+    get_admin_weekly_history,
+    get_student_weekly_history,
     get_top_scorer_board,
     request_redemption,
     review_redemption,
@@ -1623,8 +1625,8 @@ def test_top_scorer_board_weekly_monthly_reset_and_previous_winner(stars_env):
         email="top_s4@example.com", phone_number="+919000000202", name="Student Four", role=role_student
     )
 
-    ref_wed = datetime(2026, 12, 16, 14, 0, 0, tzinfo=tz)  # Wednesday Dec 16, 2026 IST (Week: Dec 14-20)
-    last_wk = datetime(2026, 12, 10, 12, 0, 0, tzinfo=tz)  # Thursday Dec 10, 2026 IST (Last Week)
+    ref_wed = datetime(2026, 12, 16, 14, 0, 0, tzinfo=tz)  # Wednesday Dec 16, 2026 IST (Week: Dec 16-22)
+    last_wk = datetime(2026, 12, 10, 12, 0, 0, tzinfo=tz)  # Thursday Dec 10, 2026 IST (Last Week: Dec 9-15)
     last_month = datetime(2026, 11, 20, 12, 0, 0, tzinfo=tz)  # Nov 2026
 
     # Last week winner: s4 with 600 stars
@@ -1678,8 +1680,10 @@ def test_top_scorer_board_weekly_monthly_reset_and_previous_winner(stars_env):
     )
     StarLedgerEntry.objects.filter(pk=e_dec.pk).update(created_at=dec_early)
 
-    # Weekly board for s4 (#4)
+    # Weekly board for s4 (#4) uses Wednesday-Tuesday bounds
     w_board = get_top_scorer_board(s4, period="weekly", reference_dt=ref_wed)
+    assert "Dec 16" in w_board["period_label"] and "Dec 22" in w_board["period_label"]
+    assert "Wednesday" in w_board["reset_hint"]
     assert [row["student_id"] for row in w_board["top_3"]] == [s2.id, s1.id, s3.id]
     assert [row["stars"] for row in w_board["top_3"]] == [450, 300, 200]
     assert w_board["previous_winner"]["display_name"] == "Student Four"
@@ -1689,6 +1693,11 @@ def test_top_scorer_board_weekly_monthly_reset_and_previous_winner(stars_env):
     assert w_board["my_standing"]["in_top_3"] is False
     assert w_board["my_standing"]["stars_to_top_3"] == 101
 
+    # Tuesday Dec 22, 2026 23:30 IST is STILL in the Dec 16 - Dec 22 week (no premature Monday reset!)
+    tue_night = datetime(2026, 12, 22, 23, 30, 0, tzinfo=tz)
+    tue_board = get_top_scorer_board(s1, period="weekly", reference_dt=tue_night)
+    assert [row["student_id"] for row in tue_board["top_3"]] == [s2.id, s1.id, s3.id]
+
     # Monthly board: Dec totals -> s1=800, s2=450, s4=700 (600+100), s3=200 => Top 3: s1, s4, s2
     m_board = get_top_scorer_board(s1, period="monthly", reference_dt=ref_wed)
     assert [row["student_id"] for row in m_board["top_3"]] == [s1.id, s4.id, s2.id]
@@ -1697,9 +1706,9 @@ def test_top_scorer_board_weekly_monthly_reset_and_previous_winner(stars_env):
     assert m_board["previous_winner"]["display_name"] == "Other Student"
     assert m_board["previous_winner"]["stars"] == 700
 
-    # Automatic weekly reset on next Monday (Dec 21, 2026 IST): current Top 3 is empty!
-    next_mon = datetime(2026, 12, 21, 9, 0, 0, tzinfo=tz)
-    reset_board = get_top_scorer_board(s1, period="weekly", reference_dt=next_mon)
+    # Automatic weekly reset on next Wednesday (Dec 23, 2026 IST): current Top 3 is empty!
+    next_wed = datetime(2026, 12, 23, 9, 0, 0, tzinfo=tz)
+    reset_board = get_top_scorer_board(s1, period="weekly", reference_dt=next_wed)
     assert reset_board["top_3"] == []
     assert reset_board["my_standing"]["rank"] is None
     assert reset_board["my_standing"]["stars"] == 0
@@ -1714,8 +1723,8 @@ def test_top_scorer_board_tie_breaking_inactive_and_redeem_exclusion(stars_env):
 
     tz = ZoneInfo("Asia/Kolkata")
     ref_dt = datetime(2026, 12, 16, 15, 0, 0, tzinfo=tz)
-    earlier = datetime(2026, 12, 15, 10, 0, 0, tzinfo=tz)
-    later = datetime(2026, 12, 16, 10, 0, 0, tzinfo=tz)
+    earlier = datetime(2026, 12, 16, 10, 0, 0, tzinfo=tz)
+    later = datetime(2026, 12, 16, 14, 0, 0, tzinfo=tz)
 
     s1 = stars_env["student"]
     s2 = stars_env["other_student"]
@@ -1927,3 +1936,317 @@ def test_instant_student_redemption_and_disabled_manual_adjust(stars_env):
     # Faculty cannot redeem on behalf of student
     client.force_authenticate(user=faculty)
     assert client.post("/api/stars/redemptions/", {}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_admin_weekly_history_wednesday_tuesday_and_6_month_accuracy(stars_env):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Kolkata")
+    ref_sat = datetime(2026, 12, 19, 12, 0, 0, tzinfo=tz)  # Active week: Wed Dec 16 - Tue Dec 22
+
+    s1 = stars_env["student"]
+    s2 = stars_env["other_student"]
+    s3 = User.objects.create_user(
+        email="hist_s3@example.com", phone_number="+919000000301", name="History Three", role=s1.role
+    )
+    s4 = User.objects.create_user(
+        email="hist_s4@example.com", phone_number="+919000000302", name="History Four", role=s1.role
+    )
+
+    def _seed_entry(stu, pts, dt_val, key):
+        e = StarLedgerEntry.objects.create(
+            student=stu,
+            entry_type=StarLedgerEntry.EARN,
+            source_type=StarLedgerEntry.FULL_LENGTH,
+            stars=pts,
+            rule_label="History Seed",
+            idempotency_key=key,
+        )
+        StarLedgerEntry.objects.filter(pk=e.pk).update(created_at=dt_val)
+        return e
+
+    # Completed week in Dec: Dec 9 - Dec 15 (Wed..Tue) -> Top 3 should be s1(500), s2(400), s3(300); s4(100) excluded
+    _seed_entry(s1, 500, datetime(2026, 12, 9, 10, 0, tzinfo=tz), "HIST_DEC9_S1")
+    _seed_entry(s2, 400, datetime(2026, 12, 12, 10, 0, tzinfo=tz), "HIST_DEC9_S2")
+    _seed_entry(s3, 300, datetime(2026, 12, 15, 22, 0, tzinfo=tz), "HIST_DEC9_S3")
+    _seed_entry(s4, 100, datetime(2026, 12, 15, 23, 0, tzinfo=tz), "HIST_DEC9_S4")
+
+    # Cross-month week: Wed Nov 25 - Tue Dec 1 -> must appear ONCE under November 2026 only!
+    _seed_entry(s2, 450, datetime(2026, 11, 25, 11, 0, tzinfo=tz), "HIST_NOV25_S2")
+    _seed_entry(s1, 250, datetime(2026, 12, 1, 20, 0, tzinfo=tz), "HIST_NOV25_S1")
+
+    # July 2026 (within 6-month window Jul..Dec)
+    _seed_entry(s3, 350, datetime(2026, 7, 15, 12, 0, tzinfo=tz), "HIST_JUL_S3")
+
+    # June 2026 (7th month back -> outside 6-month window)
+    _seed_entry(s1, 900, datetime(2026, 6, 17, 12, 0, tzinfo=tz), "HIST_JUN_S1")
+
+    # Active current week (Dec 19 inside Dec 16 - Dec 22) -> must NOT alter closed weeks
+    _seed_entry(s4, 999, ref_sat, "HIST_CURR_S4")
+
+    history = get_admin_weekly_history(months=6, reference_dt=ref_sat)
+    months = history["months"]
+    assert [m["month_key"] for m in months] == [
+        "2026-12",
+        "2026-11",
+        "2026-10",
+        "2026-09",
+        "2026-08",
+        "2026-07",
+    ]
+
+    dec_rows = months[0]["rows"]
+    assert len(dec_rows) == 3
+    assert all(r["week_start"] == "2026-12-09" for r in dec_rows)
+    assert [(r["rank"], r["student_id"], r["stars_earned"]) for r in dec_rows] == [
+        (1, s1.id, 500),
+        (2, s2.id, 400),
+        (3, s3.id, 300),
+    ]
+
+    nov_rows = months[1]["rows"]
+    assert len(nov_rows) == 2
+    assert all(r["week_start"] == "2026-11-25" and r["week_end"] == "2026-12-01" for r in nov_rows)
+    assert [(r["rank"], r["student_id"], r["stars_earned"]) for r in nov_rows] == [
+        (1, s2.id, 450),
+        (2, s1.id, 250),
+    ]
+
+    jul_rows = months[5]["rows"]
+    assert len(jul_rows) == 1
+    assert jul_rows[0]["student_id"] == s3.id
+
+    # Verify later stars earned in the future (e.g., Dec 24) still leave Dec 9 & Nov 25 unchanged
+    _seed_entry(s3, 800, datetime(2026, 12, 24, 10, 0, tzinfo=tz), "HIST_FUT_S3")
+    history_after = get_admin_weekly_history(months=6, reference_dt=ref_sat)
+    assert history_after["months"][0]["rows"] == dec_rows
+    assert history_after["months"][1]["rows"] == nov_rows
+
+    # API permissions: Admin succeeds (200), Student/Parent/Faculty/Mentor/CD get 403
+    client = APIClient()
+    client.force_authenticate(user=stars_env["admin"])
+    r_adm = client.get("/api/stars/top-scorers/history/?months=6")
+    assert r_adm.status_code == 200
+    assert len(r_adm.data["months"]) == 6
+
+    for non_admin in (s1, stars_env["parent"], stars_env["faculty"], stars_env["mentor"], stars_env["cd"]):
+        client.force_authenticate(user=non_admin)
+        assert client.get("/api/stars/top-scorers/history/?months=6").status_code == 403
+
+
+@pytest.mark.django_db
+def test_student_and_parent_weekly_history_scoping_and_permissions(stars_env):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Kolkata")
+    ref_sat = datetime(2026, 12, 19, 12, 0, 0, tzinfo=tz)
+
+    s1 = stars_env["student"]
+    s2 = stars_env["other_student"]
+    s3 = User.objects.create_user(
+        email="sp_hist_s3@example.com", phone_number="+919000000311", name="SP Three", role=s1.role
+    )
+    s4 = User.objects.create_user(
+        email="sp_hist_s4@example.com", phone_number="+919000000312", name="SP Four", role=s1.role
+    )
+
+    def _seed(stu, pts, dt_val, key):
+        e = StarLedgerEntry.objects.create(
+            student=stu,
+            entry_type=StarLedgerEntry.EARN,
+            source_type=StarLedgerEntry.FULL_LENGTH,
+            stars=pts,
+            rule_label="SP History Seed",
+            idempotency_key=key,
+        )
+        StarLedgerEntry.objects.filter(pk=e.pk).update(created_at=dt_val)
+
+    # Week Dec 9 - Dec 15: s1 is Rank 2 (400), s2 is Rank 1 (600), s3 is Rank 3 (300)
+    _seed(s2, 600, datetime(2026, 12, 10, 10, 0, tzinfo=tz), "SP_W1_S2")
+    _seed(s1, 400, datetime(2026, 12, 11, 10, 0, tzinfo=tz), "SP_W1_S1")
+    _seed(s3, 300, datetime(2026, 12, 12, 10, 0, tzinfo=tz), "SP_W1_S3")
+
+    # Week Dec 2 - Dec 8: s1 finishes 4th (100 stars) behind s2, s3, s4 -> must NOT appear in s1's Top 3 history!
+    _seed(s2, 500, datetime(2026, 12, 3, 10, 0, tzinfo=tz), "SP_W2_S2")
+    _seed(s3, 400, datetime(2026, 12, 4, 10, 0, tzinfo=tz), "SP_W2_S3")
+    _seed(s4, 300, datetime(2026, 12, 5, 10, 0, tzinfo=tz), "SP_W2_S4")
+    _seed(s1, 100, datetime(2026, 12, 6, 10, 0, tzinfo=tz), "SP_W2_S1")
+
+    # Week Nov 18 - Nov 24: s1 is Rank 1 (550)
+    _seed(s1, 550, datetime(2026, 11, 20, 10, 0, tzinfo=tz), "SP_W3_S1")
+    _seed(s2, 300, datetime(2026, 11, 21, 10, 0, tzinfo=tz), "SP_W3_S2")
+
+    s1_hist = get_student_weekly_history(s1, months=6, reference_dt=ref_sat)
+    dec_rows = s1_hist["months"][0]["rows"]
+    nov_rows = s1_hist["months"][1]["rows"]
+
+    # s1 sees ONLY their own Rank 2 in Dec 9-15 (not peers, and not Dec 2-8 where they were 4th)
+    assert len(dec_rows) == 1
+    assert dec_rows[0]["week_start"] == "2026-12-09"
+    assert dec_rows[0]["rank"] == 2
+    assert dec_rows[0]["student_id"] == s1.id
+    assert dec_rows[0]["stars_earned"] == 400
+
+    # s1 sees ONLY their own Rank 1 in Nov 18-24
+    assert len(nov_rows) == 1
+    assert nov_rows[0]["week_start"] == "2026-11-18"
+    assert nov_rows[0]["rank"] == 1
+    assert nov_rows[0]["student_id"] == s1.id
+
+    client = APIClient()
+
+    # Student endpoint: only s1's rows returned; non-students get 403
+    client.force_authenticate(user=s1)
+    r_stu = client.get("/api/stars/me/top-scorers/history/?months=6")
+    assert r_stu.status_code == 200
+    all_returned_sids = {
+        row["student_id"]
+        for m in r_stu.data["months"]
+        for row in m["rows"]
+    }
+    assert all_returned_sids.issubset({s1.id})
+
+    for non_stu in (stars_env["parent"], stars_env["faculty"], stars_env["admin"], stars_env["mentor"]):
+        client.force_authenticate(user=non_stu)
+        assert client.get("/api/stars/me/top-scorers/history/?months=6").status_code == 403
+
+    # Parent endpoint: allowed for linked child s1, 403 for unlinked s2, 403 for non-parents
+    client.force_authenticate(user=stars_env["parent"])
+    r_par = client.get(f"/api/stars/children/{s1.id}/top-scorers/history/?months=6")
+    assert r_par.status_code == 200
+    assert r_par.data["months"] == r_stu.data["months"]
+    assert client.get(f"/api/stars/children/{s2.id}/top-scorers/history/?months=6").status_code == 403
+
+    for non_par in (s1, stars_env["faculty"], stars_env["admin"], stars_env["cd"]):
+        client.force_authenticate(user=non_par)
+        assert client.get(f"/api/stars/children/{s1.id}/top-scorers/history/?months=6").status_code == 403
+
+
+@pytest.mark.django_db
+def test_full_length_entries_combined_and_bifurcated_across_all_roles(stars_env):
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 550}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    test = _create_fl_test(stars_env, name="Combined Entries Test")
+    sub = _create_completed_fl_submission(
+        stars_env, test, eng_s1=1, eng_s2=0, math_s1=1, math_s2=1
+    )  # 550 + 740 = 1290 (300 tier) + 100 completion bonus = 400 total
+    award_full_length(sub.id)
+
+    client = APIClient()
+    endpoints = [
+        (stars_env["student"], "/api/stars/me/entries/"),
+        (stars_env["parent"], f"/api/stars/children/{stars_env['student'].id}/entries/"),
+        (stars_env["faculty"], f"/api/stars/students/{stars_env['student'].id}/entries/"),
+        (stars_env["admin"], f"/api/stars/students/{stars_env['student'].id}/entries/"),
+    ]
+    for user, url in endpoints:
+        client.force_authenticate(user=user)
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert resp.data["count"] == 1
+        row = resp.data["results"][0]
+        assert row["test_name"] == "Combined Entries Test"
+        assert row["stars"] == 400
+        assert len(row["breakdown"]) == 2
+        assert row["breakdown"][0]["component"] == "SCORE"
+        assert row["breakdown"][0]["stars"] == 300
+        assert row["breakdown"][1]["component"] == "COMPLETION_BONUS"
+        assert row["breakdown"][1]["stars"] == 100
+
+
+@pytest.mark.django_db
+def test_weekly_history_tests_count_accuracy(stars_env):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Kolkata")
+    ref_sat = datetime(2026, 12, 19, 12, 0, 0, tzinfo=tz)  # Active week: Dec 16 - Dec 22
+
+    s1 = stars_env["student"]
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=2, section2_correct=2, defaults={"total_score": 800}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="English", section1_correct=1, section2_correct=0, defaults={"total_score": 550}
+    )
+    CombinedScore.objects.update_or_create(
+        subject_name="Math", section1_correct=1, section2_correct=1, defaults={"total_score": 740}
+    )
+
+    test = _create_fl_test(stars_env, name="History Count FL")
+    sub = _create_completed_fl_submission(
+        stars_env, test, eng_s1=1, eng_s2=0, math_s1=1, math_s2=1
+    )
+    award_full_length(sub.id)  # Creates 2 EARN entries (score + completion bonus) sharing sub.id
+
+    pt = PracticeTest.objects.create(
+        student=s1, course_subject=stars_env["sat_eng"], question_mode="UNANSWERED"
+    )
+    ptr = PracticeTestResult.objects.create(
+        practice_test=pt, correct_answer_count=10, incorrect_answer_count=0, status="COMPLETED"
+    )
+    for idx, q in enumerate(stars_env["eng_pt_qs"][:10]):
+        PracticeQuestionAnswer.objects.create(
+            practice_test_result=ptr,
+            question=q,
+            order=idx,
+            is_correct=True,
+            is_skipped=False,
+            time_taken=5,
+            times_visited=1,
+            first_time_taken=5,
+            is_marked_for_review=False,
+        )
+    award_practice(pt.id)
+
+    completed_week_dt = datetime(2026, 12, 11, 14, 0, 0, tzinfo=tz)
+    StarLedgerEntry.objects.filter(student=s1).update(
+        created_at=completed_week_dt,
+        period_anchor_at=completed_week_dt,
+    )
+
+    # Also test unlinked historical entry in Dec 2 - Dec 8
+    s2 = stars_env["other_student"]
+    e_unlinked = StarLedgerEntry.objects.create(
+        student=s2,
+        entry_type=StarLedgerEntry.EARN,
+        source_type=StarLedgerEntry.FULL_LENGTH,
+        stars=400,
+        rule_label="Historical Seed",
+        idempotency_key="HIST_COUNT_UNLINKED",
+    )
+    StarLedgerEntry.objects.filter(pk=e_unlinked.pk).update(
+        created_at=datetime(2026, 12, 5, 10, 0, 0, tzinfo=tz)
+    )
+
+    admin_hist = get_admin_weekly_history(months=6, reference_dt=ref_sat)
+    dec_rows = admin_hist["months"][0]["rows"]
+    w1_s1 = next(r for r in dec_rows if r["week_start"] == "2026-12-09" and r["student_id"] == s1.id)
+    assert w1_s1["stars_earned"] == 415  # 300 FL + 100 bonus + 15 practice
+    assert w1_s1["tests_count"] == 2     # 1 unique FL submission (not 2!) + 1 practice test
+
+    w2_s2 = next(r for r in dec_rows if r["week_start"] == "2026-12-02" and r["student_id"] == s2.id)
+    assert w2_s2["tests_count"] == 1
+
+    stu_hist = get_student_weekly_history(s1, months=6, reference_dt=ref_sat)
+    stu_dec = stu_hist["months"][0]["rows"]
+    assert len(stu_dec) == 1
+    assert stu_dec[0]["tests_count"] == 2
+

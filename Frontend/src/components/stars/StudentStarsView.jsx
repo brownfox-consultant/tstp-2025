@@ -25,6 +25,7 @@ import {
 import dayjs from "dayjs";
 import { requestStarRedemption } from "@/app/services/starsService";
 import TopScorerBoard from "./TopScorerBoard";
+import WeeklyHistoryAccordionTable from "./WeeklyHistoryAccordionTable";
 
 const SOURCE_TABS = [
   { key: "ALL", label: "All" },
@@ -56,6 +57,7 @@ export default function StudentStarsView({
   summaryData,
   fetchEntriesFn,
   fetchRedemptionsFn = null,
+  fetchLeaderboardHistoryFn = null,
   canRequestRedeem = false,
   showTopScorerBoard = false,
   boardRole = "student",
@@ -84,6 +86,10 @@ export default function StudentStarsView({
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
   const [totalEntries, setTotalEntries] = useState(0);
+  const [leaderboardMonths, setLeaderboardMonths] = useState(null);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState(null);
+  const [leaderboardActiveMonths, setLeaderboardActiveMonths] = useState([]);
 
   useEffect(() => {
     setMounted(true);
@@ -127,7 +133,7 @@ export default function StudentStarsView({
 
   const loadEntries = useCallback(
     async (tabKey = activeTab, pageNum = page) => {
-      if (!fetchEntriesFn) return;
+      if (!fetchEntriesFn || tabKey === "LEADERBOARD_HISTORY") return;
       setEntriesLoading(true);
       setEntriesError(null);
       try {
@@ -151,10 +157,61 @@ export default function StudentStarsView({
   );
 
   useEffect(() => {
-    if (summaryData?.student_id) {
+    if (summaryData?.student_id && activeTab !== "LEADERBOARD_HISTORY") {
       loadEntries(activeTab, page);
     }
   }, [summaryData?.student_id, summaryData?.balance, activeTab, page, loadEntries]);
+
+  const loadLeaderboardHistory = useCallback(async () => {
+    if (!fetchLeaderboardHistoryFn || !summaryData?.student_id) return;
+    setLeaderboardLoading(true);
+    setLeaderboardError(null);
+    try {
+      const res = await fetchLeaderboardHistoryFn({ months: 6 });
+      const months = res?.data?.months || [];
+      setLeaderboardMonths(months);
+      const firstWithRows = months.find((m) => (m.rows || []).length > 0);
+      setLeaderboardActiveMonths(
+        firstWithRows
+          ? [firstWithRows.month_key]
+          : months[0]
+          ? [months[0].month_key]
+          : []
+      );
+    } catch (err) {
+      setLeaderboardError(
+        err?.response?.data?.detail || "Unable to load leaderboard achievement history."
+      );
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }, [fetchLeaderboardHistoryFn, summaryData?.student_id]);
+
+  // Reset cached history when switching student (e.g. Parent switching linked children)
+  useEffect(() => {
+    setLeaderboardMonths(null);
+    setLeaderboardError(null);
+    setLeaderboardActiveMonths([]);
+  }, [summaryData?.student_id]);
+
+  useEffect(() => {
+    if (
+      activeTab === "LEADERBOARD_HISTORY" &&
+      summaryData?.student_id &&
+      fetchLeaderboardHistoryFn &&
+      leaderboardMonths === null &&
+      !leaderboardLoading
+    ) {
+      loadLeaderboardHistory();
+    }
+  }, [
+    activeTab,
+    summaryData?.student_id,
+    fetchLeaderboardHistoryFn,
+    leaderboardMonths,
+    leaderboardLoading,
+    loadLeaderboardHistory,
+  ]);
 
   const loadRedemptions = useCallback(async () => {
     if (!fetchRedemptionsFn || !summaryData?.student_id) return;
@@ -637,18 +694,33 @@ export default function StudentStarsView({
                 Recent achievements
               </div>
               <div className="flex flex-wrap gap-2">
-                {recentAchievements.map((item) => (
-                  <div
-                    key={`recent-${item.id}`}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-gray-900"
-                  >
-                    <StarFilled style={{ color: "#F59E0B" }} aria-hidden="true" />
-                    <span className="font-semibold">
-                      {item.stars > 0 ? `+${item.stars}` : item.stars}
-                    </span>
-                    <span className="truncate max-w-[180px]">{item.test_name}</span>
-                  </div>
-                ))}
+                {recentAchievements.map((item) => {
+                  const flParts = Array.isArray(item.breakdown) ? item.breakdown : [];
+                  const scorePart = flParts.find((b) => b.component === "SCORE");
+                  const bonusPart = flParts.find((b) => b.component === "COMPLETION_BONUS");
+                  const hasSplit = Boolean(scorePart && bonusPart);
+
+                  return (
+                    <div
+                      key={`recent-${item.id}`}
+                      className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-gray-900"
+                    >
+                      <StarFilled style={{ color: "#F59E0B" }} aria-hidden="true" />
+                      <span className="font-semibold">
+                        {item.stars > 0 ? `+${item.stars}` : item.stars}
+                      </span>
+                      <span className="truncate max-w-[180px] font-medium">
+                        {item.test_name}
+                      </span>
+                      {hasSplit ? (
+                        <span className="text-[11px] font-medium text-amber-950 bg-white/80 border border-amber-200 px-1.5 py-0.5 rounded">
+                          {scorePart.stars > 0 ? `+${scorePart.stars}` : scorePart.stars} score +{" "}
+                          {bonusPart.stars > 0 ? `+${bonusPart.stars}` : bonusPart.stars} bonus
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ) : null}
@@ -659,8 +731,20 @@ export default function StudentStarsView({
               <h2 className="text-base font-semibold text-gray-900 m-0">
                 Test achievements & history
               </h2>
-              <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1" role="tablist">
-                {SOURCE_TABS.map((t) => {
+              <div
+                className="inline-flex flex-wrap rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1"
+                role="tablist"
+              >
+                {(fetchLeaderboardHistoryFn
+                  ? [
+                      ...SOURCE_TABS,
+                      {
+                        key: "LEADERBOARD_HISTORY",
+                        label: "Leaderboard Achievement History",
+                      },
+                    ]
+                  : SOURCE_TABS
+                ).map((t) => {
                   const selected = activeTab === t.key;
                   return (
                     <button
@@ -685,7 +769,26 @@ export default function StudentStarsView({
               </div>
             </div>
 
-            {entriesError ? (
+            {activeTab === "LEADERBOARD_HISTORY" && fetchLeaderboardHistoryFn ? (
+              <div className="space-y-3">
+                <div className="text-xs text-gray-700">
+                  Last 6 months of Top 3 weekly leaderboard placements (Wednesday – Tuesday).
+                </div>
+                <WeeklyHistoryAccordionTable
+                  monthsData={leaderboardMonths}
+                  loading={leaderboardLoading}
+                  error={leaderboardError}
+                  onRetry={loadLeaderboardHistory}
+                  activeMonthKeys={leaderboardActiveMonths}
+                  onChangeActiveMonthKeys={setLeaderboardActiveMonths}
+                  hideStudentName={boardRole === "student"}
+                  emptyMonthLabel="No Top 3 placements"
+                  emptyMonthMessage={(monthLabel) =>
+                    `No Top 3 weekly leaderboard achievements in ${monthLabel}.`
+                  }
+                />
+              </div>
+            ) : entriesError ? (
               <Alert type="error" showIcon message={entriesError} />
             ) : entriesLoading ? (
               <Skeleton active paragraph={{ rows: 4 }} />
@@ -760,10 +863,29 @@ export default function StudentStarsView({
                               <strong className="text-gray-900">{entry.correct_count}</strong>
                             </span>
                           ) : null}
-                          <span className="text-gray-900 font-medium">
-                            {formatLedgerRuleLabel(entry)}
-                          </span>
+                          {!Array.isArray(entry.breakdown) || entry.breakdown.length === 0 ? (
+                            <span className="text-gray-900 font-medium">
+                              {formatLedgerRuleLabel(entry)}
+                            </span>
+                          ) : null}
                         </div>
+
+                        {Array.isArray(entry.breakdown) && entry.breakdown.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {entry.breakdown.map((part, idx) => (
+                              <span
+                                key={`${entry.id}-bd-${part.component || idx}`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-gray-50 border border-gray-200 text-xs text-gray-800"
+                              >
+                                <span>{part.label}:</span>
+                                <strong className="text-gray-900 tabular-nums">
+                                  {part.stars > 0 ? `+${part.stars}` : part.stars} star
+                                  {Math.abs(part.stars) === 1 ? "" : "s"}
+                                </strong>
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
 
                         {entry.reason ? (
                           <div className="text-xs text-gray-700">
