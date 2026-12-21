@@ -1,4 +1,4 @@
-import { Button, Col, Modal, Row, Skeleton } from "antd";
+import { Alert, Button, Col, Modal, Row, Skeleton } from "antd";
 import React, { useEffect, useState } from "react";
 import {
   approveSuggestion,
@@ -19,6 +19,8 @@ function ViewSuggestionModal({
 }) {
   const [open, setOpen] = useState(false);
   const [suggestionData, setSuggestionData] = useState(data || {});
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
   const handleApprove = () => {
     approveSuggestion(suggestionData.id)
@@ -50,19 +52,47 @@ function ViewSuggestionModal({
   };
 
   useEffect(() => {
-    if (open) {
-      if (
-        !data &&
-        (suggestionData == undefined || Object.keys(suggestionData).length == 0)
-      ) {
-        getSuggestionForQuestion(questionId).then((res) => {
-          setSuggestionData(res.data);
-        });
-      } else if (data) {
-        setSuggestionData(data);
-      }
+    if (!open) {
+      return;
     }
-  }, [open, data]);
+
+    if (data) {
+      setSuggestionData(data);
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+
+    getSuggestionForQuestion(questionId)
+      .then((res) => {
+        if (active) {
+          setSuggestionData(res.data);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          const detail = error?.response?.data?.detail;
+          setLoadError(
+            typeof detail === "string"
+              ? detail
+              : "Unable to load the suggestion."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, data, questionId]);
 
   function handleClose() {
     setOpen(false);
@@ -86,9 +116,17 @@ function ViewSuggestionModal({
         }
         footer={null}
       >
-        {suggestionData && (
-          <Skeleton loading={Object.keys(suggestionData).length == 0}>
-            {/* Side by Side Comparison */}
+        {loading ? (
+          <Skeleton active />
+        ) : loadError ? (
+          <Alert type="error" message={loadError} />
+        ) : !suggestionData?.question || !suggestionData?.suggestion ? (
+          <Alert
+            type="info"
+            message="No pending suggestion was found for this question."
+          />
+        ) : (
+          <>
             <Row gutter={[20, 20]}>
               <Col xs={24} lg={12}>
                 <SuggestionComponent
@@ -104,9 +142,8 @@ function ViewSuggestionModal({
               </Col>
             </Row>
 
-            {/* Action Buttons */}
             <div className="flex justify-center mt-4">
-              {suggestionData?.status == "IN_REVIEW" && role == "admin" ? (
+              {suggestionData.status === "IN_REVIEW" && role === "admin" ? (
                 <div className="flex gap-3">
                   <button
                     onClick={handleApprove}
@@ -136,7 +173,7 @@ function ViewSuggestionModal({
                 </Button>
               )}
             </div>
-          </Skeleton>
+          </>
         )}
       </Modal>
     </>
