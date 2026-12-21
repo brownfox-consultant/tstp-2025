@@ -1,4 +1,4 @@
-export const BASE_URL = "http://mathforusa.com"
+export const BASE_URL = "https://mathforusa.com"
 
 // export const BASE_URL = "http://192.168.0.165:8000";
 
