@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Empty, Progress, Select, Skeleton } from "antd";
 import {
   ArrowDownOutlined,
+  ArrowUpOutlined,
   CheckCircleOutlined,
   ReloadOutlined,
   WarningOutlined,
@@ -11,14 +12,9 @@ import {
 import dayjs from "dayjs";
 import { getDashboardTopicInsights } from "@/app/services/authService";
 
-const TEST_TYPE_FILTERS = [
-  { key: "ALL", label: "Overall Tests" },
-  { key: "FULL_LENGTH", label: "Full Length" },
-  { key: "PRACTICE", label: "Practice" },
-];
-
 const ANALYSIS_TABS = [
-  { key: "trends", label: "Declining & Improving" },
+  { key: "improving", label: "Improving" },
+  { key: "declining", label: "Declining" },
   { key: "test_wise", label: "Test-by-Test Analysis" },
 ];
 
@@ -36,28 +32,13 @@ const accuracyTextClass = (acc) => {
   return "text-gray-900";
 };
 
-const formatOptionalPct = (val) =>
-  val === null || val === undefined ? "—" : `${Number(val).toFixed(0)}%`;
-
-const describePattern = (pattern, avgTime) => {
-  if (pattern === "Rushed answers") {
-    return `Rushed attempts (avg ${avgTime}s per question) — slow down to read each question carefully.`;
-  }
-  if (pattern === "Time drain") {
-    return `High time spent (avg ${avgTime}s per question) — review core shortcuts before timed practice.`;
-  }
-  return `Concept gap (avg ${avgTime}s per question) — revisit topic rules and solve missed questions again.`;
-};
-
 /**
- * Clean, structured Topic & Test Performance Analysis section on the Student Dashboard.
- * Sits directly above Areas of Improvement with matching heading typography,
- * visual progress indicators, clear explanations, and 1-click practice launch.
+ * Clean, structured Full Length Test Topic & Test Performance Analysis section
+ * on the Student Dashboard, directly above Areas of Improvement.
  */
 export default function StudentTopicInsights({ studentId }) {
   const [courseFilter, setCourseFilter] = useState("DEFAULT");
-  const [testTypeFilter, setTestTypeFilter] = useState("ALL");
-  const [activeTab, setActiveTab] = useState("trends");
+  const [activeTab, setActiveTab] = useState("improving");
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +48,7 @@ export default function StudentTopicInsights({ studentId }) {
     setLoading(true);
     setError(null);
     try {
-      const params = { test_type: testTypeFilter };
+      const params = { test_type: "FULL_LENGTH" };
       if (studentId) params.student_id = studentId;
       if (courseFilter !== "ALL") params.course_id = courseFilter;
 
@@ -80,7 +61,7 @@ export default function StudentTopicInsights({ studentId }) {
     } finally {
       setLoading(false);
     }
-  }, [studentId, courseFilter, testTypeFilter]);
+  }, [studentId, courseFilter]);
 
   useEffect(() => {
     loadInsights();
@@ -103,6 +84,12 @@ export default function StudentTopicInsights({ studentId }) {
   const lowestSubject = data?.test_performance_analysis?.lowest_subject || null;
   const recentTests = data?.test_performance_analysis?.recent_tests || [];
   const latestTestsAnalyzed = summary.latest_tests_analyzed ?? 0;
+  const testsWindowLabel =
+    latestTestsAnalyzed > 0
+      ? latestTestsAnalyzed < 5
+        ? `latest ${latestTestsAnalyzed} Full Length ${latestTestsAnalyzed === 1 ? "test" : "tests"} (max 5)`
+        : "latest 5 Full Length tests"
+      : "latest Full Length tests (max 5)";
 
   const formatBreakdownRows = (breakdown) => {
     const subjRows = breakdown?.subjects || [];
@@ -115,10 +102,10 @@ export default function StudentTopicInsights({ studentId }) {
       key: "mastered",
       title: "Mastered Topics",
       value: summary.mastered_topics_count ?? 0,
-      detail: "70%+ accuracy across latest 5 tests",
+      detail: `70%+ accuracy across ${testsWindowLabel}`,
       accentBar: "bg-emerald-500",
       valueColor: "text-emerald-700",
-      icon: <CheckCircleOutlined className="text-emerald-600 text-base" />,
+      icon: <CheckCircleOutlined className="text-emerald-600 text-lg" />,
       tab: null,
       breakdown: formatBreakdownRows(summary.mastered_breakdown),
     },
@@ -126,25 +113,33 @@ export default function StudentTopicInsights({ studentId }) {
       key: "weak",
       title: "Weak Topics",
       value: summary.weak_topics_count ?? 0,
-      detail: "Below 70% accuracy across latest 5 tests",
+      detail: `Below 70% accuracy across ${testsWindowLabel}`,
       accentBar: "bg-red-500",
       valueColor: "text-red-600",
-      icon: <WarningOutlined className="text-red-500 text-base" />,
+      icon: <WarningOutlined className="text-red-500 text-lg" />,
       tab: null,
       breakdown: formatBreakdownRows(summary.weak_breakdown),
+    },
+    {
+      key: "improving",
+      title: "Improving Topics",
+      value: summary.improving_topics_count ?? 0,
+      detail: `Increased across ${testsWindowLabel}`,
+      accentBar: "bg-blue-500",
+      valueColor: "text-blue-700",
+      icon: <ArrowUpOutlined className="text-blue-600 text-lg" />,
+      tab: "improving",
+      breakdown: null,
     },
     {
       key: "declining",
       title: "Declining Topics",
       value: summary.declining_topics_count ?? 0,
-      detail:
-        latestTestsAnalyzed > 0
-          ? `${summary.improving_topics_count ?? 0} improving across latest ${latestTestsAnalyzed} ${latestTestsAnalyzed === 1 ? "test" : "tests"}`
-          : "Continuously decreasing across latest 5 tests",
+      detail: `Decreased across ${testsWindowLabel}`,
       accentBar: "bg-amber-500",
       valueColor: "text-amber-700",
-      icon: <ArrowDownOutlined className="text-amber-600 text-base" />,
-      tab: "trends",
+      icon: <ArrowDownOutlined className="text-amber-600 text-lg" />,
+      tab: "declining",
       breakdown: null,
     },
   ];
@@ -153,7 +148,7 @@ export default function StudentTopicInsights({ studentId }) {
     if (!breakdown) return null;
     const { subjRows, overall } = breakdown;
     return (
-      <div className="mt-3 pt-2.5 border-t border-gray-100 space-y-1.5 text-xs">
+      <div className="mt-3 pt-2.5 border-t border-gray-100 space-y-1.5 text-sm">
         {subjRows.map((row) => (
           <div key={row.subject_name} className="flex items-center justify-between gap-2">
             <span className="text-gray-600 font-medium">{row.subject_name}</span>
@@ -167,7 +162,7 @@ export default function StudentTopicInsights({ studentId }) {
           </div>
         ))}
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-gray-200">
-          <span className="text-gray-900 font-bold">Overall</span>
+          <span className="text-gray-900 font-bold">Total</span>
           <span className="tabular-nums text-gray-900 font-bold">
             {overall.count ?? 0} {(overall.count ?? 0) === 1 ? "topic" : "topics"}
             <span className="text-gray-400 font-normal mx-1">·</span>
@@ -191,8 +186,8 @@ export default function StudentTopicInsights({ studentId }) {
           <h2 className="text-2xl font-bold tracking-tight text-gray-900 m-0">
             Topic &amp; Test Performance Analysis
           </h2>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-gray-500 m-0">
-            Track mastered, weak, declining, and improving topics based on your latest 5 tests.
+          <p className="mt-1.5 max-w-2xl text-base leading-6 text-gray-900 m-0">
+            Track mastered, weak, improving, and declining topics based on your {testsWindowLabel}.
           </p>
         </div>
 
@@ -201,39 +196,16 @@ export default function StudentTopicInsights({ studentId }) {
             <Select
               value={effectiveCourseValue}
               onChange={setCourseFilter}
-              style={{ minWidth: 195 }}
+              size="large"
+              style={{ minWidth: 200 }}
               options={courses.map((c) => ({ value: String(c.id), label: c.name }))}
             />
           ) : null}
-
-          <div
-            role="tablist"
-            aria-label="Filter by test type"
-            className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1"
-          >
-            {TEST_TYPE_FILTERS.map((item) => {
-              const selected = testTypeFilter === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setTestTypeFilter(item.key)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border-0 cursor-pointer transition ${
-                    selected
-                      ? "bg-[#f59403] text-white shadow-xs"
-                      : "bg-transparent text-gray-700 hover:text-gray-900"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
 
-      {/* Next Target Score Strip ABOVE KPI Cards (Full-Length scale: Overall & Full Length tabs only) */}
-      {!loading && !error && testTypeFilter !== "PRACTICE" && targetScore ? (
+      {/* Next Target Score Strip ABOVE KPI Cards (Full Length Tests only) */}
+      {!loading && !error && targetScore ? (
         (() => {
           const isBelow1000 = Number(targetScore.latest_score || 0) < 1000;
           const scoreColorClass = isBelow1000 ? "text-red-600" : "text-emerald-700";
@@ -249,26 +221,26 @@ export default function StudentTopicInsights({ studentId }) {
                   </div>
 
                   <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="text-lg sm:text-xl font-semibold text-gray-800">
-                      Aim your{" "}
-                      <span className={`text-3xl font-extrabold tabular-nums ${scoreColorClass}`}>
+                    <span className="text-xl font-semibold text-gray-800">
+                      Aim for{" "}
+                      <span className={`text-3xl sm:text-4xl font-extrabold tabular-nums ${scoreColorClass}`}>
                         {targetScore.suggested_target.toLocaleString()}
                       </span>
                     </span>
                     {targetScore.points_to_target > 0 ? (
-                      <span className="text-sm font-semibold text-[#d97706] tabular-nums">
+                      <span className="text-base font-semibold text-[#d97706] tabular-nums">
                         (+{targetScore.points_to_target} pts to target)
                       </span>
                     ) : (
-                      <span className="text-sm font-semibold text-emerald-700">
+                      <span className="text-base font-semibold text-emerald-700">
                         Top score tier reached
                       </span>
                     )}
                   </div>
 
-                  <div className="mt-1.5 text-md text-gray-900 tabular-nums">
+                  <div className="mt-1.5 text-base text-gray-900 tabular-nums">
                     Latest{" "}
-                    <strong className={`text-base font-bold ${scoreColorClass}`}>
+                    <strong className={`text-lg font-bold ${scoreColorClass}`}>
                       {targetScore.latest_score.toLocaleString()}
                     </strong>
                   </div>
@@ -276,10 +248,10 @@ export default function StudentTopicInsights({ studentId }) {
 
                 {/* Recent Scores Sequence */}
                 <div className="md:w-80 lg:w-96 shrink-0 px-5 py-4 flex flex-col justify-center">
-                  <div className="text-md font-semibold text-gray-900 mb-1">
-                    Recent Test Scores
+                  <div className="text-base font-semibold text-gray-900 mb-1.5">
+                    Recent Full Length Scores
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-gray-900 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-1.5 text-base font-bold text-gray-900 tabular-nums">
                     {targetScore.tests.map((st, idx) => (
                       <React.Fragment key={st.submission_id}>
                         <span className={st.score < 1000 ? "text-red-600" : "text-emerald-700"}>
@@ -291,7 +263,7 @@ export default function StudentTopicInsights({ studentId }) {
                       </React.Fragment>
                     ))}
                   </div>
-                  <div className="mt-1 text-md text-gray-900">
+                  <div className="mt-1.5 text-sm text-gray-700">
                     Oldest to latest · Based on last {targetScore.tests_analyzed}{" "}
                     {targetScore.tests_analyzed === 1 ? "test" : "tests"}
                   </div>
@@ -302,21 +274,21 @@ export default function StudentTopicInsights({ studentId }) {
         })()
       ) : null}
 
-      {/* 3 Structured Summary KPI Cards: 1. Mastered Topics, 2. Weak Topics, 3. Declining Topics */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      {/* 4 Structured Summary KPI Cards: 1. Mastered Topics, 2. Weak Topics, 3. Improving Topics, 4. Declining Topics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         {summaryCards.map((card) => {
           const cardContent = (
             <div className="flex flex-col justify-between h-full">
               <div>
                 <div className={`absolute inset-x-0 top-0 h-1 ${card.accentBar}`} />
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-gray-800">{card.title}</span>
+                  <span className="text-base font-semibold text-gray-800">{card.title}</span>
                   {card.icon}
                 </div>
-                <div className={`mt-2 text-2xl font-bold tabular-nums ${card.valueColor}`}>
+                <div className={`mt-2 text-3xl font-bold tabular-nums ${card.valueColor}`}>
                   {loading ? "—" : card.value}
                 </div>
-                <div className="mt-1 text-xs text-gray-500">{card.detail}</div>
+                <div className="mt-1 text-sm text-gray-900">{card.detail}</div>
               </div>
               {!loading && card.breakdown ? renderBreakdown(card.breakdown, card.valueColor) : null}
             </div>
@@ -366,7 +338,7 @@ export default function StudentTopicInsights({ studentId }) {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-4 py-2.5 text-sm bg-transparent border-0 border-b-2 cursor-pointer transition ${
+              className={`px-4 py-2.5 text-base bg-transparent border-0 border-b-2 cursor-pointer transition ${
                 active
                   ? "border-[#f59403] text-gray-900 font-semibold"
                   : "border-transparent text-gray-600 hover:text-gray-900 font-medium"
@@ -396,182 +368,178 @@ export default function StudentTopicInsights({ studentId }) {
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
-            <span className="text-sm text-gray-600">
-              Complete a Full-Length or Practice test to view topic performance across your latest 5 tests.
+            <span className="text-base text-gray-600">
+              Complete a Full Length test to view topic performance across your {testsWindowLabel}.
             </span>
           }
         />
-      ) : activeTab === "trends" ? (
-        <div className="space-y-6">
-          {/* Declining Topics */}
-          <div>
-            <div className="mb-3">
-              <h3 className="text-base font-bold text-gray-900 m-0">
-                Topics Where Performance Is Declining
-              </h3>
-              <p className="text-xs text-gray-500 m-0 mt-0.5">
-                Topics where recent test accuracy average dropped below earlier tests (latest 5 tests).
-              </p>
-            </div>
-
-            {decliningTopics.length === 0 ? (
-              <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-5 text-sm text-gray-700">
-                No declining topics found across your latest 5 tests.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {decliningTopics.map((d) => (
-                  <div
-                    key={`${d.course_subject_id}-${d.topic_id}`}
-                    className="rounded-xl border border-gray-200 bg-white p-4 space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-xs font-medium text-gray-500">
-                          {d.subject_name}
-                        </div>
-                        <div className="text-sm font-bold text-gray-900 mt-0.5">{d.topic_name}</div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-base font-bold text-red-600 tabular-nums">
-                          {d.delta}% drop
-                        </div>
-                        <div className="text-xs text-gray-600 tabular-nums">
-                          {d.baseline_accuracy}% earlier → {d.recent_accuracy}% recent
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Chronological per-test progression */}
-                    <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-3 py-2.5">
-                      <div className="text-[11px] font-semibold text-gray-500 mb-1.5">
-                        Test-by-test progression (oldest → latest)
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs tabular-nums">
-                        {(d.test_progression || []).map((tp, idx) => (
-                          <React.Fragment key={tp.attempt_key}>
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-gray-500">Test {idx + 1}:</span>
-                              <span
-                                className={`font-bold ${
-                                  idx === d.test_progression.length - 1
-                                    ? "text-red-600"
-                                    : "text-gray-900"
-                                }`}
-                              >
-                                {tp.accuracy}%
-                              </span>
-                            </div>
-                            {idx < d.test_progression.length - 1 ? (
-                              <span className="text-gray-400">→</span>
-                            ) : null}
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 text-xs text-gray-700 leading-relaxed">
-                      <span className="font-semibold text-gray-900">Action: </span>
-                      {d.how_to_improve}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+      ) : activeTab === "improving" ? (
+        <div>
+          <div className="mb-4">
+            <h3 className="text-lg font-bold text-gray-900 m-0">
+              Topics Improving in Strength
+            </h3>
+            <p className="text-sm text-gray-900 m-0 mt-1">
+              Topics where recent accuracy average rose above earlier tests ({testsWindowLabel}).
+            </p>
           </div>
 
-          {/* Improving Topics */}
-          <div className="pt-2 border-t border-gray-200">
-            <div className="mb-3">
-              <h3 className="text-base font-bold text-gray-900 m-0">
-                Topics Improving in Strength
-              </h3>
-              <p className="text-xs text-gray-500 m-0 mt-0.5">
-                Topics where recent test accuracy average rose above earlier tests (latest 5 tests).
-              </p>
+          {improvingTopics.length === 0 ? (
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-5 py-6 text-base text-gray-700">
+              No improving topics found across your {testsWindowLabel} yet.
             </div>
-
-            {improvingTopics.length === 0 ? (
-              <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-5 text-sm text-gray-700">
-                No improving topics found across your latest 5 tests yet.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {improvingTopics.map((item) => (
-                  <div
-                    key={`${item.course_subject_id}-${item.topic_id}`}
-                    className="rounded-xl border border-gray-200 bg-white p-4 space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-xs font-medium text-gray-500">
-                          {item.subject_name}
-                        </div>
-                        <div className="text-sm font-bold text-gray-900 mt-0.5">{item.topic_name}</div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {improvingTopics.map((item) => (
+                <div
+                  key={`${item.course_subject_id}-${item.topic_id}`}
+                  className="rounded-xl border border-gray-200 bg-white p-5 space-y-3.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-gray-600">
+                        {item.subject_name}
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-base font-bold text-emerald-700 tabular-nums">
-                          +{item.delta}% gain
-                        </div>
-                        <div className="text-xs text-gray-600 tabular-nums">
-                          {item.baseline_accuracy}% earlier → {item.recent_accuracy}% recent
-                        </div>
-                      </div>
+                      <div className="text-base font-bold text-gray-900 mt-0.5">{item.topic_name}</div>
                     </div>
-
-                    {/* Chronological per-test progression */}
-                    <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-3 py-2.5">
-                      <div className="text-[11px] font-semibold text-gray-500 mb-1.5">
-                        Test-by-test progression (oldest → latest)
+                    <div className="text-right shrink-0">
+                      <div className="text-lg font-bold text-emerald-700 tabular-nums">
+                        +{item.delta}% gain
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs tabular-nums">
-                        {(item.test_progression || []).map((tp, idx) => (
-                          <React.Fragment key={tp.attempt_key}>
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-gray-500">Test {idx + 1}:</span>
-                              <span
-                                className={`font-bold ${
-                                  idx === item.test_progression.length - 1
-                                    ? "text-emerald-700"
-                                    : "text-gray-900"
-                                }`}
-                              >
-                                {tp.accuracy}%
-                              </span>
-                            </div>
-                            {idx < item.test_progression.length - 1 ? (
-                              <span className="text-gray-400">→</span>
-                            ) : null}
-                          </React.Fragment>
-                        ))}
+                      <div className="text-sm text-gray-600 tabular-nums">
+                        {item.baseline_accuracy}% earlier → {item.recent_accuracy}% recent
                       </div>
-                    </div>
-
-                    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 text-xs text-gray-700 leading-relaxed">
-                      <span className="font-semibold text-gray-900">Action: </span>
-                      {item.how_to_improve}
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+
+                  {/* Chronological per-test progression */}
+                  <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-3.5 py-3">
+                    <div className="text-xs font-semibold text-gray-600 mb-1.5">
+                      Test-by-test progression (oldest → latest)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm tabular-nums">
+                      {(item.test_progression || []).map((tp, idx) => (
+                        <React.Fragment key={tp.attempt_key}>
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-gray-600">Test {idx + 1}:</span>
+                            <span
+                              className={`font-bold ${
+                                idx === item.test_progression.length - 1
+                                  ? "text-emerald-700"
+                                  : "text-gray-900"
+                              }`}
+                            >
+                              {tp.accuracy}%
+                            </span>
+                          </div>
+                          {idx < item.test_progression.length - 1 ? (
+                            <span className="text-gray-400">→</span>
+                          ) : null}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-2.5 text-sm text-gray-700 leading-relaxed">
+                    <span className="font-semibold text-gray-900">Action: </span>
+                    {item.how_to_improve}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : activeTab === "declining" ? (
+        <div>
+          <div className="mb-4">
+            <h3 className="text-lg font-bold text-gray-900 m-0">
+              Topics Where Performance Is Declining
+            </h3>
+            <p className="text-sm text-gray-900 m-0 mt-1">
+              Topics where recent accuracy average dropped below earlier tests ({testsWindowLabel}).
+            </p>
           </div>
+
+          {decliningTopics.length === 0 ? (
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-5 py-6 text-base text-gray-700">
+              No declining topics found across your {testsWindowLabel}.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {decliningTopics.map((d) => (
+                <div
+                  key={`${d.course_subject_id}-${d.topic_id}`}
+                  className="rounded-xl border border-gray-200 bg-white p-5 space-y-3.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-gray-600">
+                        {d.subject_name}
+                      </div>
+                      <div className="text-base font-bold text-gray-900 mt-0.5">{d.topic_name}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-lg font-bold text-red-600 tabular-nums">
+                        {d.delta}% drop
+                      </div>
+                      <div className="text-sm text-gray-600 tabular-nums">
+                        {d.baseline_accuracy}% earlier → {d.recent_accuracy}% recent
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Chronological per-test progression */}
+                  <div className="rounded-lg border border-gray-100 bg-gray-50/70 px-3.5 py-3">
+                    <div className="text-xs font-semibold text-gray-600 mb-1.5">
+                      Test-by-test progression (oldest → latest)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm tabular-nums">
+                      {(d.test_progression || []).map((tp, idx) => (
+                        <React.Fragment key={tp.attempt_key}>
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-gray-600">Test {idx + 1}:</span>
+                            <span
+                              className={`font-bold ${
+                                idx === d.test_progression.length - 1
+                                  ? "text-red-600"
+                                  : "text-gray-900"
+                              }`}
+                            >
+                              {tp.accuracy}%
+                            </span>
+                          </div>
+                          {idx < d.test_progression.length - 1 ? (
+                            <span className="text-gray-400">→</span>
+                          ) : null}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-2.5 text-sm text-gray-700 leading-relaxed">
+                    <span className="font-semibold text-gray-900">Action: </span>
+                    {d.how_to_improve}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-6">
           {/* Subject Summary & How to Improve */}
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
-                <h3 className="text-base font-bold text-gray-900 m-0">
+                <h3 className="text-lg font-bold text-gray-900 m-0">
                   Subject-Wise Performance &amp; Improvement Strategy
                 </h3>
-                <p className="text-xs text-gray-500 m-0 mt-0.5">
-                  Compare Full-Length vs. Practice accuracy per subject and see lowest-scoring topics.
+                <p className="text-sm text-gray-900 m-0 mt-1">
+                  Accuracy per subject and lowest-scoring topics across your {testsWindowLabel}.
                 </p>
               </div>
               {lowestSubject ? (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-gray-800">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-sm text-gray-800">
                   Weakest Subject:{" "}
                   <strong className="text-gray-900">
                     {lowestSubject.subject_name} ({lowestSubject.accuracy}%)
@@ -584,16 +552,16 @@ export default function StudentTopicInsights({ studentId }) {
               {subjectSummary.map((s) => (
                 <div
                   key={s.subject_name}
-                  className="rounded-xl border border-gray-200 bg-white p-4 space-y-3"
+                  className="rounded-xl border border-gray-200 bg-white p-5 space-y-3.5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-base font-bold text-gray-900">{s.subject_name}</div>
-                      <div className="text-xs text-gray-500 tabular-nums">
+                      <div className="text-lg font-bold text-gray-900">{s.subject_name}</div>
+                      <div className="text-sm text-gray-600 tabular-nums mt-0.5">
                         {s.correct}/{s.attempted} questions correct · Avg {s.avg_time}s/q
                       </div>
                     </div>
-                    <div className={`text-xl font-bold tabular-nums ${accuracyTextClass(s.accuracy)}`}>
+                    <div className={`text-2xl font-bold tabular-nums ${accuracyTextClass(s.accuracy)}`}>
                       {s.accuracy}%
                     </div>
                   </div>
@@ -606,22 +574,7 @@ export default function StudentTopicInsights({ studentId }) {
                     size="small"
                   />
 
-                  <div className="grid grid-cols-2 gap-3 rounded-lg bg-gray-50 border border-gray-100 p-2.5 text-xs">
-                    <div>
-                      <div className="text-gray-500">Full-Length Accuracy</div>
-                      <div className="font-bold text-gray-900 tabular-nums mt-0.5">
-                        {formatOptionalPct(s.full_length_accuracy)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500">Practice Accuracy</div>
-                      <div className="font-bold text-gray-900 tabular-nums mt-0.5">
-                        {formatOptionalPct(s.practice_accuracy)}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="text-xs text-gray-700">
+                  <div className="text-sm text-gray-700">
                     <span className="font-semibold text-gray-900">Weak topics: </span>
                     {s.weakest_topics?.length
                       ? s.weakest_topics
@@ -630,7 +583,7 @@ export default function StudentTopicInsights({ studentId }) {
                       : "None below 70%"}
                   </div>
 
-                  <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 text-xs text-gray-700 leading-relaxed">
+                  <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-2.5 text-sm text-gray-700 leading-relaxed">
                     <span className="font-semibold text-gray-900">How to improve: </span>
                     {s.how_to_improve}
                   </div>
@@ -641,12 +594,12 @@ export default function StudentTopicInsights({ studentId }) {
 
           {/* Test-by-Test Low Topic Analysis */}
           <div className="pt-2 border-t border-gray-200">
-            <div className="mb-3">
-              <h3 className="text-base font-bold text-gray-900 m-0">
+            <div className="mb-4">
+              <h3 className="text-lg font-bold text-gray-900 m-0">
                 Recent Test-by-Test Topic Breakdown
               </h3>
-              <p className="text-xs text-gray-500 m-0 mt-0.5">
-                Shows which specific topics lowered your score in each recent completed test and how to recover.
+              <p className="text-sm text-gray-900 m-0 mt-1">
+                Shows which specific topics lowered your score in each recent completed Full Length test and how to recover.
               </p>
             </div>
 
@@ -654,37 +607,57 @@ export default function StudentTopicInsights({ studentId }) {
               {recentTests.map((t) => (
                 <div
                   key={t.attempt_key}
-                  className="rounded-xl border border-gray-200 bg-white p-4 space-y-2.5"
+                  className="rounded-xl border border-gray-200 bg-white p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-sm font-bold text-gray-900">{t.test_name}</div>
-                      <div className="text-xs text-gray-500 mt-0.5">
-                        {t.source === "FULL_LENGTH" ? "Full-Length Test" : "Practice Test"} ·{" "}
+                      <div className="text-base font-bold text-gray-900">{t.test_name}</div>
+                      <div className="text-sm text-gray-500 mt-0.5">
+                        Full Length Test ·{" "}
                         {t.attempted_at ? dayjs(t.attempted_at).format("MMM D, YYYY") : "—"} · Avg{" "}
                         {t.avg_time}s/q
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className={`text-lg font-bold tabular-nums ${accuracyTextClass(t.accuracy)}`}>
+                      <div className={`text-xl font-bold tabular-nums ${accuracyTextClass(t.accuracy)}`}>
                         {t.accuracy}%
                       </div>
-                      <div className="text-xs text-gray-500 tabular-nums">
+                      <div className="text-sm text-gray-500 tabular-nums">
                         {t.correct}/{t.attempted} correct
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1">
-                    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 text-gray-700">
-                      <span className="font-semibold text-gray-900">Low-scoring topics: </span>
-                      {t.low_topics?.length
-                        ? t.low_topics
-                            .map((lt) => `${lt.subject_name}: ${lt.topic_name} (${lt.accuracy}%)`)
-                            .join(" · ")
-                        : "All topics scored 70%+ in this test."}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm pt-1">
+                    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-2.5 text-gray-700">
+                      <div className="font-semibold text-gray-900 mb-1.5">Low-scoring topics</div>
+                      {t.low_topics?.length ? (
+                        <div className="space-y-2">
+                          {Object.entries(
+                            t.low_topics.reduce((acc, lt) => {
+                              const subj = lt.subject_name || "Other";
+                              if (!acc[subj]) acc[subj] = [];
+                              acc[subj].push(lt);
+                              return acc;
+                            }, {})
+                          ).map(([subjName, topicsList]) => (
+                            <div key={subjName}>
+                              <div className="font-bold text-gray-900">{subjName}</div>
+                              <ul className="m-0 pl-4 mt-0.5 space-y-0.5 list-disc text-gray-700">
+                                {topicsList.map((lt) => (
+                                  <li key={`${subjName}-${lt.topic_id || lt.topic_name}`}>
+                                    {lt.topic_name} — <span className="font-semibold text-gray-900">{lt.accuracy}%</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span>All topics scored 70%+ in this test.</span>
+                      )}
                     </div>
-                    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 text-gray-700">
+                    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-2.5 text-gray-700">
                       <span className="font-semibold text-gray-900">How to improve: </span>
                       {t.how_to_improve}
                     </div>

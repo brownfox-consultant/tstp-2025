@@ -16,8 +16,8 @@ export default function NewTestAvailableAlert({ availableTests = [], onStartTest
 
   const newest = availableTests[0];
   const testTitle = newest?.test_name || newest?.name || "Full-Length Test";
-  const expiryLabel = newest?.expiration_date
-    ? dayjs(newest.expiration_date).format("MMM D, YYYY")
+  const assignedLabel = newest?.assigned_date
+    ? dayjs(newest.assigned_date).format("MMM D, YYYY")
     : null;
   const count = availableTests.length;
 
@@ -70,7 +70,7 @@ export default function NewTestAvailableAlert({ availableTests = [], onStartTest
             ) : (
               <>
                 <strong className="text-gray-900">&ldquo;{testTitle}&rdquo;</strong> Full Length Test has been assigned
-                and is ready to attempt{expiryLabel ? ` (Due ${expiryLabel})` : ""}.
+                and is ready to attempt{assignedLabel ? ` (Assigned ${assignedLabel})` : ""}.
               </>
             )}
           </p>
