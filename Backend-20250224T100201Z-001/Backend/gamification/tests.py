@@ -2250,3 +2250,51 @@ def test_weekly_history_tests_count_accuracy(stars_env):
     assert len(stu_dec) == 1
     assert stu_dec[0]["tests_count"] == 2
 
+
+@pytest.mark.django_db
+def test_top_scorer_board_rank_movement_and_streak(stars_env):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from gamification.services import get_top_scorer_board
+
+    tz = ZoneInfo("Asia/Kolkata")
+    ref_sat = datetime(2026, 12, 19, 12, 0, 0, tzinfo=tz)  # Curr week: Dec 16 - Dec 22, Prev week: Dec 9 - Dec 15
+
+    s1 = stars_env["student"]
+    s2 = stars_env["other_student"]
+
+    def _seed(stu, pts, dt_val, key):
+        e = StarLedgerEntry.objects.create(
+            student=stu,
+            entry_type=StarLedgerEntry.EARN,
+            source_type=StarLedgerEntry.FULL_LENGTH,
+            stars=pts,
+            rule_label="Rank Move Seed",
+            idempotency_key=key,
+        )
+        StarLedgerEntry.objects.filter(pk=e.pk).update(created_at=dt_val, period_anchor_at=dt_val)
+
+    # Previous week: s2 is Rank 1 (500), s1 is Rank 2 (200)
+    _seed(s2, 500, ref_sat - timedelta(days=7), "RM_PREV_S2")
+    _seed(s1, 200, ref_sat - timedelta(days=7), "RM_PREV_S1")
+
+    # Current week: s1 earns 600 (Rank 1 -> Up 1 from Rank 2!), s2 earns 300 (Rank 2 -> Down 1 from Rank 1!)
+    _seed(s1, 600, ref_sat, "RM_CURR_S1")
+    _seed(s2, 300, ref_sat, "RM_CURR_S2")
+
+    b_s1 = get_top_scorer_board(s1, period="weekly", reference_dt=ref_sat)
+    st_s1 = b_s1["my_standing"]
+    assert st_s1["rank"] == 1
+    assert st_s1["previous_rank"] == 2
+    assert st_s1["rank_change"] == 1
+    assert st_s1["rank_direction"] == "up"
+    assert st_s1["streak_weeks"] == 2
+
+    b_s2 = get_top_scorer_board(s2, period="weekly", reference_dt=ref_sat)
+    st_s2 = b_s2["my_standing"]
+    assert st_s2["rank"] == 2
+    assert st_s2["previous_rank"] == 1
+    assert st_s2["rank_change"] == -1
+    assert st_s2["rank_direction"] == "down"
+
+

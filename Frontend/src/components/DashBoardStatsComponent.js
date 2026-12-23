@@ -63,7 +63,7 @@ function DashBoardStatsComponent({ date }) {
       {stats.map((stat, index) => (
         <div
           key={index}
-          className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,0.09)]"
+          className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,0.09)]"
         >
           <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${stat.gradientClass}`} />
 
@@ -83,15 +83,6 @@ function DashBoardStatsComponent({ date }) {
                 </p>
               </div>
             </div>
-
-            {stat.link && (
-              <button
-                onClick={() => handleViewAllClick(stat.link)}
-                className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-orange-600 transition hover:bg-orange-50 focus:outline-none focus:ring-2 focus:ring-orange-200"
-              >
-                View all <span aria-hidden="true">→</span>
-              </button>
-            )}
           </div>
 
           {stat.fullLengthScore !== undefined ? (
@@ -112,11 +103,21 @@ function DashBoardStatsComponent({ date }) {
               </div>
             </div>
           ) : (
-            <div className="flex items-end gap-2">
-              <p className={`text-4xl font-bold leading-none tracking-tight ${stat.textClass}`}>
-                {stat.count}
-              </p>
-              <span className="pb-0.5 text-xs font-medium text-slate-400">completed</span>
+            <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+              <div className="flex items-end gap-2">
+                <p className={`text-4xl font-bold leading-none tracking-tight ${stat.textClass}`}>
+                  {stat.count}
+                </p>
+                <span className="pb-0.5 text-xs font-medium text-slate-400">completed</span>
+              </div>
+              {stat.link && (
+                <button
+                  onClick={() => handleViewAllClick(stat.link)}
+                  className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-orange-600 transition hover:bg-orange-50 focus:outline-none focus:ring-2 focus:ring-orange-200 cursor-pointer"
+                >
+                  View all <span aria-hidden="true">→</span>
+                </button>
+              )}
             </div>
           )}
         </div>

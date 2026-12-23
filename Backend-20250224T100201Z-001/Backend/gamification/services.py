@@ -1673,6 +1673,10 @@ def get_top_scorer_board(viewer, period="weekly", course_id=None, reference_dt=N
         row["student_id"]: (idx, row)
         for idx, row in enumerate(rankings, start=1)
     }
+    prev_rank_lookup = {
+        row["student_id"]: idx
+        for idx, row in enumerate(prev_rankings, start=1)
+    }
     third_stars = top_3[2]["stars"] if len(top_3) >= 3 else 0
 
     def _build_standing(student_id):
@@ -1686,6 +1690,25 @@ def get_top_scorer_board(viewer, period="weekly", course_id=None, reference_dt=N
             p_stars = 0
             t_count = 0
 
+        prev_rank = prev_rank_lookup.get(student_id)
+        if r_num is not None and prev_rank is not None:
+            rank_change = prev_rank - r_num
+            if rank_change > 0:
+                rank_direction = "up"
+            elif rank_change < 0:
+                rank_direction = "down"
+            else:
+                rank_direction = "same"
+        elif r_num is not None and prev_rank is None:
+            rank_change = None
+            rank_direction = "new"
+        elif r_num is None and prev_rank is not None:
+            rank_change = None
+            rank_direction = "down"
+        else:
+            rank_change = None
+            rank_direction = "none"
+
         in_top_3 = bool(r_num is not None and r_num <= 3)
         if in_top_3:
             stars_to_top_3 = 0
@@ -1697,6 +1720,9 @@ def get_top_scorer_board(viewer, period="weekly", course_id=None, reference_dt=N
         return {
             "student_id": student_id,
             "rank": r_num,
+            "previous_rank": prev_rank,
+            "rank_change": rank_change,
+            "rank_direction": rank_direction,
             "stars": p_stars,
             "tests_count": t_count,
             "in_top_3": in_top_3,

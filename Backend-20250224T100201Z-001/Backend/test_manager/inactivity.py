@@ -11,9 +11,11 @@ from test_manager.models import PracticeTest
 
 
 def format_practice_inactivity_label(inactive_days):
-    """Map inactive day count (> 7) to a clear duration label."""
-    if inactive_days <= 7:
+    """Map inactive day count (> 5) to a clear duration label."""
+    if inactive_days <= 5:
         return None
+    if inactive_days < 7:
+        return f"{inactive_days} days without a test"
     if inactive_days < 14:
         return "1 week without a test"
     if inactive_days < 21:

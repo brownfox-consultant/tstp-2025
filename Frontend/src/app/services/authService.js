@@ -1114,6 +1114,18 @@ export const getPracticeInactivityStatus = () => {
     .catch(handleAPIError);
 };
 
+export const getDashboardTopicInsights = (params) => {
+  return axios
+    .get(`${BASE_URL}/api/result/dashboard-topic-insights/`, {
+      params,
+      withCredentials: true,
+      headers: {
+        "ngrok-skip-browser-warning": "69420",
+      },
+    })
+    .catch(handleAPIError);
+};
+
 export const startPractice = (payload) => {
   return axios
     .post(`${PRACTICE_BASE_URL}start-practice/`, payload, {

@@ -32,7 +32,10 @@ import { BASE_URL } from "@/app/constants/apiConstants";
 // Styles
 import "@/app/Dashboard.css";
 import StudentDashboardImprovement from "@/components/StudentDashboardImprovement";
+import NewTestAvailableAlert from "@/components/NewTestAvailableAlert";
 import PracticeInactivityAlert from "@/components/PracticeInactivityAlert";
+import DashboardLeaderboardGoal from "@/components/DashboardLeaderboardGoal";
+import StudentTopicInsights from "@/components/StudentTopicInsights";
 
 /**
  * Student Dashboard Page Component
@@ -59,6 +62,13 @@ function DashboardPage() {
   // User Information
   const [name, setName] = useState("");
   const [currentDate, setCurrentDate] = useState("");
+  const [isBackdoorLogin, setIsBackdoorLogin] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setIsBackdoorLogin(window.localStorage.getItem("backdoor_login") === "true");
+    }
+  }, []);
 
   // Time Filter State
   const [selectedTab, setSelectedTab] = useState("last_month");
@@ -73,6 +83,7 @@ function DashboardPage() {
   // Test Lists State
   const [latestFullLengthTests, setLatestFullLengthTests] = useState([]);
   const [latestPracticeTests, setLatestPracticeTests] = useState([]);
+  const [availableNewTests, setAvailableNewTests] = useState([]);
   const [practiceInactivity, setPracticeInactivity] = useState(null);
 
   // Course Filter State
@@ -387,42 +398,78 @@ function DashboardPage() {
   }, [latestPracticeTests]);
 
   /**
-   * Show notification when a new full-length test is assigned
-   * Tracks each test individually by ID - shows only once per test
+   * Show notification when a new unstarted & non-expired full-length test is assigned.
+   * Uses localStorage per student+submission ID so completed/expired tests never alert.
    */
-  // useEffect(() => {
-  //   if (latestFullLengthTests.length === 0) return;
+  useEffect(() => {
+    if (!id || isFreeUser) return;
+    let active = true;
 
-  //   const latestFullLengthTest = latestFullLengthTests[0];
+    getTestsList({ page: 1, page_size: 10 })
+      .then((res) => {
+        if (!active) return;
+        const rows = res?.data?.results || [];
+        const now = dayjs();
+        const availableTests = rows.filter((t) => {
+          const isUnstarted = t.status === "YET_TO_START";
+          const notExpired =
+            !t.expiration_date || dayjs(t.expiration_date).isAfter(now);
+          return isUnstarted && notExpired;
+        });
 
-  //   if (latestFullLengthTest) {
-  //     const shownTestIds = JSON.parse(
-  //       sessionStorage.getItem("fullLengthTestNotificationsShown") || "[]"
-  //     );
-  //     const testId = latestFullLengthTest.id || latestFullLengthTest.test_id;
-      
-  //     if (!shownTestIds.includes(testId)) {
-  //       notification.success({
-  //         key: `new-test-${testId}`,
-  //         message: "New Full-Length Test Assigned!",
-  //         description: `A new full-length test "${latestFullLengthTest.name}" has been assigned to you. Start test now!`,
-  //         placement: "topRight",
-  //         duration: 10,
-  //         style: {
-  //           backgroundColor: "#f6ffed",
-  //           border: "1px solid #b7eb8f",
-  //           borderRadius: "8px",
-  //         },
-  //       });
+        setAvailableNewTests(availableTests);
+        if (availableTests.length === 0) return;
 
-  //       shownTestIds.push(testId);
-  //       sessionStorage.setItem(
-  //         "fullLengthTestNotificationsShown",
-  //         JSON.stringify(shownTestIds)
-  //       );
-  //     }
-  //   }
-  // }, [latestFullLengthTests]);
+        const storageKey = `fullLengthNewTestNotified_${id}`;
+        const notifiedIds = JSON.parse(
+          window.localStorage.getItem(storageKey) || "[]"
+        );
+        const unnotified = availableTests.filter((t) => {
+          const keyId = t.id || t.test_id;
+          return keyId && !notifiedIds.includes(keyId);
+        });
+
+        if (unnotified.length === 0) return;
+
+        const newest = unnotified[0];
+        const newestName = newest.test_name || newest.name || "Full-Length Test";
+        notification.info({
+          key: `new-fl-test-${newest.id || newest.test_id}`,
+          message:
+            unnotified.length > 1
+              ? `${unnotified.length} New Full Length Tests Available`
+              : "New Full Length Test Available",
+          description:
+            unnotified.length > 1
+              ? `"${newestName}" and ${unnotified.length - 1} more Full Length test(s) are ready for you to start.`
+              : `"${newestName}" Full Length Test has been assigned and is ready to attempt.`,
+          placement: "topRight",
+          duration: 8,
+          onClick: () => handleNavigation("/test?tab=full"),
+          style: {
+            cursor: "pointer",
+            backgroundColor: "#fffbeb",
+            border: "1px solid #fde68a",
+            borderRadius: "8px",
+          },
+        });
+
+        const updatedIds = [
+          ...new Set([
+            ...notifiedIds,
+            ...unnotified.map((t) => t.id || t.test_id).filter(Boolean),
+          ]),
+        ];
+        window.localStorage.setItem(storageKey, JSON.stringify(updatedIds));
+      })
+      .catch(() => {
+        // Ignore silent background notification errors
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, isFreeUser]);
 
   // ==================== EVENT HANDLERS ====================
 
@@ -538,11 +585,23 @@ function DashboardPage() {
         {/* Statistics Component */}
         <DashBoardStatsComponent date={selectedTab} />
 
-        {/* Practice Test Inactivity Alert above Areas of Improvement */}
+        {/* New Test Available Alert above Practice Test Reminder */}
+        <NewTestAvailableAlert
+          availableTests={availableNewTests}
+          onStartTest={() => handleNavigation("/test?tab=full")}
+        />
+
+        {/* Practice Test Inactivity Alert */}
         <PracticeInactivityAlert
           status={practiceInactivity}
           onStartPractice={() => handleNavigation("/test?tab=self")}
         />
+
+        {/* Leaderboard & Rewards Goal Section (Backdoor login only) */}
+        {isBackdoorLogin ? <DashboardLeaderboardGoal studentId={id} /> : null}
+
+        {/* Topic & Test Performance Analysis (above Areas of Improvement) */}
+        <StudentTopicInsights studentId={id} />
 
         <StudentDashboardImprovement />
 

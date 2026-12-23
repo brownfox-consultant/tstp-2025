@@ -4,8 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Skeleton } from "antd";
 import {
   ArrowDownOutlined,
+  ArrowUpOutlined,
   CalendarOutlined,
   DownOutlined,
+  FireFilled,
   ReloadOutlined,
   StarFilled,
 } from "@ant-design/icons";
@@ -14,94 +16,7 @@ import {
   getTopScorerBoard,
 } from "@/app/services/starsService";
 import WeeklyHistoryAccordionTable from "./WeeklyHistoryAccordionTable";
-
-/** Custom Trophy Cup SVG per podium rank (1 = Gold, 2 = Silver, 3 = Bronze) */
-function TrophyCupIcon({ rank = 1, size = 30, muted = false }) {
-  const palette =
-    rank === 1
-      ? {
-          cupLight: "#FDE68A",
-          cupMid: "#F59E0B",
-          cupDark: "#B45309",
-          rim: "#FEF3C7",
-          base: "#92400E",
-          star: "#FFFBEB",
-        }
-      : rank === 2
-      ? {
-          cupLight: "#E2E8F0",
-          cupMid: "#64748B",
-          cupDark: "#334155",
-          rim: "#F8FAFC",
-          base: "#1E293B",
-          star: "#FFFFFF",
-        }
-      : {
-          cupLight: "#FED7AA",
-          cupMid: "#EA580C",
-          cupDark: "#9A3412",
-          rim: "#FFEDD5",
-          base: "#7C2D12",
-          star: "#FFF7ED",
-        };
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      aria-hidden="true"
-      style={muted ? { opacity: 0.45 } : undefined}
-    >
-      <path
-        d="M18 16H11C9.3 16 8 17.4 8 19.2C8 25.5 12.2 30.8 18.8 31.8"
-        stroke={palette.cupDark}
-        strokeWidth="3.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M46 16H53C54.7 16 56 17.4 56 19.2C56 25.5 51.8 30.8 45.2 31.8"
-        stroke={palette.cupDark}
-        strokeWidth="3.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M18 12H46V24C46 33.4 39.8 40 32 40C24.2 40 18 33.4 18 24V12Z"
-        fill={palette.cupMid}
-        stroke={palette.cupDark}
-        strokeWidth="2"
-      />
-      <path
-        d="M21 15H27V24C27 30.2 29 35 31.5 37.5C25.5 36.8 21 31.2 21 24V15Z"
-        fill={palette.cupLight}
-        opacity="0.7"
-      />
-      <rect
-        x="15"
-        y="9"
-        width="34"
-        height="5"
-        rx="2.5"
-        fill={palette.rim}
-        stroke={palette.cupDark}
-        strokeWidth="1.8"
-      />
-      <path
-        d="M32 18.5L34.1 22.8L38.8 23.5L35.4 26.8L36.2 31.5L32 29.3L27.8 31.5L28.6 26.8L25.2 23.5L29.9 22.8L32 18.5Z"
-        fill={palette.star}
-      />
-      <rect x="28.5" y="40" width="7" height="9" fill={palette.cupDark} />
-      <path
-        d="M21 49H43L45 55H19L21 49Z"
-        fill={palette.base}
-        stroke={palette.cupDark}
-        strokeWidth="1.5"
-      />
-      <rect x="17" y="55" width="30" height="4" rx="2" fill={palette.cupDark} />
-    </svg>
-  );
-}
+import LeaderboardRankBadge from "./LeaderboardRankBadge";
 
 /** Clean stage backdrop (subtle warm champagne spotlight & fine dot texture, no background circles) */
 function UniqueStageBackdrop() {
@@ -250,7 +165,7 @@ export default function TopScorerBoard({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-white border border-amber-300 shadow-xs flex items-center justify-center flex-shrink-0">
-              <TrophyCupIcon rank={1} size={30} />
+              <LeaderboardRankBadge rank={1} size={32} />
             </div>
             <div>
               <h2 className="text-lg md:text-xl font-extrabold text-gray-900 m-0 leading-tight">
@@ -324,7 +239,7 @@ export default function TopScorerBoard({
               }
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end pt-3">
               {podiumOrderSlots.map((slot) => {
                 const cfg = PILLAR_CONFIG[slot.rank];
 
@@ -332,38 +247,23 @@ export default function TopScorerBoard({
                   return (
                     <div
                       key={`empty-${slot.rank}`}
-                      className={`${cfg.orderClass} ${cfg.heightClass} rounded-2xl border border-dashed border-gray-300 bg-white/90 overflow-hidden flex flex-col justify-between`}
+                      className={`${cfg.orderClass} ${cfg.heightClass} relative rounded-2xl border border-dashed border-gray-300 bg-white/90 flex flex-col justify-between`}
                     >
-                      {/* Top-left properly aligned Trophy + Rank number */}
-                      <div className="flex items-center justify-between px-4 pt-3.5">
-                        <div className="inline-flex items-center gap-2">
-                          <TrophyCupIcon rank={slot.rank} size={cfg.trophySize} muted />
-                          <span
-                            className={`w-6 h-6 rounded-full text-xs font-bold inline-flex items-center justify-center opacity-80 ${cfg.rankCircleClass}`}
-                            aria-label={`Rank ${slot.rank}`}
-                          >
-                            {slot.rank}
-                          </span>
-                        </div>
-                        <span />
-                      </div>
-
-                      {/* Big centered name-monogram style empty circle */}
-                      <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-4 gap-3">
-                        <div
-                          className={`${cfg.avatarSizeClass} rounded-full border-4 font-extrabold flex items-center justify-center shadow-xs ${cfg.emptyCircleClass}`}
-                          aria-hidden="true"
-                        >
-                          —
-                        </div>
-                        <p className="text-xs font-medium text-gray-800 m-0 max-w-[210px]">
+                      {/* Center: Modern muted Rank Crest */}
+                      <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-6 gap-3">
+                        <LeaderboardRankBadge
+                          rank={slot.rank}
+                          size={slot.rank === 1 ? 82 : 70}
+                          muted
+                        />
+                        <p className="text-xs font-medium text-gray-700 m-0 max-w-[210px]">
                           {role === "student"
                             ? "Spot open — complete a test to claim this rank!"
                             : "No qualifying test stars earned for this rank yet."}
                         </p>
                       </div>
 
-                      <div className={`px-3 py-2 text-center text-xs font-bold opacity-85 ${cfg.pedestalClass}`}>
+                      <div className={`px-3 py-2 text-center text-xs font-bold opacity-85 rounded-b-2xl ${cfg.pedestalClass}`}>
                         {cfg.placeText}
                       </div>
                     </div>
@@ -373,20 +273,26 @@ export default function TopScorerBoard({
                 return (
                   <div
                     key={`rank-${slot.rank}-${slot.student_id}`}
-                    className={`${cfg.orderClass} ${cfg.heightClass} rounded-2xl border overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5 ${cfg.cardClass}`}
+                    className={`${cfg.orderClass} ${cfg.heightClass} relative rounded-2xl border flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5 ${cfg.cardClass}`}
                   >
-                    {/* Top row: properly aligned upright Trophy + Rank number & self/child tag */}
-                    <div className="flex items-center justify-between px-4 pt-3.5">
-                      <div className="inline-flex items-center gap-2">
-                        <TrophyCupIcon rank={slot.rank} size={cfg.trophySize} />
-                        <span
-                          className={`w-6 h-6 rounded-full text-xs font-extrabold inline-flex items-center justify-center ${cfg.rankCircleClass}`}
-                          aria-label={`Rank ${slot.rank}`}
-                        >
-                          {slot.rank}
-                        </span>
+                    {/* #1 Rank Highlight Ribbon sitting cleanly above the Champion card */}
+                    {slot.rank === 1 ? (
+                      <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#F59E0B] via-[#F59403] to-[#EA580C] text-white text-[11px] font-bold tracking-wide shadow-md whitespace-nowrap">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path
+                            d="M3 18H21L19 7L14 12L12 5L10 12L5 7L3 18Z"
+                            fill="#FEF08A"
+                            stroke="#FFFFFF"
+                            strokeWidth="1.6"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>Top Scorer Champion</span>
                       </div>
+                    ) : null}
 
+                    {/* Top row: subtle status tag (You / Your child) */}
+                    <div className="flex items-center justify-end px-4 pt-3.5 min-h-[32px]">
                       {slot.is_self ? (
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F59403] text-white shadow-xs">
                           You
@@ -395,19 +301,15 @@ export default function TopScorerBoard({
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-600 text-white shadow-xs">
                           Your child
                         </span>
-                      ) : (
-                        <span />
-                      )}
+                      ) : null}
                     </div>
 
-                    {/* Center: Big Name-Initials Icon Circle + Student Name + Stars */}
-                    <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-4 gap-3">
-                      <div
-                        className={`${cfg.avatarSizeClass} rounded-full border-4 shadow-md font-extrabold tracking-wide flex items-center justify-center ${cfg.avatarRingClass}`}
-                        aria-hidden="true"
-                      >
-                        {slot.initials}
-                      </div>
+                    {/* Center: Shared Modern Vector Rank Crest + Student Name + Stars */}
+                    <div className="flex-1 flex flex-col items-center justify-center text-center px-4 pb-4 gap-3">
+                      <LeaderboardRankBadge
+                        rank={slot.rank}
+                        size={slot.rank === 1 ? 92 : 76}
+                      />
 
                       <div className="w-full min-w-0">
                         <div
@@ -436,7 +338,7 @@ export default function TopScorerBoard({
                     </div>
 
                     {/* Podium Pedestal Base */}
-                    <div className={`px-3 py-2 text-center text-xs font-bold tracking-wide ${cfg.pedestalClass}`}>
+                    <div className={`px-3 py-2 text-center text-xs font-bold tracking-wide rounded-b-2xl ${cfg.pedestalClass}`}>
                       {cfg.placeText}
                     </div>
                   </div>
@@ -468,6 +370,61 @@ export default function TopScorerBoard({
                           0 stars earned yet
                         </span>
                       )}
+
+                      {myStanding.rank_direction === "up" && myStanding.rank_change > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                          <ArrowUpOutlined style={{ fontSize: 10 }} aria-hidden="true" />
+                          <span>
+                            Up {myStanding.rank_change} from last{" "}
+                            {period === "weekly" ? "week" : "month"}
+                            {myStanding.previous_rank ? ` (Rank ${myStanding.previous_rank})` : ""}
+                          </span>
+                        </span>
+                      ) : myStanding.rank_direction === "down" ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 border border-red-200 text-red-700 font-semibold">
+                          <ArrowDownOutlined style={{ fontSize: 10 }} aria-hidden="true" />
+                          <span>
+                            {myStanding.rank_change
+                              ? `Down ${Math.abs(myStanding.rank_change)} from last ${
+                                  period === "weekly" ? "week" : "month"
+                                }${myStanding.previous_rank ? ` (Rank ${myStanding.previous_rank})` : ""}`
+                              : `Dropped from Rank ${myStanding.previous_rank} last ${
+                                  period === "weekly" ? "week" : "month"
+                                }`}
+                          </span>
+                        </span>
+                      ) : myStanding.rank_direction === "same" ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-50 border border-gray-200 text-gray-700 font-medium">
+                          Same rank as last {period === "weekly" ? "week" : "month"}
+                        </span>
+                      ) : myStanding.rank_direction === "new" ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-800 font-semibold">
+                          New on board this {period === "weekly" ? "week" : "month"}
+                        </span>
+                      ) : null}
+
+                      {(() => {
+                        const streakWeeks = myStanding.streak_weeks ?? 0;
+                        const hasStreak = streakWeeks > 0;
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-semibold ${
+                              hasStreak
+                                ? "bg-orange-50 border-orange-200 text-orange-800"
+                                : "bg-gray-50 border-gray-200 text-gray-700"
+                            }`}
+                          >
+                            <FireFilled
+                              style={{
+                                color: hasStreak ? "#EA580C" : "#9CA3AF",
+                                fontSize: 11,
+                              }}
+                              aria-hidden="true"
+                            />
+                            <span>{streakWeeks}-week active streak</span>
+                          </span>
+                        );
+                      })()}
                     </div>
                   ) : role === "parent" && childrenStanding.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +432,7 @@ export default function TopScorerBoard({
                       {childrenStanding.map((c) => (
                         <span
                           key={c.student_id}
-                          className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-amber-50/70 border border-amber-200 font-medium"
+                          className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-50/70 border border-amber-200 font-medium"
                         >
                           <strong className="text-gray-900">{c.student_name}</strong>
                           <span className="text-amber-300" aria-hidden="true">|</span>
@@ -484,6 +441,35 @@ export default function TopScorerBoard({
                               ? `Rank ${c.rank} (${c.stars.toLocaleString()} stars)`
                               : "0 stars earned yet"}
                           </span>
+                          {c.rank_direction === "up" && c.rank_change > 0 ? (
+                            <span className="text-emerald-700 font-semibold">
+                              ↑{c.rank_change}
+                            </span>
+                          ) : c.rank_direction === "down" && c.rank_change ? (
+                            <span className="text-red-600 font-semibold">
+                              ↓{Math.abs(c.rank_change)}
+                            </span>
+                          ) : null}
+                          {(() => {
+                            const childStreak = c.streak_weeks ?? 0;
+                            const hasChildStreak = childStreak > 0;
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1 font-semibold ${
+                                  hasChildStreak ? "text-orange-800" : "text-gray-600"
+                                }`}
+                              >
+                                <FireFilled
+                                  style={{
+                                    color: hasChildStreak ? "#EA580C" : "#9CA3AF",
+                                    fontSize: 10,
+                                  }}
+                                  aria-hidden="true"
+                                />
+                                <span>{childStreak}w streak</span>
+                              </span>
+                            );
+                          })()}
                         </span>
                       ))}
                     </div>

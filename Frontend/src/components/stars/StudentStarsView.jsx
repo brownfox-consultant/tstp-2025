@@ -461,6 +461,11 @@ export default function StudentStarsView({
                     {progressPercent}%
                   </span>
                 </div>
+                {!goalReached ? (
+                  <div className="text-[11px] text-gray-700 mt-1">
+                    Earn stars in Full-Length tests (score tier + 100 completion bonus) or Practice tests (5 bonus + 1 per correct).
+                  </div>
+                ) : null}
               </div>
 
               {/* Structured Source & Lifetime Breakdown Badges */}

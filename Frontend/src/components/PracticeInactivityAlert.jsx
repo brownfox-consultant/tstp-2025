@@ -19,33 +19,31 @@ export default function PracticeInactivityAlert({ status, onStartPractice }) {
     ? dayjs(status.last_attempt_at).format("MMM D, YYYY")
     : null;
 
-  // Match severity palette cleanly without loud contrast issues
-  const isMonthPlus = days >= 28;
-  const isMidRange = days >= 14 && days < 28;
-
-  const containerStyle = isMonthPlus
-    ? "border-red-200 bg-gradient-to-r from-red-50/90 via-white to-orange-50/50"
-    : isMidRange
-    ? "border-orange-200 bg-gradient-to-r from-orange-50/90 via-white to-amber-50/50"
-    : "border-amber-200 bg-gradient-to-r from-amber-50/90 via-white to-yellow-50/40";
-
-  const iconStyle = isMonthPlus
-    ? "bg-red-100 text-red-600"
-    : isMidRange
-    ? "bg-orange-100 text-orange-600"
-    : "bg-amber-100 text-amber-700";
-
-  const badgeStyle = isMonthPlus
-    ? "bg-red-100 text-red-800 border-red-200"
-    : isMidRange
-    ? "bg-orange-100 text-orange-900 border-orange-200"
-    : "bg-amber-100 text-amber-900 border-amber-200";
+  const containerStyle = "border border-gray-200 bg-white";
+  const iconStyle = "bg-slate-100 text-slate-700";
 
   return (
     <div
       role="alert"
-      className={`rounded-2xl border p-4 md:px-6 md:py-4 shadow-[0_2px_12px_rgba(15,23,42,0.04)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${containerStyle}`}
+      className={`rounded-2xl p-4 md:px-6 md:py-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${containerStyle}`}
     >
+      <style>{`
+        @keyframes alertBadgeBlink {
+          0%, 49% {
+            background-color: #dc2626;
+            color: #ffffff;
+            border-color: #dc2626;
+          }
+          50%, 100% {
+            background-color: #fef2f2;
+            color: #b91c1c;
+            border-color: #ef4444;
+          }
+        }
+        .alert-badge-blink {
+          animation: alertBadgeBlink 1.4s steps(1, end) infinite;
+        }
+      `}</style>
       <div className="flex items-start sm:items-center gap-3.5 min-w-0">
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconStyle}`}
@@ -59,9 +57,7 @@ export default function PracticeInactivityAlert({ status, onStartPractice }) {
             <span className="text-sm font-bold text-gray-900">
               Practice Test Reminder
             </span>
-            <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${badgeStyle}`}
-            >
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border border-red-500 alert-badge-blink">
               {status.duration_label}
             </span>
           </div>
@@ -90,7 +86,7 @@ export default function PracticeInactivityAlert({ status, onStartPractice }) {
         <button
           type="button"
           onClick={onStartPractice}
-          className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-[#f59403] hover:bg-[#d97706] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 border-0 shadow-sm transition cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-[#0071BC] hover:bg-[#005a96] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 border-0 shadow-sm transition cursor-pointer whitespace-nowrap"
         >
           <span>Start Practice Test</span>
           <ArrowRightOutlined style={{ fontSize: 12 }} aria-hidden="true" />
