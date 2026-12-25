@@ -130,11 +130,11 @@ const flatItemsBottom = [
   },
   { key: "courses", icon: <AppstoreOutlined />, label: "Courses" },
   { key: "questions", icon: <QuestionOutlined />, label: "Questions" },
-  // {
-  //   key: "ai-generated-questions",
-  //   icon: <RobotOutlined />,
-  //   label: "AI-generated questions",
-  // },
+  {
+    key: "ai-generated-questions",
+    icon: <RobotOutlined />,
+    label: "AI-generated questions",
+  },
   {
     key: "tests",
     icon: <FontSizeOutlined />,

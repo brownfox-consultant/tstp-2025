@@ -6,6 +6,7 @@ from user_manager.models import User
 
 from django.db import models
 from django.conf import settings
+import uuid
 
 
 class Course(models.Model):
@@ -138,6 +139,41 @@ class SubTopic(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class AIQuestionGenerationJob(models.Model):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    STATUS_CHOICES = [
+        (QUEUED, "Queued"),
+        (RUNNING, "Running"),
+        (SUCCEEDED, "Succeeded"),
+        (FAILED, "Failed"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ai_question_generation_jobs",
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=QUEUED)
+    request_data = models.JSONField(default=dict)
+    questions = models.JSONField(default=list)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["requested_by", "status"],
+                name="course_mana_request_d2ef68_idx",
+            )
+        ]
 
 
 

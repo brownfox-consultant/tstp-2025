@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, Button, Checkbox, Input, InputNumber, Select, Spin, Tag, notification } from "antd";
 import {
   CheckCircleOutlined,
@@ -18,10 +18,21 @@ import axios from "axios";
 import { getSubjectTopics } from "@/app/services/authService";
 import { getCoursesInsideAuth } from "@/app/services/courseService";
 import { BASE_URL } from "@/app/constants/apiConstants";
+import {
+  generateAiQuestionDrafts,
+  getAiQuestionGenerationState,
+  subscribeToAiQuestionGeneration,
+  updateAiQuestionDrafts,
+} from "@/lib/aiQuestionGeneration";
 
 const option = (value, label = value) => ({ value, label });
 
 export default function AiGeneratedQuestions() {
+  const generationState = useSyncExternalStore(
+    subscribeToAiQuestionGeneration,
+    getAiQuestionGenerationState,
+    getAiQuestionGenerationState,
+  );
   const [courses, setCourses] = useState([]);
   const [topics, setTopics] = useState([]);
   const [course, setCourse] = useState();
@@ -33,11 +44,10 @@ export default function AiGeneratedQuestions() {
   const [prompt, setPrompt] = useState("");
   const [files, setFiles] = useState([]);
   const [count, setCount] = useState(10);
-  const [questions, setQuestions] = useState([]);
+  const [questions, setQuestions] = useState(generationState.questions);
   const [verified, setVerified] = useState({});
   const [transferring, setTransferring] = useState({});
   const [transferred, setTransferred] = useState({});
-  const [generating, setGenerating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState(null);
@@ -45,6 +55,12 @@ export default function AiGeneratedQuestions() {
   const [isDragging, setIsDragging] = useState(false);
   const [bulkTransferring, setBulkTransferring] = useState(false);
   const fileInput = useRef(null);
+  const generating = generationState.generating;
+
+  useEffect(() => {
+    setQuestions(generationState.questions);
+    if (generationState.error) setError(generationState.error);
+  }, [generationState.questions, generationState.error]);
 
   useEffect(() => {
     getCoursesInsideAuth()
@@ -112,7 +128,7 @@ export default function AiGeneratedQuestions() {
     processFiles(dropped);
   };
 
-  const generateQuestions = async (event) => {
+  const generateQuestions = (event) => {
     event.preventDefault();
     if (!subjectId || !topic) {
       setError("Choose a course, subject, and topic so questions can be transferred to the right place.");
@@ -122,27 +138,17 @@ export default function AiGeneratedQuestions() {
       setError("Enter a prompt or attach a source file to get started.");
       return;
     }
-    setGenerating(true); setError(""); setQuestions([]); setVerified({}); setTransferred({}); setEditingId(null);
-    try {
-      const formData = new FormData();
-      formData.append("course_subject_id", subjectId);
-      formData.append("topic", topic);
-      formData.append("sub_topic", subTopic || "");
-      formData.append("count", count);
-      formData.append("prompt", prompt.trim());
-      formData.append("filters", JSON.stringify({ difficulty }));
-      files.forEach((file) => formData.append("source_files", file));
-      const response = await axios.post(`${BASE_URL}/api/question/generate-ai/`, formData, {
-        withCredentials: true,
-        headers: { "X-CSRFToken": window.localStorage.getItem("csrfToken") },
-      });
-      const destination = { subjectId, course, subject, topic, subTopic, difficulty };
-      setQuestions((response.data?.questions || []).map((question, index) => ({ ...question, id: `${Date.now()}-${index}`, destination })));
-    } catch (err) {
-      setError(err?.response?.data?.detail || "Could not generate questions. Please try again.");
-    } finally {
-      setGenerating(false);
-    }
+    setError(""); setQuestions([]); setVerified({}); setTransferred({}); setEditingId(null);
+    const formData = new FormData();
+    formData.append("course_subject_id", subjectId);
+    formData.append("topic", topic);
+    formData.append("sub_topic", subTopic || "");
+    formData.append("count", count);
+    formData.append("prompt", prompt.trim());
+    formData.append("filters", JSON.stringify({ difficulty }));
+    files.forEach((file) => formData.append("source_files", file));
+    const destination = { subjectId, course, subject, topic, subTopic, difficulty };
+    generateAiQuestionDrafts(formData, destination);
   };
 
   const transferQuestion = async (item) => {
@@ -199,7 +205,9 @@ export default function AiGeneratedQuestions() {
   };
 
   const handleDeleteDraft = (id) => {
-    setQuestions((current) => current.filter((q) => q.id !== id));
+    const nextQuestions = questions.filter((q) => q.id !== id);
+    setQuestions(nextQuestions);
+    updateAiQuestionDrafts(nextQuestions);
     setVerified((current) => {
       const next = { ...current };
       delete next[id];
@@ -208,14 +216,14 @@ export default function AiGeneratedQuestions() {
   };
 
   const updateQuestionText = (id, text) => {
-    setQuestions((current) => current.map((q) => (q.id === id ? { ...q, question: text } : q)));
+    const nextQuestions = questions.map((q) => (q.id === id ? { ...q, question: text } : q));
+    setQuestions(nextQuestions);
+    updateAiQuestionDrafts(nextQuestions);
   };
 
   const selectedCount = questions.filter((q) => verified[q.id] && !transferred[q.id]).length;
   const selectableCount = questions.filter((q) => !transferred[q.id]).length;
   const allSelected = selectableCount > 0 && selectedCount === selectableCount;
-  const isApiKeyMissing = error.toLowerCase().includes("openai_api_key");
-
   return (
     <main className="w-full space-y-5">
       {/* Compact Top Page Header */}
@@ -370,7 +378,7 @@ export default function AiGeneratedQuestions() {
                 </div>
               )}
               <p className="mt-2 text-[13px] text-gray-400">
-                Prompt and extracted file contents are sent to OpenAI. Avoid sensitive data.
+                Prompt and extracted file contents are sent to your configured local Ollama model.
               </p>
             </div>
 
@@ -443,7 +451,7 @@ export default function AiGeneratedQuestions() {
                 <div className="flex items-center gap-2">
                   <Button
                     size="small"
-                    onClick={() => { setQuestions([]); setVerified({}); setTransferred({}); }}
+                    onClick={() => { setQuestions([]); updateAiQuestionDrafts([]); setVerified({}); setTransferred({}); }}
                   >
                     Clear drafts
                   </Button>
