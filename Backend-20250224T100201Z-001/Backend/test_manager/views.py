@@ -12949,6 +12949,8 @@ class ResultViewSet(viewsets.ModelViewSet):
                             "strong"
                             if accuracy_percent >= 70
                             else "improve"
+                            if total_attempted > 0
+                            else "not_attempted"
                         ),
 
                         "test_type_used": test_type,
@@ -12975,7 +12977,8 @@ class ResultViewSet(viewsets.ModelViewSet):
             good_at = [
                 topic
                 for topic in topics_response
-                if topic["score"] >= 70
+                if topic["total_attempted"] > 0
+                and topic["score"] >= 70
             ]
 
             # ==========================================================
@@ -12985,21 +12988,27 @@ class ResultViewSet(viewsets.ModelViewSet):
             needs_improvement = [
                 topic
                 for topic in topics_response
-                if topic["score"] < 70
+                if topic["total_attempted"] > 0
+                and topic["score"] < 70
             ]
 
             # ==========================================================
             # SUBJECT AVERAGE
             # ==========================================================
 
-            if topics_response:
+            attempted_topics = [
+                topic
+                for topic in topics_response
+                if topic["total_attempted"] > 0
+            ]
 
+            if attempted_topics:
                 average_score = round(
                     sum(
                         topic["score"]
-                        for topic in topics_response
+                        for topic in attempted_topics
                     )
-                    / len(topics_response),
+                    / len(attempted_topics),
                     2
                 )
 

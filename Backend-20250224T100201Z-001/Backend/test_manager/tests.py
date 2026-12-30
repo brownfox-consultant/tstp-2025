@@ -572,3 +572,46 @@ def test_stagnant_topics_and_next_target_score_analysis():
     assert practice_insights["target_score_analysis"] is None
 
 
+@pytest.mark.django_db
+def test_student_improvement_does_not_count_unattempted_topics():
+    from course_manager.models import Topic
+
+    role_student, _ = Role.objects.get_or_create(name="student", defaults={"description": "Student"})
+    student = User.objects.create_user(
+        email="improvement_unattempted@example.com",
+        phone_number="+919000000899",
+        name="Unattempted Student",
+        role=role_student,
+    )
+    course, _ = Course.objects.get_or_create(name="SAT Unattempted Topics")
+    math_subject, _ = Subject.objects.get_or_create(name="Math")
+    english_subject, _ = Subject.objects.get_or_create(name="English")
+    math_course_subject = CourseSubjects.objects.create(
+        course=course, subject=math_subject, order=1, metadata={}
+    )
+    english_course_subject = CourseSubjects.objects.create(
+        course=course, subject=english_subject, order=2, metadata={}
+    )
+    for course_subject in (math_course_subject, english_course_subject):
+        for index in range(4):
+            Topic.objects.create(
+                name=f"{course_subject.subject.name} Topic {index + 1}",
+                course_subject=course_subject,
+            )
+
+    client = APIClient()
+    client.force_authenticate(user=student)
+    response = client.get(
+        "/api/result/student-improvement/",
+        {"student_id": student.id, "course_id": course.id, "test_type": "fullLength"},
+    )
+
+    assert response.status_code == 200
+    for subject in response.data["subjects"]:
+        assert len(subject["topics"]) == 4
+        assert subject["average_score"] == 0
+        assert subject["good_at"] == []
+        assert subject["needs_improvement"] == []
+        assert all(topic["status"] == "not_attempted" for topic in subject["topics"])
+
+
