@@ -1,4 +1,6 @@
 import logging
+import socket
+import threading
 import uuid
 import os
 import urllib.error
@@ -654,6 +656,53 @@ def get_question_field_changes(before, after):
 
 
 
+class AIQuestionGenerationCancelled(Exception):
+    pass
+
+
+def _read_ollama_stream(api_response, is_cancelled):
+    output = []
+    reader_errors = []
+    finished = threading.Event()
+
+    def read_chunks():
+        try:
+            for line in api_response:
+                if not line.strip():
+                    continue
+                chunk = json.loads(line.decode("utf-8"))
+                if chunk.get("error"):
+                    raise ValueError(chunk["error"])
+                output.append(chunk.get("response", ""))
+                if chunk.get("done"):
+                    break
+        except Exception as error:
+            reader_errors.append(error)
+        finally:
+            finished.set()
+
+    reader = threading.Thread(target=read_chunks, daemon=True)
+    reader.start()
+    while not finished.wait(1):
+        if is_cancelled():
+            raw_socket = getattr(
+                getattr(getattr(api_response, "fp", None), "raw", None),
+                "_sock",
+                None,
+            )
+            if raw_socket:
+                try:
+                    raw_socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            api_response.close()
+            reader.join(timeout=2)
+            raise AIQuestionGenerationCancelled
+    if reader_errors:
+        raise reader_errors[0]
+    return {"response": "".join(output)}
+
+
 class QuestionViewSet(viewsets.ModelViewSet):
     queryset = Question.get_all()
     serializer_class = CreateQuestionSerializer
@@ -672,15 +721,93 @@ class QuestionViewSet(viewsets.ModelViewSet):
 
     @action(
         detail=False,
-        methods=["get", "post"],
+        methods=["get", "post", "delete"],
         url_path="generate-ai",
         permission_classes=[IsAdminOrContentDeveloper],
     )
     def generate_ai_questions(self, request):
         if request.method == "GET":
+            if request.query_params.get("history") == "true":
+                jobs = AIQuestionGenerationJob.objects.filter(
+                    requested_by=request.user,
+                ).only("id", "status", "error", "created_at", "request_data")
+                history = []
+                for job in jobs:
+                    destination = job.request_data.get("destination")
+                    if isinstance(destination, str):
+                        try:
+                            destination = json.loads(destination)
+                        except json.JSONDecodeError:
+                            destination = None
+                    history.append({
+                        "job_id": str(job.id),
+                        "status": job.status,
+                        "detail": job.error,
+                        "created_at": job.created_at.isoformat(),
+                        "destination": destination if isinstance(destination, dict) else None,
+                    })
+                return Response({
+                    "jobs": history
+                })
+
             job_id = request.query_params.get("job_id")
+            if job_id:
+                try:
+                    job_id = uuid.UUID(str(job_id))
+                except (TypeError, ValueError, AttributeError):
+                    return Response({"detail": "A valid job_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+                job = get_object_or_404(
+                    AIQuestionGenerationJob,
+                    id=job_id,
+                    requested_by=request.user,
+                )
+            elif request.query_params.get("latest") == "true":
+                user_jobs = AIQuestionGenerationJob.objects.filter(requested_by=request.user)
+                job = user_jobs.first()
+                if not job:
+                    return Response({"status": "NONE", "questions": []})
+            else:
+                return Response(
+                    {"detail": "Provide a job_id or set latest=true."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            destination = job.request_data.get("destination")
+            if isinstance(destination, str):
+                try:
+                    destination = json.loads(destination)
+                except json.JSONDecodeError:
+                    destination = None
+            if not isinstance(destination, dict):
+                request_data = job.request_data
+                course_subject = CourseSubjects.objects.select_related(
+                    "course", "subject"
+                ).filter(id=request_data.get("course_subject_id")).first()
+                filters = request_data.get("filters") or {}
+                if isinstance(filters, str):
+                    try:
+                        filters = json.loads(filters)
+                    except json.JSONDecodeError:
+                        filters = {}
+                destination = {
+                    "subjectId": request_data.get("course_subject_id"),
+                    "course": course_subject.course.name if course_subject else "",
+                    "subject": course_subject.subject.name if course_subject else "",
+                    "topic": request_data.get("topic", ""),
+                    "subTopic": request_data.get("sub_topic") or None,
+                    "difficulty": filters.get("difficulty", Question.MODERATE_DIFFICULTY),
+                }
+            return Response({
+                "job_id": str(job.id),
+                "status": job.status,
+                "questions": job.questions if job.status == AIQuestionGenerationJob.SUCCEEDED else [],
+                "detail": job.error,
+                "destination": destination,
+            })
+
+        if request.method == "DELETE":
             try:
-                job_id = uuid.UUID(str(job_id))
+                job_id = uuid.UUID(str(request.query_params.get("job_id")))
             except (TypeError, ValueError, AttributeError):
                 return Response({"detail": "A valid job_id is required."}, status=status.HTTP_400_BAD_REQUEST)
             job = get_object_or_404(
@@ -688,12 +815,31 @@ class QuestionViewSet(viewsets.ModelViewSet):
                 id=job_id,
                 requested_by=request.user,
             )
-            return Response({
-                "job_id": str(job.id),
-                "status": job.status,
-                "questions": job.questions if job.status == AIQuestionGenerationJob.SUCCEEDED else [],
-                "detail": job.error,
-            })
+            if job.status in (AIQuestionGenerationJob.QUEUED, AIQuestionGenerationJob.RUNNING):
+                return Response(
+                    {"detail": "Cancel the active generation before removing it."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            job.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        if request.data.get("action") == "cancel":
+            try:
+                job_id = uuid.UUID(str(request.data.get("job_id")))
+            except (TypeError, ValueError, AttributeError):
+                return Response({"detail": "A valid job_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+            with transaction.atomic():
+                job = get_object_or_404(
+                    AIQuestionGenerationJob.objects.select_for_update(),
+                    id=job_id,
+                    requested_by=request.user,
+                )
+                if job.status in (AIQuestionGenerationJob.QUEUED, AIQuestionGenerationJob.RUNNING):
+                    job.status = AIQuestionGenerationJob.CANCELLED
+                    job.error = ""
+                    job.save(update_fields=["status", "error", "updated_at"])
+            return Response({"job_id": str(job.id), "status": job.status})
 
         payload = {
             key: request.data.get(key)
@@ -705,6 +851,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
                 "prompt",
                 "filters",
                 "source_material",
+                "destination",
             )
             if request.data.get(key) is not None
         }
@@ -726,7 +873,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
         try:
             from course_manager.tasks import generate_ai_question_job
 
-            generate_ai_question_job.delay(str(job.id))
+            generate_ai_question_job.apply_async(args=[str(job.id)], task_id=str(job.id))
         except Exception:
             self.logger.exception("Could not enqueue AI question generation job %s", job.id)
             job.status = AIQuestionGenerationJob.FAILED
@@ -738,7 +885,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
             status=status.HTTP_202_ACCEPTED,
         )
 
-    def _generate_ai_questions_sync(self, request):
+    def _generate_ai_questions_sync(self, request, is_cancelled=None):
         """Generate draft questions with the configured local Ollama model."""
 
         try:
@@ -885,7 +1032,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
                 "num_ctx": num_ctx,
                 "num_predict": num_predict,
             },
-            "stream": False,
+            "stream": is_cancelled is not None,
         }
         if model.lower().startswith("qwen3"):
             payload["think"] = False
@@ -897,6 +1044,8 @@ class QuestionViewSet(viewsets.ModelViewSet):
         )
 
         try:
+            if is_cancelled and is_cancelled():
+                raise AIQuestionGenerationCancelled
             api_request = urllib.request.Request(
                 api_url,
                 data=json.dumps(payload).encode("utf-8"),
@@ -904,7 +1053,12 @@ class QuestionViewSet(viewsets.ModelViewSet):
                 method="POST",
             )
             with urllib.request.urlopen(api_request, timeout=request_timeout) as api_response:
-                ai_response = json.loads(api_response.read().decode("utf-8"))
+                if is_cancelled:
+                    ai_response = _read_ollama_stream(api_response, is_cancelled)
+                else:
+                    ai_response = json.loads(api_response.read().decode("utf-8"))
+        except AIQuestionGenerationCancelled:
+            raise
         except urllib.error.HTTPError as exc:
             self.logger.error("Ollama question generation failed: status=%s", exc.code)
             if exc.code == 404:
@@ -927,6 +1081,12 @@ class QuestionViewSet(viewsets.ModelViewSet):
             self.logger.error("Ollama returned invalid JSON during question generation: %s", exc)
             return Response(
                 {"detail": "Local Ollama returned an invalid response. Please try again."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except ValueError as exc:
+            self.logger.error("Ollama returned an error during question generation: %s", exc)
+            return Response(
+                {"detail": "Local Ollama could not complete question generation. Please try again."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

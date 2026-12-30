@@ -3,17 +3,17 @@ import { BASE_URL } from "@/app/constants/apiConstants";
 
 const initialState = {
   generating: false,
+  cancelling: false,
   questions: [],
   error: "",
   jobId: null,
 };
 
-const jobStorageKey = "ai-question-generation-job";
 const pollIntervalMs = 10000;
 let state = initialState;
 const listeners = new Set();
 let activePoll = null;
-let resumeChecked = false;
+let recoveryPromise = null;
 
 function publish(nextState) {
   state = { ...state, ...nextState };
@@ -31,13 +31,15 @@ function mapQuestions(questions, destination) {
 function pollGeneration(jobId, destination) {
   if (activePoll?.jobId === jobId) return activePoll.promise;
 
+  const poll = { jobId, promise: null, cancelled: false };
   const promise = (async () => {
     try {
-      while (true) {
+      while (!poll.cancelled) {
         const response = await axios.get(`${BASE_URL}/api/question/generate-ai/`, {
           params: { job_id: jobId },
           withCredentials: true,
         });
+        if (poll.cancelled) return;
         const job = response.data;
 
         if (job.status === "SUCCEEDED") {
@@ -46,6 +48,7 @@ function pollGeneration(jobId, destination) {
           }
           publish({
             generating: false,
+            cancelling: false,
             questions: mapQuestions(job.questions, destination),
             error: "",
             jobId,
@@ -56,10 +59,16 @@ function pollGeneration(jobId, destination) {
         if (job.status === "FAILED") {
           publish({
             generating: false,
+            cancelling: false,
             questions: [],
             error: job.detail || "Question generation failed. Please try again.",
             jobId,
           });
+          return;
+        }
+
+        if (job.status === "CANCELLED") {
+          publish({ generating: false, cancelling: false, questions: [], error: "", jobId });
           return;
         }
 
@@ -69,8 +78,10 @@ function pollGeneration(jobId, destination) {
         await new Promise((resolve) => window.setTimeout(resolve, pollIntervalMs));
       }
     } catch (error) {
+      if (poll.cancelled) return;
       publish({
         generating: false,
+        cancelling: false,
         questions: [],
         error: error?.response?.data?.detail || error.message || "Could not check question generation status.",
         jobId,
@@ -79,27 +90,13 @@ function pollGeneration(jobId, destination) {
       if (activePoll?.jobId === jobId) activePoll = null;
     }
   })();
-  activePoll = { jobId, promise };
+  poll.promise = promise;
+  activePoll = poll;
   return promise;
-}
-
-function resumeStoredJob() {
-  if (typeof window === "undefined" || resumeChecked) return;
-  resumeChecked = true;
-  try {
-    const savedJob = JSON.parse(window.localStorage.getItem(jobStorageKey) || "null");
-    if (!savedJob?.jobId || !savedJob?.destination) return;
-
-    state = { ...state, generating: true, jobId: savedJob.jobId, error: "" };
-    pollGeneration(savedJob.jobId, savedJob.destination);
-  } catch {
-    window.localStorage.removeItem(jobStorageKey);
-  }
 }
 
 export function subscribeToAiQuestionGeneration(listener) {
   listeners.add(listener);
-  resumeStoredJob();
   return () => listeners.delete(listener);
 }
 
@@ -109,15 +106,125 @@ export function getAiQuestionGenerationState() {
 
 export function updateAiQuestionDrafts(questions) {
   publish({ questions });
-  if (questions.length === 0 && typeof window !== "undefined") {
-    window.localStorage.removeItem(jobStorageKey);
+}
+
+export function recoverLatestAiQuestionJob() {
+  if (typeof window === "undefined" || state.generating || recoveryPromise) return recoveryPromise;
+
+  recoveryPromise = axios.get(`${BASE_URL}/api/question/generate-ai/`, {
+    params: { latest: "true" },
+    withCredentials: true,
+  })
+    .then((response) => {
+      const job = response.data;
+      if (job.status === "NONE") {
+        publish({ generating: false, cancelling: false, questions: [], error: "", jobId: null });
+        return;
+      }
+
+      const destination = job.destination;
+      if (job.status === "SUCCEEDED") {
+        if (!Array.isArray(job.questions)) {
+          throw new Error("The completed job did not contain a question list.");
+        }
+        publish({
+          generating: false,
+          cancelling: false,
+          questions: mapQuestions(job.questions, destination),
+          error: "",
+          jobId: job.job_id,
+        });
+        return;
+      }
+
+      if (job.status === "QUEUED" || job.status === "RUNNING") {
+        if (!destination) throw new Error("The active job is missing its question destination.");
+        publish({ generating: true, cancelling: false, questions: [], error: "", jobId: job.job_id });
+        pollGeneration(job.job_id, destination);
+        return;
+      }
+
+      if (job.status === "CANCELLED") {
+        publish({ generating: false, cancelling: false, questions: [], error: "", jobId: job.job_id });
+        return;
+      }
+
+      publish({
+        generating: false,
+        cancelling: false,
+        questions: [],
+        error: job.detail || "The latest question generation did not complete successfully.",
+        jobId: job.job_id,
+      });
+    })
+    .catch((error) => {
+      publish({
+        generating: false,
+        cancelling: false,
+        questions: [],
+        error: error?.response?.data?.detail || error.message || "Could not restore your latest generated questions.",
+      });
+    })
+    .finally(() => {
+      recoveryPromise = null;
+    });
+
+  return recoveryPromise;
+}
+
+export async function listAiQuestionGenerationJobs() {
+  const response = await axios.get(`${BASE_URL}/api/question/generate-ai/`, {
+    params: { history: "true" },
+    withCredentials: true,
+  });
+  return response.data.jobs;
+}
+
+export async function openAiQuestionGenerationJob(jobId) {
+  const response = await axios.get(`${BASE_URL}/api/question/generate-ai/`, {
+    params: { job_id: jobId },
+    withCredentials: true,
+  });
+  const job = response.data;
+
+  if (job.status === "SUCCEEDED") {
+    if (!Array.isArray(job.questions)) {
+      throw new Error("The completed job did not contain a question list.");
+    }
+    publish({
+      generating: false,
+      cancelling: false,
+      questions: mapQuestions(job.questions, job.destination),
+      error: "",
+      jobId,
+    });
+  } else if (job.status === "QUEUED" || job.status === "RUNNING") {
+    if (!job.destination) throw new Error("The active job is missing its question destination.");
+    publish({ generating: true, cancelling: false, questions: [], error: "", jobId });
+    pollGeneration(jobId, job.destination);
+  } else {
+    publish({
+      generating: false,
+      cancelling: false,
+      questions: [],
+      error: job.status === "FAILED" ? (job.detail || "Question generation failed.") : "",
+      jobId,
+    });
   }
+}
+
+export async function removeAiQuestionGenerationJob(jobId) {
+  await axios.delete(`${BASE_URL}/api/question/generate-ai/`, {
+    params: { job_id: jobId },
+    withCredentials: true,
+    headers: { "X-CSRFToken": window.localStorage.getItem("csrfToken") },
+  });
 }
 
 export function generateAiQuestionDrafts(formData, destination) {
   if (state.generating) return;
 
-  publish({ generating: true, questions: [], error: "", jobId: null });
+  publish({ generating: true, cancelling: false, questions: [], error: "", jobId: null });
   axios.post(`${BASE_URL}/api/question/generate-ai/`, formData, {
     withCredentials: true,
     headers: { "X-CSRFToken": window.localStorage.getItem("csrfToken") },
@@ -125,15 +232,43 @@ export function generateAiQuestionDrafts(formData, destination) {
     .then((response) => {
       const jobId = response.data?.job_id;
       if (!jobId) throw new Error("The server did not return a generation job ID.");
-      window.localStorage.setItem(jobStorageKey, JSON.stringify({ jobId, destination }));
       publish({ jobId });
       pollGeneration(jobId, destination);
     })
     .catch((error) => {
       publish({
         generating: false,
+        cancelling: false,
         questions: [],
         error: error?.response?.data?.detail || error.message || "Could not queue question generation.",
       });
     });
+}
+
+export async function cancelAiQuestionGeneration() {
+  const { jobId } = state;
+  if (!state.generating || !jobId || state.cancelling) return;
+
+  publish({ cancelling: true, error: "" });
+  try {
+    const response = await axios.post(
+      `${BASE_URL}/api/question/generate-ai/`,
+      { action: "cancel", job_id: jobId },
+      {
+        withCredentials: true,
+        headers: { "X-CSRFToken": window.localStorage.getItem("csrfToken") },
+      },
+    );
+    if (response.data?.status === "CANCELLED") {
+      if (activePoll?.jobId === jobId) activePoll.cancelled = true;
+      publish({ generating: false, cancelling: false, questions: [], error: "", jobId });
+      return;
+    }
+    publish({ cancelling: false });
+  } catch (error) {
+    publish({
+      cancelling: false,
+      error: error?.response?.data?.detail || error.message || "Could not cancel question generation.",
+    });
+  }
 }

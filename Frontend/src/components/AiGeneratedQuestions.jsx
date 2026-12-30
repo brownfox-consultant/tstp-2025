@@ -12,6 +12,7 @@ import {
   PlusOutlined,
   RobotOutlined,
   SendOutlined,
+  StopOutlined,
   UpOutlined,
 } from "@ant-design/icons";
 import axios from "axios";
@@ -19,8 +20,13 @@ import { getSubjectTopics } from "@/app/services/authService";
 import { getCoursesInsideAuth } from "@/app/services/courseService";
 import { BASE_URL } from "@/app/constants/apiConstants";
 import {
+  cancelAiQuestionGeneration,
   generateAiQuestionDrafts,
   getAiQuestionGenerationState,
+  listAiQuestionGenerationJobs,
+  openAiQuestionGenerationJob,
+  recoverLatestAiQuestionJob,
+  removeAiQuestionGenerationJob,
   subscribeToAiQuestionGeneration,
   updateAiQuestionDrafts,
 } from "@/lib/aiQuestionGeneration";
@@ -49,6 +55,8 @@ export default function AiGeneratedQuestions() {
   const [transferring, setTransferring] = useState({});
   const [transferred, setTransferred] = useState({});
   const [loading, setLoading] = useState(true);
+  const [savedJobs, setSavedJobs] = useState([]);
+  const [historyError, setHistoryError] = useState("");
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [expandedExplanations, setExpandedExplanations] = useState({});
@@ -61,6 +69,31 @@ export default function AiGeneratedQuestions() {
     setQuestions(generationState.questions);
     if (generationState.error) setError(generationState.error);
   }, [generationState.questions, generationState.error]);
+
+  useEffect(() => {
+    recoverLatestAiQuestionJob();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    listAiQuestionGenerationJobs()
+      .then((jobs) => {
+        if (active) {
+          setSavedJobs(jobs);
+          setHistoryError("");
+        }
+      })
+      .catch((historyLoadError) => {
+        if (active) {
+          setHistoryError(
+            historyLoadError?.response?.data?.detail
+            || historyLoadError.message
+            || "Could not load saved generations.",
+          );
+        }
+      });
+    return () => { active = false; };
+  }, [generating, generationState.jobId]);
 
   useEffect(() => {
     getCoursesInsideAuth()
@@ -148,6 +181,7 @@ export default function AiGeneratedQuestions() {
     formData.append("filters", JSON.stringify({ difficulty }));
     files.forEach((file) => formData.append("source_files", file));
     const destination = { subjectId, course, subject, topic, subTopic, difficulty };
+    formData.append("destination", JSON.stringify(destination));
     generateAiQuestionDrafts(formData, destination);
   };
 
@@ -213,6 +247,31 @@ export default function AiGeneratedQuestions() {
       delete next[id];
       return next;
     });
+  };
+
+  const handleOpenSavedJob = async (jobId) => {
+    try {
+      await openAiQuestionGenerationJob(jobId);
+      setError("");
+    } catch (openError) {
+      setError(openError?.response?.data?.detail || openError.message || "Could not open this saved generation.");
+    }
+  };
+
+  const handleRemoveSavedJob = async (jobId) => {
+    try {
+      await removeAiQuestionGenerationJob(jobId);
+      setSavedJobs((current) => current.filter((job) => job.job_id !== jobId));
+      if (generationState.jobId === jobId) {
+        setQuestions([]);
+        updateAiQuestionDrafts([]);
+        recoverLatestAiQuestionJob();
+      }
+    } catch (removeError) {
+      notification.error({
+        message: removeError?.response?.data?.detail || "Could not remove this saved generation.",
+      });
+    }
   };
 
   const updateQuestionText = (id, text) => {
@@ -402,10 +461,74 @@ export default function AiGeneratedQuestions() {
 
         {/* Right Panel — Drafts & Verification Workspace (~62%) */}
         <section aria-live="polite" className="w-full lg:w-[62%] space-y-4">
+          <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-gray-900">Saved generations</h2>
+              <span className="text-xs text-gray-500">Saved to your account</span>
+            </div>
+            {historyError && <Alert className="mb-3" type="error" showIcon message={historyError} />}
+            {savedJobs.length === 0 && !historyError && (
+              <p className="text-sm text-gray-500">Your generation history will appear here.</p>
+            )}
+            <div className="space-y-2">
+              {savedJobs.map((job) => {
+                const destination = job.destination || {};
+                const label = [
+                  destination.course,
+                  destination.subject,
+                  destination.topic,
+                ].filter(Boolean).join(" / ") || "Question generation";
+                return (
+                  <div
+                    key={job.job_id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-gray-800">{label}</p>
+                      <p className="text-xs text-gray-500">
+                        {job.status} · {new Date(job.created_at).toLocaleString()}
+                      </p>
+                      {job.status === "FAILED" && job.detail && (
+                        <p className="mt-1 text-xs text-red-600">{job.detail}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="small"
+                        onClick={() => handleOpenSavedJob(job.job_id)}
+                        disabled={generating}
+                      >
+                        Open
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() => handleRemoveSavedJob(job.job_id)}
+                        disabled={job.status === "QUEUED" || job.status === "RUNNING"}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {generating && (
             <div className="bg-white rounded-xl border border-gray-200 p-12 text-center shadow-sm">
               <Spin size="large" />
               <p className="mt-3 text-sm font-medium text-gray-600">Creating draft questions…</p>
+              <Button
+                className="mt-4"
+                danger
+                icon={<StopOutlined />}
+                loading={generationState.cancelling}
+                disabled={generationState.cancelling}
+                onClick={cancelAiQuestionGeneration}
+              >
+                Cancel generation
+              </Button>
             </div>
           )}
 

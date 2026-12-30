@@ -1,6 +1,7 @@
 import json
 import uuid
 import zipfile
+from contextlib import nullcontext
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -152,7 +153,7 @@ class AiQuestionGenerationTests(SimpleTestCase):
                     self.assertIn("within 600 seconds", response.data["detail"])
                     self.assertEqual(urlopen.call_args.kwargs["timeout"], 600)
 
-    @patch("course_manager.tasks.generate_ai_question_job.delay")
+    @patch("course_manager.tasks.generate_ai_question_job.apply_async")
     @patch("course_manager.views.AIQuestionGenerationJob.objects.create")
     def test_generation_request_is_queued(self, create_job, enqueue_job):
         job_id = uuid.uuid4()
@@ -178,7 +179,36 @@ class AiQuestionGenerationTests(SimpleTestCase):
         self.assertEqual(response.status_code, 202)
         self.assertEqual(response.data["job_id"], str(job_id))
         create_job.assert_called_once()
-        enqueue_job.assert_called_once_with(str(job_id))
+        enqueue_job.assert_called_once_with(args=[str(job_id)], task_id=str(job_id))
+
+    @patch("course_manager.views.transaction.atomic", return_value=nullcontext())
+    @patch("course_manager.views.get_object_or_404")
+    def test_generation_can_be_cancelled_by_requesting_user(self, get_job, atomic):
+        job_id = uuid.uuid4()
+        owner = SimpleNamespace(id=1)
+        job = SimpleNamespace(
+            id=job_id,
+            status="RUNNING",
+            error="",
+            save=MagicMock(),
+        )
+        get_job.return_value = job
+        request = SimpleNamespace(
+            method="POST",
+            data={"action": "cancel", "job_id": str(job_id)},
+            user=owner,
+        )
+
+        response = QuestionViewSet().generate_ai_questions(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "CANCELLED")
+        self.assertEqual(job.status, "CANCELLED")
+        job.save.assert_called_once_with(update_fields=["status", "error", "updated_at"])
+        self.assertEqual(
+            get_job.call_args.kwargs,
+            {"id": job_id, "requested_by": owner},
+        )
 
     @patch("course_manager.views.get_object_or_404")
     def test_generation_status_is_restricted_to_requesting_user(self, get_job):
@@ -189,6 +219,7 @@ class AiQuestionGenerationTests(SimpleTestCase):
             status="RUNNING",
             questions=[],
             error="",
+            request_data={"destination": {"topic": "Algebra"}},
         )
         request = SimpleNamespace(
             method="GET",
@@ -205,11 +236,126 @@ class AiQuestionGenerationTests(SimpleTestCase):
             {"id": job_id, "requested_by": owner},
         )
 
+    @patch("course_manager.views.AIQuestionGenerationJob.objects.filter")
+    def test_latest_generation_returns_completed_questions_for_current_user(self, filter_jobs):
+        owner = SimpleNamespace(id=1)
+        job_id = uuid.uuid4()
+        destination = {
+            "subjectId": 2,
+            "course": "SAT",
+            "subject": "Math",
+            "topic": "Algebra",
+            "subTopic": "Linear equations",
+            "difficulty": "MODERATE",
+        }
+        user_jobs = MagicMock()
+        user_jobs.first.return_value = SimpleNamespace(
+            id=job_id,
+            status="SUCCEEDED",
+            questions=[{"question": "Saved draft"}],
+            error="",
+            request_data={"destination": destination},
+        )
+        filter_jobs.return_value = user_jobs
+        request = SimpleNamespace(
+            method="GET",
+            query_params={"latest": "true"},
+            user=owner,
+        )
+
+        response = QuestionViewSet().generate_ai_questions(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "SUCCEEDED")
+        self.assertEqual(response.data["questions"], [{"question": "Saved draft"}])
+        self.assertEqual(response.data["destination"], destination)
+        filter_jobs.assert_called_once_with(requested_by=owner)
+        user_jobs.first.assert_called_once_with()
+
+    @patch("course_manager.views.AIQuestionGenerationJob.objects.filter")
+    def test_latest_generation_returns_newest_failure_instead_of_older_success(self, filter_jobs):
+        owner = SimpleNamespace(id=1)
+        user_jobs = MagicMock()
+        user_jobs.first.return_value = SimpleNamespace(
+            id=uuid.uuid4(),
+            status="FAILED",
+            questions=[],
+            error="Ollama timed out.",
+            request_data={"destination": {"topic": "Algebra"}},
+        )
+        filter_jobs.return_value = user_jobs
+        request = SimpleNamespace(
+            method="GET",
+            query_params={"latest": "true"},
+            user=owner,
+        )
+
+        response = QuestionViewSet().generate_ai_questions(request)
+
+        self.assertEqual(response.data["status"], "FAILED")
+        self.assertEqual(response.data["detail"], "Ollama timed out.")
+        filter_jobs.assert_called_once_with(requested_by=owner)
+
+    @patch("course_manager.views.AIQuestionGenerationJob.objects.filter")
+    def test_generation_history_lists_saved_jobs(self, filter_jobs):
+        owner = SimpleNamespace(id=1)
+        job = SimpleNamespace(
+            id=uuid.uuid4(),
+            status="FAILED",
+            error="Ollama timed out.",
+            created_at=SimpleNamespace(isoformat=lambda: "2026-12-30T10:00:00+00:00"),
+            request_data={"destination": '{"course":"SAT","subject":"Math","topic":"Algebra"}'},
+        )
+        filter_jobs.return_value.only.return_value = [job]
+        request = SimpleNamespace(
+            method="GET",
+            query_params={"history": "true"},
+            user=owner,
+        )
+
+        response = QuestionViewSet().generate_ai_questions(request)
+
+        self.assertEqual(response.data["jobs"][0]["job_id"], str(job.id))
+        self.assertEqual(response.data["jobs"][0]["status"], "FAILED")
+        self.assertEqual(response.data["jobs"][0]["detail"], "Ollama timed out.")
+        self.assertEqual(
+            response.data["jobs"][0]["destination"],
+            {"course": "SAT", "subject": "Math", "topic": "Algebra"},
+        )
+        filter_jobs.assert_called_once_with(requested_by=owner)
+
+    @patch("course_manager.views.get_object_or_404")
+    def test_completed_generation_can_be_removed(self, get_job):
+        job_id = uuid.uuid4()
+        owner = SimpleNamespace(id=1)
+        job = SimpleNamespace(
+            status="SUCCEEDED",
+            delete=MagicMock(),
+        )
+        get_job.return_value = job
+        request = SimpleNamespace(
+            method="DELETE",
+            query_params={"job_id": str(job_id)},
+            user=owner,
+        )
+
+        response = QuestionViewSet().generate_ai_questions(request)
+
+        self.assertEqual(response.status_code, 204)
+        job.delete.assert_called_once_with()
+        self.assertEqual(
+            get_job.call_args.kwargs,
+            {"id": job_id, "requested_by": owner},
+        )
+
     @patch("course_manager.views.QuestionViewSet._generate_ai_questions_sync")
+    @patch("course_manager.tasks.AIQuestionGenerationJob.objects.filter")
     @patch("course_manager.tasks.AIQuestionGenerationJob.objects.get")
-    def test_celery_task_persists_generated_questions(self, get_job, generate_questions):
+    def test_celery_task_persists_generated_questions(self, get_job, filter_jobs, generate_questions):
         from course_manager.tasks import generate_ai_question_job
 
+        filter_jobs.return_value.update.side_effect = [1]
+        filter_jobs.return_value.exclude.return_value.update.return_value = 1
         job = SimpleNamespace(
             id=uuid.uuid4(),
             request_data={"topic": "Algebra"},
@@ -228,9 +374,26 @@ class AiQuestionGenerationTests(SimpleTestCase):
         result = generate_ai_question_job.run(str(job.id))
 
         self.assertEqual(result, "SUCCEEDED")
-        self.assertEqual(job.status, "SUCCEEDED")
-        self.assertEqual(job.questions, expected_questions)
+        filter_jobs.return_value.exclude.return_value.update.assert_called_once()
+        self.assertEqual(
+            filter_jobs.return_value.exclude.return_value.update.call_args.kwargs["questions"],
+            expected_questions,
+        )
         generate_questions.assert_called_once()
+
+    @patch("course_manager.views.QuestionViewSet._generate_ai_questions_sync")
+    @patch("course_manager.tasks.AIQuestionGenerationJob.objects.get")
+    @patch("course_manager.tasks.AIQuestionGenerationJob.objects.filter")
+    def test_cancelled_queued_job_is_not_started(self, filter_jobs, get_job, generate_questions):
+        from course_manager.tasks import generate_ai_question_job
+
+        filter_jobs.return_value.update.return_value = 0
+        get_job.return_value.status = "CANCELLED"
+
+        result = generate_ai_question_job.run(str(uuid.uuid4()))
+
+        self.assertEqual(result, "CANCELLED")
+        generate_questions.assert_not_called()
 
 
 class AiQuestionSourceFileTests(SimpleTestCase):
