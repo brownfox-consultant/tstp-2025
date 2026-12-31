@@ -1,5 +1,6 @@
 from unittest.mock import patch
 import pytest
+from django.test import TestCase
 from rest_framework.test import APIClient
 from user_manager.models import User, Role, TempUser, StudentMetadata
 from course_manager.models import Course, Subject, CourseSubjects, CourseEnrollment, FacultyCourseSubject
@@ -355,4 +356,36 @@ class TestUserTutoringFieldsAPI:
         assert f"{setup_data['course_sat'].name} - Math_API" in faculty_row[5]
         assert f"{setup_data['course_sat'].name} - Verbal_API" in faculty_row[5]
         assert faculty_row[6] == ''
+
+
+class StudentCountByCourseTests(TestCase):
+    def test_counts_only_active_students_and_keeps_empty_courses(self):
+        role = Role.objects.create(name="student")
+        active = User.objects.create(
+            email="active@example.com", phone_number="+919000000001", role=role
+        )
+        inactive = User.objects.create(
+            email="inactive@example.com", phone_number="+919000000002",
+            role=role, is_active=False
+        )
+        course = Course.objects.create(name="Enrolled")
+        inactive_only = Course.objects.create(name="Inactive only")
+        empty = Course.objects.create(name="Empty")
+        CourseEnrollment.objects.create(student=active, course=course)
+        CourseEnrollment.objects.create(student=inactive, course=course)
+        CourseEnrollment.objects.create(student=inactive, course=inactive_only)
+
+        client = APIClient()
+        client.force_authenticate(user=active)
+
+        def counts():
+            response = client.get("/api/user/student-count-by-course/")
+            self.assertEqual(response.status_code, 200)
+            return {item["course_name"]: item["student_count"] for item in response.data}
+
+        self.assertEqual(counts(), {course.name: 1, inactive_only.name: 0, empty.name: 0})
+
+        inactive.is_active = True
+        inactive.save(update_fields=["is_active"])
+        self.assertEqual(counts(), {course.name: 2, inactive_only.name: 1, empty.name: 0})
 

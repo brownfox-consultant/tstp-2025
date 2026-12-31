@@ -1213,7 +1213,7 @@ class UserViewSet(viewsets.ModelViewSet):
         data = []
 
         for course in courses:
-            student_count = CourseEnrollment.objects.filter(course=course).count()
+            student_count = CourseEnrollment.objects.filter(course=course, student__is_active=True).count()
             data.append({
                 "course_name": course.name,
                 "student_count": student_count
