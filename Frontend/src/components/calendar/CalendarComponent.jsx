@@ -30,6 +30,7 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { getTutoringCalendar, getBookableOptions } from "@/app/services/tutoringService";
+import { getHomeworkCalendarEvents } from "@/app/services/homeworkService";
 import { getFacultyList } from "@/app/services/availabilityService";
 import { getCalendarSyncStatus } from "@/app/services/calendarSyncService";
 import EventDetailModal from "./EventDetailModal";
@@ -70,6 +71,7 @@ export default function CalendarComponent({
     holidays: [],
     working_windows: [],
   });
+  const [homeworkEvents, setHomeworkEvents] = useState([]);
 
   // Filter States
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -282,6 +284,13 @@ export default function CalendarComponent({
             working_windows: [],
           }
         );
+        // Fetch homework due dates (silently skipped if backdoor-gated)
+        getHomeworkCalendarEvents({
+          start: `${from}T00:00:00`,
+          end: `${to}T23:59:59`,
+        })
+          .then((hwRes) => setHomeworkEvents(hwRes?.data?.results || []))
+          .catch(() => setHomeworkEvents([]));
       } catch (err) {
         console.error("Failed to fetch tutoring calendar:", err);
       } finally {
@@ -453,8 +462,30 @@ export default function CalendarComponent({
     });
   });
 
+  // 5. Homework Due Dates
+  (homeworkEvents || []).forEach((hw) => {
+    calendarEvents.push({
+      id: `hw-due-${hw.id}`,
+      title: `HW Due: ${hw.title}`,
+      start: hw.due_at,
+      allDay: false,
+      backgroundColor: "#0071BC",
+      borderColor: "#0071BC",
+      textColor: "#FFFFFF",
+      extendedProps: {
+        isHomework: true,
+        homeworkId: hw.id,
+        homework: hw,
+      },
+    });
+  });
+
   // Event Click Handler -> opens detail popover
   const handleEventClick = (info) => {
+    if (info.event.extendedProps?.isHomework) {
+      message.info(`Homework Due: ${info.event.extendedProps.homework?.title || "Homework"}`);
+      return;
+    }
     const raw = info.event.extendedProps?.rawSession;
     if (raw) {
       setSelectedSession(raw);

@@ -35,7 +35,7 @@ import StudentStarsView from "./StudentStarsView";
 import TopScorerBoard from "./TopScorerBoard";
 
 export default function StaffStarsView({ isAdmin = false }) {
-  const [activeMainTab, setActiveMainTab] = useState("students");
+  const [activeMainTab, setActiveMainTab] = useState("top_scorers");
   const [students, setStudents] = useState([]);
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -44,8 +44,8 @@ export default function StaffStarsView({ isAdmin = false }) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [courseFilter, setCourseFilter] = useState(undefined);
-  const [sortBy, setSortBy] = useState("name");
-  const [sortDir, setSortDir] = useState("asc");
+  const [sortBy, setSortBy] = useState("stars");
+  const [sortDir, setSortDir] = useState("desc");
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
   const [total, setTotal] = useState(0);
@@ -340,8 +340,8 @@ export default function StaffStarsView({ isAdmin = false }) {
 
   return (
     <div className="space-y-5">
-      {/* Header + Admin Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Header + Centered Tabs */}
+      <div className="space-y-4">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 m-0 flex items-center gap-2">
             <StarFilled style={{ color: "#F59E0B" }} aria-hidden="true" />
@@ -353,54 +353,56 @@ export default function StaffStarsView({ isAdmin = false }) {
           </p>
         </div>
 
-        <div
-          className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1 flex-wrap"
-          role="tablist"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMainTab === "students"}
-            onClick={() => setActiveMainTab("students")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border-none cursor-pointer transition ${
-              activeMainTab === "students"
-                ? "bg-[#f59403] text-white shadow-sm"
-                : "bg-transparent text-gray-700 hover:text-gray-900"
-            }`}
+        <div className="flex justify-center">
+          <div
+            className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1.5 gap-1.5 flex-wrap justify-center shadow-sm"
+            role="tablist"
           >
-            <TeamOutlined />
-            <span>Students progress</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMainTab === "top_scorers"}
-            onClick={() => setActiveMainTab("top_scorers")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border-none cursor-pointer transition ${
-              activeMainTab === "top_scorers"
-                ? "bg-[#f59403] text-white shadow-sm"
-                : "bg-transparent text-gray-700 hover:text-gray-900"
-            }`}
-          >
-            <TrophyOutlined />
-            <span>Top Scorer Board</span>
-          </button>
-          {isAdmin ? (
             <button
               type="button"
               role="tab"
-              aria-selected={activeMainTab === "rules"}
-              onClick={() => setActiveMainTab("rules")}
-              className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border-none cursor-pointer transition ${
-                activeMainTab === "rules"
+              aria-selected={activeMainTab === "top_scorers"}
+              onClick={() => setActiveMainTab("top_scorers")}
+              className={`px-6 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-2 border-none cursor-pointer transition ${
+                activeMainTab === "top_scorers"
                   ? "bg-[#f59403] text-white shadow-sm"
-                  : "bg-transparent text-gray-700 hover:text-gray-900"
+                  : "bg-transparent text-gray-700 hover:text-gray-900 hover:bg-white/70"
               }`}
             >
-              <SettingOutlined />
-              <span>Gamification rules</span>
+              <TrophyOutlined className="text-base" />
+              <span>Top Scorer Board</span>
             </button>
-          ) : null}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMainTab === "students"}
+              onClick={() => setActiveMainTab("students")}
+              className={`px-6 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-2 border-none cursor-pointer transition ${
+                activeMainTab === "students"
+                  ? "bg-[#f59403] text-white shadow-sm"
+                  : "bg-transparent text-gray-700 hover:text-gray-900 hover:bg-white/70"
+              }`}
+            >
+              <TeamOutlined className="text-base" />
+              <span>Students progress</span>
+            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMainTab === "rules"}
+                onClick={() => setActiveMainTab("rules")}
+                className={`px-6 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-2 border-none cursor-pointer transition ${
+                  activeMainTab === "rules"
+                    ? "bg-[#f59403] text-white shadow-sm"
+                    : "bg-transparent text-gray-700 hover:text-gray-900 hover:bg-white/70"
+                }`}
+              >
+                <SettingOutlined className="text-base" />
+                <span>Gamification rules</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -441,10 +443,10 @@ export default function StaffStarsView({ isAdmin = false }) {
               }}
               className="w-full md:w-52"
               options={[
-                { label: "Sort: Name (A–Z)", value: "name:asc" },
-                { label: "Sort: Name (Z–A)", value: "name:desc" },
                 { label: "Sort: Stars (high–low)", value: "stars:desc" },
                 { label: "Sort: Stars (low–high)", value: "stars:asc" },
+                { label: "Sort: Name (A–Z)", value: "name:asc" },
+                { label: "Sort: Name (Z–A)", value: "name:desc" },
               ]}
             />
           </div>
@@ -471,13 +473,13 @@ export default function StaffStarsView({ isAdmin = false }) {
                       ? sorter.columnKey === "stars"
                         ? "stars"
                         : "name"
-                      : "name";
+                      : "stars";
                   const nextDir =
                     sorter?.columnKey && sorter?.order
                       ? sorter.order === "descend"
                         ? "desc"
                         : "asc"
-                      : "asc";
+                      : "desc";
 
                   if (nextBy !== sortBy || nextDir !== sortDir) {
                     setSortBy(nextBy);

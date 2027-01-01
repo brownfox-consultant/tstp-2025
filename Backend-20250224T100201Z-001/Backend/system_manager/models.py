@@ -277,3 +277,27 @@ class DoubtComment(models.Model):
     def __str__(self):
         return f"{self.doubt_id} - {self.user_id} - {self.message_type}"
 
+
+class HelpDocument(models.Model):
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default="")
+    file = models.FileField(upload_to="help_documents/%Y/%m/")
+    original_filename = models.CharField(max_length=255, blank=True, default="")
+    file_size = models.PositiveBigIntegerField(default=0)
+    content_type = models.CharField(max_length=150, blank=True, default="")
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_help_documents",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+

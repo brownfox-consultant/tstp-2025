@@ -29,6 +29,7 @@ import {
   QuestionOutlined,
   RobotOutlined,
   FileUnknownOutlined,
+  FileTextOutlined,
   FontSizeOutlined,
   SwapOutlined,
   HistoryOutlined,
@@ -47,6 +48,7 @@ import {
   PullRequestOutlined,
   PlayCircleOutlined,
   TrophyOutlined,
+  BookOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -66,6 +68,11 @@ const flatItemsTop = [
     key: "sessions",
     icon: <ScheduleOutlined />,
     label: "Sessions",
+  },
+  {
+    key: "homework",
+    icon: <BookOutlined />,
+    label: "Homework",
   },
   {
     key: "recordings",
@@ -169,6 +176,7 @@ const AdminMenuGroups = [
       },
       { key: "suggestions", icon: <FileUnknownOutlined />, label: "Suggestions" },
       { key: "tutorials", icon: <FolderOpenOutlined />, label: "Tutorials" },
+      { key: "help-documents", icon: <FileTextOutlined />, label: "Help Documents" },
       { key: "doubts", icon: <SwapOutlined />, label: "Doubts" },
       { key: "issues", icon: <HistoryOutlined />, label: "Issues" },
       { key: "concerns", icon: <CommentOutlined />, label: "Concerns" },
@@ -312,24 +320,9 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
   );
 }
 
-// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants
-const ADMIN_SESSION_TOP_KEYS = new Set([
-  "calendar",
-  "sessions",
-  "recordings",
-  "credits",
-  "payouts",
-  "leaderboard",
-  "requests",
-]);
-const ADMIN_SESSION_RESTRICTED_TABS = new Set([
-  ...ADMIN_SESSION_TOP_KEYS,
-  "stars",
-  "availability",
-  "faculty-availability",
-  "student-availability",
-  "ai-summary",
-]);
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants (Homework only)
+const ADMIN_SESSION_TOP_KEYS = new Set(["homework"]);
+const ADMIN_SESSION_RESTRICTED_TABS = new Set(["homework"]);
 // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
 // ─── Main Layout ────────────────────────────────────────────────────────────
@@ -432,16 +425,14 @@ function DashboardLayout({ children }) {
         setCsrfToken(window.localStorage.getItem("csrfToken"));
         setEmail(window.localStorage.getItem("email"));
         setName(window.localStorage.getItem("name"));
-        // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Gate pending request/payout API calls & alerts
-        if (canAccessSessionModules && ENABLE_REQUEST_MODULE) {
+        if (ENABLE_REQUEST_MODULE) {
           getPendingRequestCount()
             .then((res) => {
               setPendingRequestsCount(res.data?.pending_count || 0);
             })
             .catch(() => { });
         }
-        if (canAccessSessionModules) {
-          getPendingPayoutsCount()
+        getPendingPayoutsCount()
             .then((res) => {
               const count = res.data?.pending_count || 0;
               setPendingPayoutsCount(count);
@@ -487,12 +478,11 @@ function DashboardLayout({ children }) {
               }
             })
             .catch(() => { });
-        }
       } else {
         router.replace("/tstp");
       }
     }
-  }, [handleLogout, router, id, canAccessSessionModules]);
+  }, [handleLogout, router, id]);
 
   // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs & filter sidebar items
   useEffect(() => {
@@ -510,13 +500,7 @@ function DashboardLayout({ children }) {
     ? flatItemsTop
     : flatItemsTop.filter((item) => !ADMIN_SESSION_TOP_KEYS.has(item.key));
 
-  const visibleMenuGroups = canAccessSessionModules
-    ? AdminMenuGroups
-    : AdminMenuGroups.map((group) =>
-      group.groupKey === "support"
-        ? { ...group, children: group.children.filter((c) => c.key !== "ai-summary") }
-        : group
-    );
+  const visibleMenuGroups = AdminMenuGroups;
   // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
 
@@ -681,17 +665,14 @@ function DashboardLayout({ children }) {
           })}
 
           {/* Availability Category Group */}
-          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Show Availability group only when allowed */}
-          {canAccessSessionModules && (
-            <SubMenuGroup
-              key={availabilityGroup.groupKey}
-              group={availabilityGroup}
-              tab={tab}
-              collapsed={collapsed}
-              isMobile={isMobile}
-              onItemClick={handleMenuClick}
-            />
-          )}
+          <SubMenuGroup
+            key={availabilityGroup.groupKey}
+            group={availabilityGroup}
+            tab={tab}
+            collapsed={collapsed}
+            isMobile={isMobile}
+            onItemClick={handleMenuClick}
+          />
 
           {/* Bottom Items: Students Report, Users, Courses, Questions, Tests, Test List */}
           {flatItemsBottom.map((item) => {

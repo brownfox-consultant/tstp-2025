@@ -1161,6 +1161,70 @@ class DoubtViewSet(viewsets.ModelViewSet):
         return paginator.get_paginated_response(serializer.data)
 
 
+class HelpDocumentViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD + inline open + attachment download for Support Help Documents."""
+
+
+    from system_manager.models import HelpDocument as _HelpDocumentModel
+    from system_manager.serializers import HelpDocumentSerializer as _HelpDocumentSerializer
+
+    queryset = _HelpDocumentModel.objects.select_related("uploaded_by").all()
+    serializer_class = _HelpDocumentSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(original_filename__icontains=search)
+            )
+        return qs
+
+    def _serve_file(self, instance, as_attachment=False):
+        import mimetypes
+        from django.http import FileResponse, Http404
+
+        if not instance.file:
+            raise Http404("File not found.")
+        try:
+            file_handle = instance.file.open("rb")
+        except Exception:
+            raise Http404("File is unavailable on the server.")
+
+        filename = instance.original_filename or instance.file.name.split("/")[-1]
+        content_type = (
+            instance.content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        )
+        return FileResponse(
+            file_handle,
+            as_attachment=as_attachment,
+            filename=filename,
+            content_type=content_type,
+        )
+
+    @action(detail=True, methods=["get"], url_path="open")
+    def open_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=False)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=True)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Deleting help documents is disabled."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+
 
 class DoubtCommentViewSet(viewsets.ModelViewSet):
 
@@ -1595,6 +1659,70 @@ class IssueViewSet(viewsets.ModelViewSet):
 
         return paginator.get_paginated_response(serializer.data)
 
+
+
+class HelpDocumentViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD + inline open + attachment download for Support Help Documents."""
+
+    from system_manager.models import HelpDocument as _HelpDocumentModel
+    from system_manager.serializers import HelpDocumentSerializer as _HelpDocumentSerializer
+
+    queryset = _HelpDocumentModel.objects.select_related("uploaded_by").all()
+    serializer_class = _HelpDocumentSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(original_filename__icontains=search)
+            )
+        return qs
+
+    def _serve_file(self, instance, as_attachment=False):
+        import mimetypes
+        from django.http import FileResponse, Http404
+
+        if not instance.file:
+            raise Http404("File not found.")
+        try:
+            file_handle = instance.file.open("rb")
+        except Exception:
+            raise Http404("File is unavailable on the server.")
+
+        filename = instance.original_filename or instance.file.name.split("/")[-1]
+        content_type = (
+            instance.content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        )
+        return FileResponse(
+            file_handle,
+            as_attachment=as_attachment,
+            filename=filename,
+            content_type=content_type,
+        )
+
+    @action(detail=True, methods=["get"], url_path="open")
+    def open_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=False)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=True)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Deleting help documents is disabled."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
     @action(detail=True, methods=['PATCH'], permission_classes=[IsAdmin], url_path='resolve')
     def resolve_issue(self, request, pk=None):
         issue = self.get_object()
@@ -1672,6 +1800,70 @@ class ConcernViewSet(viewsets.ModelViewSet):
         serializer = ConcernSerializer(paginated_concerns, many=True)
 
         return paginator.get_paginated_response(serializer.data)
+
+
+
+class HelpDocumentViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD + inline open + attachment download for Support Help Documents."""
+
+    from system_manager.models import HelpDocument as _HelpDocumentModel
+    from system_manager.serializers import HelpDocumentSerializer as _HelpDocumentSerializer
+
+    queryset = _HelpDocumentModel.objects.select_related("uploaded_by").all()
+    serializer_class = _HelpDocumentSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(original_filename__icontains=search)
+            )
+        return qs
+
+    def _serve_file(self, instance, as_attachment=False):
+        import mimetypes
+        from django.http import FileResponse, Http404
+
+        if not instance.file:
+            raise Http404("File not found.")
+        try:
+            file_handle = instance.file.open("rb")
+        except Exception:
+            raise Http404("File is unavailable on the server.")
+
+        filename = instance.original_filename or instance.file.name.split("/")[-1]
+        content_type = (
+            instance.content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        )
+        return FileResponse(
+            file_handle,
+            as_attachment=as_attachment,
+            filename=filename,
+            content_type=content_type,
+        )
+
+    @action(detail=True, methods=["get"], url_path="open")
+    def open_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=False)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=True)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Deleting help documents is disabled."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
 
 
     @action(detail=True, methods=['PATCH'], permission_classes=[IsAdmin], url_path='resolve')
@@ -1776,6 +1968,70 @@ class MeetingViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(paginated_meetings, many=True)
         return paginator.get_paginated_response(serializer.data)
+
+
+
+class HelpDocumentViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD + inline open + attachment download for Support Help Documents."""
+
+    from system_manager.models import HelpDocument as _HelpDocumentModel
+    from system_manager.serializers import HelpDocumentSerializer as _HelpDocumentSerializer
+
+    queryset = _HelpDocumentModel.objects.select_related("uploaded_by").all()
+    serializer_class = _HelpDocumentSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(original_filename__icontains=search)
+            )
+        return qs
+
+    def _serve_file(self, instance, as_attachment=False):
+        import mimetypes
+        from django.http import FileResponse, Http404
+
+        if not instance.file:
+            raise Http404("File not found.")
+        try:
+            file_handle = instance.file.open("rb")
+        except Exception:
+            raise Http404("File is unavailable on the server.")
+
+        filename = instance.original_filename or instance.file.name.split("/")[-1]
+        content_type = (
+            instance.content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        )
+        return FileResponse(
+            file_handle,
+            as_attachment=as_attachment,
+            filename=filename,
+            content_type=content_type,
+        )
+
+    @action(detail=True, methods=["get"], url_path="open")
+    def open_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=False)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=True)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Deleting help documents is disabled."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
 
 
     @action(detail=True, methods=['POST'], permission_classes=[IsAdmin], url_path='mark-complete')
@@ -1887,6 +2143,70 @@ class SuggestionViewSet(viewsets.ModelViewSet):
 
         serializer = SuggestionListSerializer(paginated_qs, many=True)
         return paginator.get_paginated_response(serializer.data)
+
+
+
+class HelpDocumentViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD + inline open + attachment download for Support Help Documents."""
+
+    from system_manager.models import HelpDocument as _HelpDocumentModel
+    from system_manager.serializers import HelpDocumentSerializer as _HelpDocumentSerializer
+
+    queryset = _HelpDocumentModel.objects.select_related("uploaded_by").all()
+    serializer_class = _HelpDocumentSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(original_filename__icontains=search)
+            )
+        return qs
+
+    def _serve_file(self, instance, as_attachment=False):
+        import mimetypes
+        from django.http import FileResponse, Http404
+
+        if not instance.file:
+            raise Http404("File not found.")
+        try:
+            file_handle = instance.file.open("rb")
+        except Exception:
+            raise Http404("File is unavailable on the server.")
+
+        filename = instance.original_filename or instance.file.name.split("/")[-1]
+        content_type = (
+            instance.content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        )
+        return FileResponse(
+            file_handle,
+            as_attachment=as_attachment,
+            filename=filename,
+            content_type=content_type,
+        )
+
+    @action(detail=True, methods=["get"], url_path="open")
+    def open_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=False)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=True)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Deleting help documents is disabled."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
     
     
     @action(
@@ -2032,3 +2352,66 @@ class StudentFeedbackViewSet(viewsets.ModelViewSet):
         serializer = StudentFeedbackSerializer(paginated_feedbacks, many=True)
 
         return paginator.get_paginated_response(serializer.data)
+
+
+class HelpDocumentViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD + inline open + attachment download for Support Help Documents."""
+
+    from system_manager.models import HelpDocument as _HelpDocumentModel
+    from system_manager.serializers import HelpDocumentSerializer as _HelpDocumentSerializer
+
+    queryset = _HelpDocumentModel.objects.select_related("uploaded_by").all()
+    serializer_class = _HelpDocumentSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(original_filename__icontains=search)
+            )
+        return qs
+
+    def _serve_file(self, instance, as_attachment=False):
+        import mimetypes
+        from django.http import FileResponse, Http404
+
+        if not instance.file:
+            raise Http404("File not found.")
+        try:
+            file_handle = instance.file.open("rb")
+        except Exception:
+            raise Http404("File is unavailable on the server.")
+
+        filename = instance.original_filename or instance.file.name.split("/")[-1]
+        content_type = (
+            instance.content_type
+            or mimetypes.guess_type(filename)[0]
+            or "application/octet-stream"
+        )
+        return FileResponse(
+            file_handle,
+            as_attachment=as_attachment,
+            filename=filename,
+            content_type=content_type,
+        )
+
+    @action(detail=True, methods=["get"], url_path="open")
+    def open_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=False)
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download_document(self, request, pk=None):
+        instance = self.get_object()
+        return self._serve_file(instance, as_attachment=True)
+
+    def destroy(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Deleting help documents is disabled."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )

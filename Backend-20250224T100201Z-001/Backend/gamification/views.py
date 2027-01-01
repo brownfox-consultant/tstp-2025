@@ -28,6 +28,9 @@ from .services import (
     format_full_length_breakdown_label,
     get_admin_weekly_history,
     get_student_weekly_history,
+    get_rules_customized_flags,
+    is_rules_customized,
+    reset_rules_to_default,
     get_top_scorer_board,
     is_parent_of_student,
     request_redemption,
@@ -551,6 +554,9 @@ class AdminStarRulesView(APIView):
             .distinct()
         )
         data["unconfigured_practice_modes"] = sorted(observed_modes - known_rule_modes)
+        customized_flags = get_rules_customized_flags(settings_obj)
+        data["is_customized"] = customized_flags["any"]
+        data["customized_by_section"] = customized_flags
         data["warnings"] = warnings or []
         return data
 
@@ -565,6 +571,23 @@ class AdminStarRulesView(APIView):
             return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(self._build_payload(warnings=warnings), status=status.HTTP_200_OK)
+
+
+class AdminStarRulesResetView(APIView):
+    """Restore Full Length Score Ranges (all or single category) and/or Practice Test Rules to system defaults."""
+
+    permission_classes = [IsAuthenticated, IsStarsAdmin]
+
+    def post(self, request):
+        scope = request.data.get("scope", "all")
+        category = request.data.get("category")
+        try:
+            reset_rules_to_default(request.user, scope=scope, category=category)
+        except ValidationError as exc:
+            msg = exc.messages[0] if hasattr(exc, "messages") and exc.messages else str(exc)
+            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+        payload = AdminStarRulesView()._build_payload()
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class TopScorerBoardView(APIView):

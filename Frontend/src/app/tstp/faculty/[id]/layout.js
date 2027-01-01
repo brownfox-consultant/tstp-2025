@@ -37,6 +37,7 @@ import {
   TeamOutlined,
   RightOutlined,
   TrophyOutlined,
+  BookOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -56,6 +57,11 @@ const facultyItemsTop = [
     key: "sessions",
     icon: <ScheduleOutlined />,
     label: "Sessions",
+  },
+  {
+    key: "homework",
+    icon: <BookOutlined />,
+    label: "Homework",
   },
   {
     key: "payouts",
@@ -255,14 +261,9 @@ function SubMenuGroup({ group, tab, collapsed, isMobile, onItemClick }) {
   );
 }
 
-// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants
-const FACULTY_SESSION_TOP_KEYS = new Set(["calendar", "sessions", "payouts", "leaderboard"]);
-const FACULTY_SESSION_RESTRICTED_TABS = new Set([
-  ...FACULTY_SESSION_TOP_KEYS,
-  "stars",
-  "availability",
-  "student-availability",
-]);
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only sidebar & route filter constants (Homework only)
+const FACULTY_SESSION_TOP_KEYS = new Set(["homework"]);
+const FACULTY_SESSION_RESTRICTED_TABS = new Set(["homework"]);
 // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] END
 
 function DashboardLayout({ children }) {
@@ -367,9 +368,7 @@ function DashboardLayout({ children }) {
         setName(window.localStorage.getItem("name"));
 
         // Fetch faculty payouts to update approval badge and show login notification once if action required
-        // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Gate faculty payouts API & notifications
-        if (canAccessSessionModules) {
-          const sessionKey = `payout_alert_notified_faculty_${id}`;
+        const sessionKey = `payout_alert_notified_faculty_${id}`;
           const alreadyNotified = window.sessionStorage?.getItem(sessionKey);
           getFacultyPayouts()
             .then((res) => {
@@ -459,12 +458,11 @@ function DashboardLayout({ children }) {
               }
             })
             .catch(() => { });
-        }
       } else {
         router.replace("/tstp");
       }
     }
-  }, [handleLogout, router, id, canAccessSessionModules]);
+  }, [handleLogout, router, id]);
 
   // TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Redirect restricted direct URLs & filter sidebar items
   useEffect(() => {
@@ -642,17 +640,14 @@ function DashboardLayout({ children }) {
           })}
 
           {/* Availability Category Group */}
-          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Show Availability group only when allowed */}
-          {canAccessSessionModules && (
-            <SubMenuGroup
-              key={facultyAvailabilityGroup.groupKey}
-              group={facultyAvailabilityGroup}
-              tab={tab}
-              collapsed={collapsed}
-              isMobile={isMobile}
-              onItemClick={handleMenuClick}
-            />
-          )}
+          <SubMenuGroup
+            key={facultyAvailabilityGroup.groupKey}
+            group={facultyAvailabilityGroup}
+            tab={tab}
+            collapsed={collapsed}
+            isMobile={isMobile}
+            onItemClick={handleMenuClick}
+          />
 
           {facultyItemsBottom.map((item) => {
             const isActive = tab === item.key;

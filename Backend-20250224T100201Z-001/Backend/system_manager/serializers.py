@@ -10,7 +10,8 @@ from system_manager.models import (
     Concern,
     Meeting,
     Suggestion,
-    StudentFeedback
+    StudentFeedback,
+    HelpDocument,
 )
 from test_manager.models import TestSubmission, Result
 from django.utils import timezone
@@ -618,3 +619,132 @@ class DoubtCommentSerializer(serializers.ModelSerializer):
             )
 
         return obj.attachment.url
+
+
+ALLOWED_HELP_DOCUMENT_EXTENSIONS = {
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".txt",
+    ".csv",
+    ".md",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+}
+MAX_HELP_DOCUMENT_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+
+
+class HelpDocumentSerializer(serializers.ModelSerializer):
+    uploaded_by_name = serializers.SerializerMethodField(read_only=True)
+    file_url = serializers.SerializerMethodField(read_only=True)
+    open_url = serializers.SerializerMethodField(read_only=True)
+    download_url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = HelpDocument
+        fields = [
+            "id",
+            "title",
+            "description",
+            "file",
+            "original_filename",
+            "file_size",
+            "content_type",
+            "uploaded_by",
+            "uploaded_by_name",
+            "file_url",
+            "open_url",
+            "download_url",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "original_filename",
+            "file_size",
+            "content_type",
+            "uploaded_by",
+            "uploaded_by_name",
+            "file_url",
+            "open_url",
+            "download_url",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_title(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Document title is required.")
+        return cleaned
+
+    def validate_file(self, uploaded_file):
+        import os
+
+        if not uploaded_file:
+            return uploaded_file
+        ext = os.path.splitext(uploaded_file.name or "")[1].lower()
+        if ext not in ALLOWED_HELP_DOCUMENT_EXTENSIONS:
+            allowed = ", ".join(sorted(ALLOWED_HELP_DOCUMENT_EXTENSIONS))
+            raise serializers.ValidationError(
+                f"Unsupported file type '{ext or 'unknown'}'. Allowed types: {allowed}"
+            )
+        if uploaded_file.size > MAX_HELP_DOCUMENT_SIZE_BYTES:
+            raise serializers.ValidationError("File size must not exceed 25 MB.")
+        return uploaded_file
+
+    def get_uploaded_by_name(self, obj):
+        return obj.uploaded_by.name if obj.uploaded_by else None
+
+    def get_file_url(self, obj):
+        if not obj.file:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.file.url) if request else obj.file.url
+
+    def get_open_url(self, obj):
+        if not obj.id:
+            return None
+        path = f"/api/help-documents/{obj.id}/open/"
+        request = self.context.get("request")
+        return request.build_absolute_uri(path) if request else path
+
+    def get_download_url(self, obj):
+        if not obj.id:
+            return None
+        path = f"/api/help-documents/{obj.id}/download/"
+        request = self.context.get("request")
+        return request.build_absolute_uri(path) if request else path
+
+    def _populate_file_metadata(self, validated_data):
+        uploaded_file = validated_data.get("file")
+        if uploaded_file is not None:
+            import mimetypes
+            import os
+
+            validated_data["original_filename"] = os.path.basename(uploaded_file.name or "")
+            validated_data["file_size"] = uploaded_file.size or 0
+            guessed, _ = mimetypes.guess_type(uploaded_file.name or "")
+            validated_data["content_type"] = (
+                getattr(uploaded_file, "content_type", None)
+                or guessed
+                or "application/octet-stream"
+            )
+
+    def create(self, validated_data):
+        request = self.context.get("request")
+        if request and request.user and request.user.is_authenticated:
+            validated_data["uploaded_by"] = request.user
+        self._populate_file_metadata(validated_data)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        # File replacement is disabled on edit; only title and description can be updated.
+        validated_data.pop("file", None)
+        return super().update(instance, validated_data)

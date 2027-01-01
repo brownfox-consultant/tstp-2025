@@ -19,10 +19,15 @@ import {
   ExclamationCircleOutlined,
   InfoCircleOutlined,
   PlusOutlined,
+  ReloadOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { getStarRules, updateStarRules } from "@/app/services/starsService";
+import {
+  getStarRules,
+  resetStarRules,
+  updateStarRules,
+} from "@/app/services/starsService";
 
 const PRACTICE_MODE_LABELS = {
   UNANSWERED: "Unanswered",
@@ -99,6 +104,16 @@ function mapRangeRows(rows, prefixKey) {
 export default function AdminStarRulesPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [resettingTarget, setResettingTarget] = useState(null);
+  const [customizedBySection, setCustomizedBySection] = useState({
+    full_length_by_category: {
+      BOTH_SUBJECTS: false,
+      SINGLE_SUBJECT: false,
+      SINGLE_SUBJECT_SINGLE_SECTION: false,
+    },
+    practice: false,
+    any: false,
+  });
   const [error, setError] = useState(null);
 
   const [maxStars, setMaxStars] = useState(5000);
@@ -145,6 +160,17 @@ export default function AdminStarRulesPanel() {
       hydrateRanges(d);
       setPracticeRules(d.practice_rules || []);
       setUnconfiguredModes(d.unconfigured_practice_modes || []);
+      setCustomizedBySection(
+        d.customized_by_section || {
+          full_length_by_category: {
+            BOTH_SUBJECTS: false,
+            SINGLE_SUBJECT: false,
+            SINGLE_SUBJECT_SINGLE_SECTION: false,
+          },
+          practice: false,
+          any: Boolean(d.is_customized),
+        }
+      );
       setUpdatedByName(d.updated_by_name || null);
       setUpdatedAt(d.updated_at || null);
     } catch (err) {
@@ -274,6 +300,17 @@ export default function AdminStarRulesPanel() {
       setUpdatedAt(d.updated_at || null);
       hydrateRanges(d);
       setPracticeRules(d.practice_rules || []);
+      setCustomizedBySection(
+        d.customized_by_section || {
+          full_length_by_category: {
+            BOTH_SUBJECTS: false,
+            SINGLE_SUBJECT: false,
+            SINGLE_SUBJECT_SINGLE_SECTION: false,
+          },
+          practice: false,
+          any: Boolean(d.is_customized),
+        }
+      );
       message.success("Star rules updated for future tests.");
       if (d.warnings?.length) {
         message.warning(d.warnings[0]);
@@ -283,6 +320,72 @@ export default function AdminStarRulesPanel() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleResetConfirmed = async (scope, category = null) => {
+    const targetKey = scope === "full_length" ? `full_length:${category}` : scope;
+    setResettingTarget(targetKey);
+    try {
+      const payload = scope === "full_length" ? { scope, category } : { scope };
+      const res = await resetStarRules(payload);
+      const d = res.data || {};
+      if (scope === "practice" || scope === "all") {
+        setPracticeMinQuestions(d.practice_min_questions ?? 5);
+        setPracticeRules(d.practice_rules || []);
+      }
+      if (scope === "full_length" || scope === "all") {
+        hydrateRanges(d);
+      }
+      setCustomizedBySection(
+        d.customized_by_section || {
+          full_length_by_category: {
+            BOTH_SUBJECTS: false,
+            SINGLE_SUBJECT: false,
+            SINGLE_SUBJECT_SINGLE_SECTION: false,
+          },
+          practice: false,
+          any: Boolean(d.is_customized),
+        }
+      );
+      setUpdatedByName(d.updated_by_name || null);
+      setUpdatedAt(d.updated_at || null);
+      const label =
+        scope === "practice"
+          ? "Practice test rules"
+          : `${FULL_LENGTH_CATEGORIES.find((c) => c.key === category)?.label || "Full length"} ranges`;
+      message.success(`${label} reset to original system defaults.`);
+    } catch (err) {
+      message.error(err?.response?.data?.detail || "Failed to reset star rules.");
+    } finally {
+      setResettingTarget(null);
+    }
+  };
+
+  const handleResetCategoryClick = () => {
+    const catKey = activeFlCategory;
+    const catLabel = activeCategoryMeta.label;
+    Modal.confirm({
+      title: `Reset ${catLabel} to default?`,
+      icon: <ExclamationCircleOutlined style={{ color: "#f59403" }} />,
+      content: `This will restore only ${catLabel} score ranges back to the original system defaults. Other tabs and Practice test rules will not be changed.`,
+      okText: "Reset to default",
+      okButtonProps: { danger: true },
+      cancelText: "Cancel",
+      onOk: () => handleResetConfirmed("full_length", catKey),
+    });
+  };
+
+  const handleResetPracticeClick = () => {
+    Modal.confirm({
+      title: "Reset Practice test rules to default?",
+      icon: <ExclamationCircleOutlined style={{ color: "#f59403" }} />,
+      content:
+        "This will restore only Practice test rules and minimum questions back to the original system defaults. Full length score ranges will not be changed.",
+      okText: "Reset to default",
+      okButtonProps: { danger: true },
+      cancelText: "Cancel",
+      onOk: () => handleResetConfirmed("practice"),
+    });
   };
 
   const handleSaveClick = () => {
@@ -425,62 +528,6 @@ export default function AdminStarRulesPanel() {
               Completion bonus: +{fullLengthCompletionBonus} stars awarded once per completed Full Length Test (all categories, excluding mid-exam exits).
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {activeFlCategory !== "BOTH_SUBJECTS" && (
-              <div className="inline-flex items-center gap-1.5">
-                <Button onClick={handleApplyProportionalFromBoth}>
-                  Sync proportionally ({activeCategoryMeta.maxScore})
-                </Button>
-                <Tooltip
-                  overlayStyle={{ maxWidth: 290 }}
-                  title={`Scales Both Subjects (1600) score ranges and star values by ${activeCategoryMeta.maxScore === 800 ? "half (0.5x)" : "quarter (0.25x)"} to populate this category.`}
-                >
-                  <InfoCircleOutlined
-                    className="text-sm text-gray-500 cursor-default"
-                    aria-label="Sync proportionally info"
-                  />
-                </Tooltip>
-              </div>
-            )}
-            <Tooltip
-              title={
-                activeRanges.length > 0 &&
-                Number(activeRanges[activeRanges.length - 1].max_score) >= activeCategoryMeta.maxScore
-                  ? `Maximum score (${activeCategoryMeta.maxScore}) reached. Lower the last row's Max score to add another tier.`
-                  : ""
-              }
-            >
-              <Button
-                icon={<PlusOutlined />}
-                disabled={
-                  activeRanges.length > 0 &&
-                  Number(activeRanges[activeRanges.length - 1].max_score) >= activeCategoryMeta.maxScore
-                }
-                onClick={() => {
-                  const last = activeRanges[activeRanges.length - 1];
-                  const nextMin = last ? Number(last.max_score) + 1 : 0;
-                  const nextMax = Math.min(
-                    activeCategoryMeta.maxScore,
-                    nextMin + Math.max(25, Math.round(100 * (activeCategoryMeta.maxScore / 1600)))
-                  );
-                  setRangesByCategory((prev) => ({
-                    ...prev,
-                    [activeFlCategory]: [
-                      ...(prev[activeFlCategory] || []),
-                      {
-                        _key: `${activeFlCategory}-${(prev[activeFlCategory] || []).length}-${Date.now()}`,
-                        min_score: nextMin,
-                        max_score: Math.max(nextMin, nextMax),
-                        stars: last ? Number(last.stars) : 0,
-                      },
-                    ],
-                  }));
-                }}
-              >
-                Add range
-              </Button>
-            </Tooltip>
-          </div>
         </div>
 
         {/* Category Selector Tabs */}
@@ -514,24 +561,97 @@ export default function AdminStarRulesPanel() {
           })}
         </div>
 
-        <div className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Configuring: <strong>{activeCategoryMeta.label}</strong> (Applicable maximum score:{" "}
-            <strong>{activeCategoryMeta.maxScore}</strong>)
-          </span>
-          {activeFlCategory === "BOTH_SUBJECTS" ? (
-            <span className="text-gray-600">
-              Courses under 1600 are automatically normalized to 1600.
+        {/* Tab-Wise Info & Actions Bar */}
+        <div className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+            <span>
+              Configuring: <strong>{activeCategoryMeta.label}</strong> (Max score:{" "}
+              <strong>{activeCategoryMeta.maxScore}</strong>)
             </span>
-          ) : activeFlCategory === "SINGLE_SUBJECT_SINGLE_SECTION" ? (
-            <span className="text-gray-600">
-              Single-section scores are normalized onto the 400 scale.
-            </span>
-          ) : (
-            <span className="text-gray-600">
-              Evaluated directly on the 800-point scale.
-            </span>
-          )}
+            <span className="hidden sm:inline text-gray-300">|</span>
+            {activeFlCategory === "BOTH_SUBJECTS" ? (
+              <span className="text-gray-600">
+                Courses under 1600 are automatically normalized to 1600.
+              </span>
+            ) : activeFlCategory === "SINGLE_SUBJECT_SINGLE_SECTION" ? (
+              <span className="text-gray-600">
+                Single-section scores are normalized onto the 400 scale.
+              </span>
+            ) : (
+              <span className="text-gray-600">
+                Evaluated directly on the 800-point scale.
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {activeFlCategory !== "BOTH_SUBJECTS" && (
+              <div className="inline-flex items-center gap-1.5">
+                <Button size="small" onClick={handleApplyProportionalFromBoth}>
+                  Sync {activeCategoryMeta.label} proportionally ({activeCategoryMeta.maxScore})
+                </Button>
+                <Tooltip
+                  overlayStyle={{ maxWidth: 290 }}
+                  title={`Scales Both Subjects (1600) ranges and stars by ${activeCategoryMeta.maxScore === 800 ? "half (0.5x)" : "quarter (0.25x)"} into ${activeCategoryMeta.label} only.`}
+                >
+                  <InfoCircleOutlined
+                    className="text-sm text-gray-500 cursor-default"
+                    aria-label="Sync proportionally info"
+                  />
+                </Tooltip>
+              </div>
+            )}
+            <Tooltip
+              title={
+                activeRanges.length > 0 &&
+                Number(activeRanges[activeRanges.length - 1].max_score) >= activeCategoryMeta.maxScore
+                  ? `Maximum score (${activeCategoryMeta.maxScore}) reached. Lower the last row's Max score to add another tier.`
+                  : `Add a new score range inside ${activeCategoryMeta.label}`
+              }
+            >
+              <Button
+                size="small"
+                icon={<PlusOutlined />}
+                disabled={
+                  activeRanges.length > 0 &&
+                  Number(activeRanges[activeRanges.length - 1].max_score) >= activeCategoryMeta.maxScore
+                }
+                onClick={() => {
+                  const last = activeRanges[activeRanges.length - 1];
+                  const nextMin = last ? Number(last.max_score) + 1 : 0;
+                  const nextMax = Math.min(
+                    activeCategoryMeta.maxScore,
+                    nextMin + Math.max(25, Math.round(100 * (activeCategoryMeta.maxScore / 1600)))
+                  );
+                  setRangesByCategory((prev) => ({
+                    ...prev,
+                    [activeFlCategory]: [
+                      ...(prev[activeFlCategory] || []),
+                      {
+                        _key: `${activeFlCategory}-${(prev[activeFlCategory] || []).length}-${Date.now()}`,
+                        min_score: nextMin,
+                        max_score: Math.max(nextMin, nextMax),
+                        stars: last ? Number(last.stars) : 0,
+                      },
+                    ],
+                  }));
+                }}
+              >
+                Add range
+              </Button>
+            </Tooltip>
+            {customizedBySection.full_length_by_category?.[activeFlCategory] ? (
+              <Button
+                size="small"
+                danger
+                icon={<ReloadOutlined />}
+                loading={resettingTarget === `full_length:${activeFlCategory}`}
+                onClick={handleResetCategoryClick}
+              >
+                Reset to default
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div ref={flAlertRef} className="space-y-2">
@@ -634,27 +754,40 @@ export default function AdminStarRulesPanel() {
               {practiceMinQuestions} questions to earn practice stars.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-800 whitespace-nowrap">
-              <span>Min questions (started &amp; attempted)</span>
-              <Tooltip
-                placement="topRight"
-                overlayStyle={{ maxWidth: 290 }}
-                title="Applies only to self-customised practice tests. Students must start with at least this many questions and attempt (not skip) at least this many before finishing to earn any practice stars."
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-800 whitespace-nowrap">
+                <span>Min questions (started &amp; attempted)</span>
+                <Tooltip
+                  placement="topRight"
+                  overlayStyle={{ maxWidth: 290 }}
+                  title="Applies only to self-customised practice tests. Students must start with at least this many questions and attempt (not skip) at least this many before finishing to earn any practice stars."
+                >
+                  <InfoCircleOutlined
+                    className="text-sm text-gray-500 cursor-default"
+                    aria-label="Practice min questions info"
+                  />
+                </Tooltip>
+              </label>
+              <InputNumber
+                min={0}
+                max={500}
+                value={practiceMinQuestions}
+                onChange={(v) => setPracticeMinQuestions(v ?? 0)}
+                className="w-24"
+              />
+            </div>
+            {customizedBySection.practice ? (
+              <Button
+                size="small"
+                danger
+                icon={<ReloadOutlined />}
+                loading={resettingTarget === "practice"}
+                onClick={handleResetPracticeClick}
               >
-                <InfoCircleOutlined
-                  className="text-sm text-gray-500 cursor-default"
-                  aria-label="Practice min questions info"
-                />
-              </Tooltip>
-            </label>
-            <InputNumber
-              min={0}
-              max={500}
-              value={practiceMinQuestions}
-              onChange={(v) => setPracticeMinQuestions(v ?? 0)}
-              className="w-24"
-            />
+                Reset to default
+              </Button>
+            ) : null}
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -729,7 +862,7 @@ export default function AdminStarRulesPanel() {
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button
           type="primary"
           size="large"

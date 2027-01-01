@@ -8,6 +8,7 @@ import {
   STARS_ME_ENTRIES,
   STARS_ME_TOP_SCORERS_HISTORY,
   STARS_RULES,
+  STARS_RULES_RESET,
   STARS_STUDENTS,
   STARS_STUDENT_ADJUST,
   STARS_STUDENT_DETAIL,
@@ -153,6 +154,12 @@ export const getParentChildRedemptions = (studentId) =>
 export const getStaffRedemptions = (params = {}) =>
   axios.get(STARS_ADMIN_REDEMPTIONS, {
     params,
+    withCredentials: true,
+    headers: { ...getCsrfHeaders() },
+  });
+
+export const resetStarRules = (payload = {}) =>
+  axios.post(STARS_RULES_RESET, payload, {
     withCredentials: true,
     headers: { ...getCsrfHeaders() },
   });

@@ -1,0 +1,36 @@
+from django.urls import path
+from .views import (
+    HomeworkMetaView,
+    HomeworkListCreateView,
+    HomeworkDetailView,
+    HomeworkStatusView,
+    HomeworkDuplicateView,
+    HomeworkRemindView,
+    HomeworkAttachmentUploadView,
+    HomeworkAttachmentDeleteView,
+    HomeworkSubmitView,
+    HomeworkSubmissionGradeView,
+    HomeworkSubmissionRequestResubmitView,
+    HomeworkDashboardSummaryView,
+    HomeworkCalendarView,
+    HomeworkAttachmentFileView,
+    HomeworkSubmissionFileView,
+)
+
+urlpatterns = [
+    path("meta/", HomeworkMetaView.as_view(), name="homework-meta"),
+    path("dashboard-summary/", HomeworkDashboardSummaryView.as_view(), name="homework-dashboard-summary"),
+    path("calendar/", HomeworkCalendarView.as_view(), name="homework-calendar"),
+    path("", HomeworkListCreateView.as_view(), name="homework-list-create"),
+    path("<int:hw_id>/", HomeworkDetailView.as_view(), name="homework-detail"),
+    path("<int:hw_id>/status/", HomeworkStatusView.as_view(), name="homework-status"),
+    path("<int:hw_id>/duplicate/", HomeworkDuplicateView.as_view(), name="homework-duplicate"),
+    path("<int:hw_id>/remind/", HomeworkRemindView.as_view(), name="homework-remind"),
+    path("<int:hw_id>/attachments/", HomeworkAttachmentUploadView.as_view(), name="homework-attachment-upload"),
+    path("attachments/<int:att_id>/", HomeworkAttachmentDeleteView.as_view(), name="homework-attachment-delete"),
+    path("<int:hw_id>/submit/", HomeworkSubmitView.as_view(), name="homework-submit"),
+    path("submissions/<int:sub_id>/grade/", HomeworkSubmissionGradeView.as_view(), name="homework-submission-grade"),
+    path("submissions/<int:sub_id>/request-resubmit/", HomeworkSubmissionRequestResubmitView.as_view(), name="homework-submission-resubmit"),
+    path("files/attachment/<int:att_id>/", HomeworkAttachmentFileView.as_view(), name="homework-file-attachment"),
+    path("files/submission/<int:file_id>/", HomeworkSubmissionFileView.as_view(), name="homework-file-submission"),
+]

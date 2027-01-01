@@ -18,6 +18,7 @@ urlpatterns = [
     path('api/', include('calendarsync.urls')),
     path('api/payouts/', include('payouts.urls')),
     path('api/stars/', include('gamification.urls')),
+    path('api/homework/', include('homework.urls')),
 ]
 
 if settings.DEBUG:

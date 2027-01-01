@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     AdminAdjustStudentStarsView,
     AdminReviewRedemptionView,
+    AdminStarRulesResetView,
     AdminStarRulesView,
     AdminTopScorerWeeklyHistoryView,
     ParentChildRedemptionsView,
@@ -42,4 +43,5 @@ urlpatterns = [
     path("admin/redemptions/", StaffRedemptionsListView.as_view(), name="stars-admin-redemptions"),
     path("admin/redemptions/<int:redemption_id>/review/", AdminReviewRedemptionView.as_view(), name="stars-admin-redemption-review"),
     path("rules/", AdminStarRulesView.as_view(), name="stars-rules"),
+    path("rules/reset/", AdminStarRulesResetView.as_view(), name="stars-rules-reset"),
 ]

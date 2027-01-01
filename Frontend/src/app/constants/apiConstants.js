@@ -183,11 +183,38 @@ export const STARS_STUDENT_DETAIL = (studentId) => `${BASE_URL}/api/stars/studen
 export const STARS_STUDENT_ENTRIES = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/entries/`;
 export const STARS_STUDENT_ADJUST = (studentId) => `${BASE_URL}/api/stars/students/${studentId}/adjust/`;
 export const STARS_RULES = `${BASE_URL}/api/stars/rules/`;
+export const STARS_RULES_RESET = `${BASE_URL}/api/stars/rules/reset/`;
 export const STARS_TOP_SCORERS = `${BASE_URL}/api/stars/top-scorers/`;
 export const STARS_TOP_SCORERS_HISTORY = `${BASE_URL}/api/stars/top-scorers/history/`;
 export const STARS_STUDENT_REDEMPTIONS = `${BASE_URL}/api/stars/redemptions/`;
 export const STARS_CHILD_REDEMPTIONS = (studentId) => `${BASE_URL}/api/stars/children/${studentId}/redemptions/`;
 export const STARS_ADMIN_REDEMPTIONS = `${BASE_URL}/api/stars/admin/redemptions/`;
 export const STARS_ADMIN_REDEMPTION_REVIEW = (redemptionId) => `${BASE_URL}/api/stars/admin/redemptions/${redemptionId}/review/`;
+
+// Module: Support Help Documents (Admin)
+export const HELP_DOCUMENTS_LIST = `${BASE_URL}/api/help-documents/`;
+export const HELP_DOCUMENT_DETAIL = (docId) => `${BASE_URL}/api/help-documents/${docId}/`;
+export const HELP_DOCUMENT_OPEN = (docId) => `${BASE_URL}/api/help-documents/${docId}/open/`;
+export const HELP_DOCUMENT_DOWNLOAD = (docId) => `${BASE_URL}/api/help-documents/${docId}/download/`;
+
+// Module: Homework APIs (Backdoor-gated with Session Modules)
+export const HOMEWORK_META = `${BASE_URL}/api/homework/meta/`;
+export const HOMEWORK_LIST = `${BASE_URL}/api/homework/`;
+export const HOMEWORK_DETAIL = (hwId) => `${BASE_URL}/api/homework/${hwId}/`;
+export const HOMEWORK_STATUS = (hwId) => `${BASE_URL}/api/homework/${hwId}/status/`;
+export const HOMEWORK_DUPLICATE = (hwId) => `${BASE_URL}/api/homework/${hwId}/duplicate/`;
+export const HOMEWORK_REMIND = (hwId) => `${BASE_URL}/api/homework/${hwId}/remind/`;
+export const HOMEWORK_ATTACHMENTS = (hwId) => `${BASE_URL}/api/homework/${hwId}/attachments/`;
+export const HOMEWORK_ATTACHMENT_DELETE = (attId) => `${BASE_URL}/api/homework/attachments/${attId}/`;
+export const HOMEWORK_SUBMIT = (hwId) => `${BASE_URL}/api/homework/${hwId}/submit/`;
+export const HOMEWORK_SUBMISSION_GRADE = (subId) => `${BASE_URL}/api/homework/submissions/${subId}/grade/`;
+export const HOMEWORK_SUBMISSION_RESUBMIT = (subId) => `${BASE_URL}/api/homework/submissions/${subId}/request-resubmit/`;
+export const HOMEWORK_DASHBOARD_SUMMARY = `${BASE_URL}/api/homework/dashboard-summary/`;
+export const HOMEWORK_CALENDAR = `${BASE_URL}/api/homework/calendar/`;
+export const HOMEWORK_ATTACHMENT_FILE_URL = (attId, download = false) =>
+  `${BASE_URL}/api/homework/files/attachment/${attId}/${download ? "?download=1" : ""}`;
+export const HOMEWORK_SUBMISSION_FILE_URL = (fileId, download = false) =>
+  `${BASE_URL}/api/homework/files/submission/${fileId}/${download ? "?download=1" : ""}`;
+
 
 

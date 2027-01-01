@@ -35,6 +35,7 @@ import StudentDashboardImprovement from "@/components/StudentDashboardImprovemen
 import NewTestAvailableAlert from "@/components/NewTestAvailableAlert";
 import PracticeInactivityAlert from "@/components/PracticeInactivityAlert";
 import DashboardLeaderboardGoal from "@/components/DashboardLeaderboardGoal";
+import HomeworkDashboardAlert from "@/components/homework/HomeworkDashboardAlert";
 import StudentTopicInsights from "@/components/StudentTopicInsights";
 
 /**
@@ -597,8 +598,11 @@ function DashboardPage() {
           onStartPractice={() => handleNavigation("/test?tab=self")}
         />
 
-        {/* Leaderboard & Rewards Goal Section (Backdoor login only) */}
-        {isBackdoorLogin ? <DashboardLeaderboardGoal studentId={id} /> : null}
+        {/* Homework Pending / Due Soon / Overdue Alert (Backdoor login only) */}
+        {isBackdoorLogin ? <HomeworkDashboardAlert userId={id} role="student" /> : null}
+
+        {/* Leaderboard & Rewards Goal Section */}
+        <DashboardLeaderboardGoal studentId={id} />
 
         {/* Topic & Test Performance Analysis (above Areas of Improvement) */}
         <StudentTopicInsights studentId={id} />

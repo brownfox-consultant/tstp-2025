@@ -353,7 +353,7 @@ export default function AiGeneratedQuestions() {
                   aria-label="Subtopic"
                   showSearch
                   optionFilterProp="label"
-                  placeholder="Select subtopic (optional)"
+                  placeholder="Select subtopic"
                   value={subTopic}
                   options={subTopicOptions}
                   onChange={setSubTopic}

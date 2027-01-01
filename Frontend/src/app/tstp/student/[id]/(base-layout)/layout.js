@@ -34,20 +34,13 @@ import {
   WalletOutlined,
   PlayCircleOutlined,
   TrophyOutlined,
+  BookOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
 
-// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Backdoor-only student sidebar keys
-const STUDENT_SESSION_MENU_KEYS = new Set([
-  "calendar",
-  "sessions",
-  "credits",
-  "recordings",
-  "leaderboard",
-  "stars",
-  "availability",
-]);
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Backdoor-only student sidebar keys (Homework only)
+const STUDENT_SESSION_MENU_KEYS = new Set(["homework"]);
 
 function DashboardLayout({ children }) {
   const pathname = usePathname();
@@ -83,6 +76,12 @@ function DashboardLayout({ children }) {
       key: "sessions",
       icon: <ScheduleOutlined />,
       label: "Sessions",
+      disabled: false,
+    },
+    {
+      key: "homework",
+      icon: <BookOutlined />,
+      label: "Homework",
       disabled: false,
     },
     {
@@ -602,8 +601,7 @@ function DashboardLayout({ children }) {
             transition: "background 0.3s ease",
           }}
         >
-          {/* TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Show reminder notifications only when allowed */}
-          {canAccessSessionModules && <SessionReminderNotifications studentId={id} />}
+          <SessionReminderNotifications studentId={id} />
           <Suspense fallback={<Loading />}>{children}</Suspense>
         </Content>
       </Layout>

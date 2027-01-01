@@ -17,6 +17,7 @@ import {
 import dayjs from "dayjs";
 import LiveClassPanel from "@/components/liveclass/LiveClassPanel";
 import SessionParticipantCredits from "@/components/SessionParticipantCredits";
+import SessionHomeworkSection from "@/components/homework/SessionHomeworkSection";
 import { SESSION_BTN_PRIMARY } from "@/components/sessionViewTheme";
 
 const STATUS_TAG_COLOR = {
@@ -417,6 +418,9 @@ export default function SessionDetailsView({
               )}
             </div>
           )}
+
+          {/* Linked Session Homework (Backdoor-gated automatically) */}
+          <SessionHomeworkSection session={session} role={role} />
         </>
       ) : null}
     </div>

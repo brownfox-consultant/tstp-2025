@@ -29,6 +29,7 @@ import {
   VideoCameraOutlined,
   WalletOutlined,
   TrophyOutlined,
+  BookOutlined,
 } from "@ant-design/icons";
 
 const { Content } = Layout;
@@ -43,6 +44,11 @@ const getParentMenuItems = (tab) => [
     key: "sessions",
     icon: <VideoCameraOutlined />,
     label: "Sessions",
+  },
+  {
+    key: "homework",
+    icon: <BookOutlined />,
+    label: "Homework",
   },
   {
     key: "credits",
@@ -103,8 +109,8 @@ const getParentMenuItems = (tab) => [
   },
 ];
 
-// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only parent sidebar keys & filtering
-const PARENT_SESSION_MENU_KEYS = new Set(["sessions", "credits", "leaderboard", "stars", "availability"]);
+// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] START - Backdoor-only parent sidebar keys & filtering (Homework only)
+const PARENT_SESSION_MENU_KEYS = new Set(["homework"]);
 
 function DashboardLayout({ children }) {
   const pathname = usePathname();

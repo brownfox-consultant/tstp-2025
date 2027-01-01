@@ -5,20 +5,16 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { StarFilled } from "@ant-design/icons";
 import { getStarAwardStatus } from "@/app/services/starsService";
-// TEMP [BACKDOOR_SESSION_GATE 2026-12-09] - Respect backdoor session gate on result banner
-import { useGlobalContext } from "@/context/store";
 
 export default function ResultStarsBanner({ testSubmissionId, practiceTestId }) {
   const params = useParams();
   const pathname = usePathname();
-  const { canAccessSessionModules } = useGlobalContext();
   const [award, setAward] = useState(null);
 
   const isStudentRoute = pathname?.includes("/tstp/student/");
   const studentId = params?.id;
 
   useEffect(() => {
-    if (!canAccessSessionModules) return;
     if (!isStudentRoute) return;
     if (!testSubmissionId && !practiceTestId) return;
 
@@ -53,9 +49,9 @@ export default function ResultStarsBanner({ testSubmissionId, practiceTestId }) 
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [canAccessSessionModules, isStudentRoute, testSubmissionId, practiceTestId]);
+  }, [isStudentRoute, testSubmissionId, practiceTestId]);
 
-  if (!canAccessSessionModules || !isStudentRoute || !award) {
+  if (!isStudentRoute || !award) {
     return null;
   }
 

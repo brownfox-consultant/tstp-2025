@@ -1324,6 +1324,163 @@ def validate_and_save_rules(admin_user, payload):
     return build_rules_summary(StarSettings.get_solo()), warnings
 
 
+DEFAULT_PRACTICE_MIN_QUESTIONS = 5
+
+DEFAULT_FULL_LENGTH_RANGES_BY_CATEGORY = {
+    FullLengthStarRange.BOTH_SUBJECTS: [
+        {"min_score": 0, "max_score": 800, "stars": 0},
+        {"min_score": 801, "max_score": 1000, "stars": 200},
+        {"min_score": 1001, "max_score": 1200, "stars": 400},
+        {"min_score": 1201, "max_score": 1300, "stars": 600},
+        {"min_score": 1301, "max_score": 1400, "stars": 800},
+        {"min_score": 1401, "max_score": 1500, "stars": 900},
+        {"min_score": 1501, "max_score": 1600, "stars": 1000},
+    ],
+    FullLengthStarRange.SINGLE_SUBJECT: [
+        {"min_score": 0, "max_score": 400, "stars": 0},
+        {"min_score": 401, "max_score": 500, "stars": 50},
+        {"min_score": 501, "max_score": 600, "stars": 100},
+        {"min_score": 601, "max_score": 650, "stars": 150},
+        {"min_score": 651, "max_score": 700, "stars": 200},
+        {"min_score": 701, "max_score": 750, "stars": 225},
+        {"min_score": 751, "max_score": 800, "stars": 250},
+    ],
+    FullLengthStarRange.SINGLE_SUBJECT_SINGLE_SECTION: [
+        {"min_score": 0, "max_score": 200, "stars": 0},
+        {"min_score": 201, "max_score": 250, "stars": 25},
+        {"min_score": 251, "max_score": 300, "stars": 50},
+        {"min_score": 301, "max_score": 325, "stars": 75},
+        {"min_score": 326, "max_score": 350, "stars": 100},
+        {"min_score": 351, "max_score": 375, "stars": 113},
+        {"min_score": 376, "max_score": 400, "stars": 125},
+    ],
+}
+
+DEFAULT_PRACTICE_RULES = [
+    {
+        "mode_key": "UNANSWERED",
+        "label": "Unanswered Only",
+        "award_type": PracticeStarRule.BONUS_PER_CORRECT,
+        "bonus_stars": 5,
+        "stars": 1,
+        "is_active": True,
+    },
+    {
+        "mode_key": "INCORRECT",
+        "label": "Reattempt (Incorrectly Answered Only)",
+        "award_type": PracticeStarRule.BONUS_PER_CORRECT,
+        "bonus_stars": 5,
+        "stars": 1,
+        "is_active": True,
+    },
+    {
+        "mode_key": "BOTH",
+        "label": "Answered + Unanswered",
+        "award_type": PracticeStarRule.BONUS_PER_CORRECT,
+        "bonus_stars": 5,
+        "stars": 1,
+        "is_active": True,
+    },
+]
+
+
+def get_rules_customized_flags(settings_obj=None):
+    """Return per-section flags indicating which saved rules differ from system defaults."""
+    settings_obj = settings_obj or StarSettings.get_solo()
+    fl_flags = {}
+    for cat_key, default_list in DEFAULT_FULL_LENGTH_RANGES_BY_CATEGORY.items():
+        current_rows = list(
+            FullLengthStarRange.objects.filter(category=cat_key)
+            .order_by("min_score", "max_score")
+            .values("min_score", "max_score", "stars")
+        )
+        fl_flags[cat_key] = current_rows != default_list
+
+    practice_customized = int(settings_obj.practice_min_questions or 0) != DEFAULT_PRACTICE_MIN_QUESTIONS
+    if not practice_customized:
+        current_practice = {
+            row["mode_key"]: row
+            for row in PracticeStarRule.objects.all().values(
+                "mode_key", "label", "award_type", "bonus_stars", "stars", "is_active"
+            )
+        }
+        if len(current_practice) != len(DEFAULT_PRACTICE_RULES):
+            practice_customized = True
+        else:
+            for default_pr in DEFAULT_PRACTICE_RULES:
+                if current_practice.get(default_pr["mode_key"]) != default_pr:
+                    practice_customized = True
+                    break
+
+    return {
+        "full_length_by_category": fl_flags,
+        "practice": practice_customized,
+        "any": any(fl_flags.values()) or practice_customized,
+    }
+
+
+def is_rules_customized(settings_obj=None):
+    """Return True if current saved Full Length ranges or Practice rules differ from system defaults."""
+    return get_rules_customized_flags(settings_obj)["any"]
+
+
+def reset_rules_to_default(admin_user, scope="all", category=None):
+    """Restore Full Length Score Ranges (all or single category) and/or Practice Test Rules to system defaults."""
+    scope_clean = (scope or "all").strip().lower()
+    if scope_clean not in ("all", "full_length", "practice"):
+        raise ValidationError("Invalid reset scope. Use 'all', 'full_length', or 'practice'.")
+
+    if scope_clean == "full_length":
+        if not category or category not in DEFAULT_FULL_LENGTH_RANGES_BY_CATEGORY:
+            raise ValidationError("Invalid Full Length category for reset.")
+        categories_to_reset = [category]
+        reset_practice = False
+    elif scope_clean == "practice":
+        categories_to_reset = []
+        reset_practice = True
+    else:
+        categories_to_reset = list(DEFAULT_FULL_LENGTH_RANGES_BY_CATEGORY.keys())
+        reset_practice = True
+
+    with transaction.atomic():
+        if reset_practice:
+            settings_obj = StarSettings.get_solo()
+            settings_obj.practice_min_questions = DEFAULT_PRACTICE_MIN_QUESTIONS
+            settings_obj.updated_by = admin_user
+            settings_obj.save(update_fields=["practice_min_questions", "updated_by", "updated_at"])
+
+            valid_modes = {pr["mode_key"] for pr in DEFAULT_PRACTICE_RULES}
+            PracticeStarRule.objects.exclude(mode_key__in=valid_modes).delete()
+            for pr in DEFAULT_PRACTICE_RULES:
+                PracticeStarRule.objects.update_or_create(
+                    mode_key=pr["mode_key"],
+                    defaults={
+                        "label": pr["label"],
+                        "award_type": pr["award_type"],
+                        "bonus_stars": pr["bonus_stars"],
+                        "stars": pr["stars"],
+                        "is_active": pr["is_active"],
+                        "updated_by": admin_user,
+                    },
+                )
+
+        for cat_key in categories_to_reset:
+            default_ranges = DEFAULT_FULL_LENGTH_RANGES_BY_CATEGORY[cat_key]
+            FullLengthStarRange.objects.filter(category=cat_key).delete()
+            FullLengthStarRange.objects.bulk_create([
+                FullLengthStarRange(
+                    category=cat_key,
+                    min_score=r["min_score"],
+                    max_score=r["max_score"],
+                    stars=r["stars"],
+                    updated_by=admin_user,
+                )
+                for r in default_ranges
+            ])
+
+    return build_rules_summary(StarSettings.get_solo())
+
+
 def is_parent_of_student(parent_user, student_id):
     return StudentMetadata.objects.filter(
         Q(father=parent_user) | Q(mother=parent_user),
