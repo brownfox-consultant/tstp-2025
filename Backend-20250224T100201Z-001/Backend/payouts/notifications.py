@@ -50,7 +50,7 @@ def notify_faculty_payout_paid(payout):
     """
     faculty = payout.faculty
     faculty_name = faculty.name or faculty.email
-    frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000') or 'http://localhost:3000'
+    frontend_url = getattr(settings, 'FRONTEND_URL')
     deep_link = f"{frontend_url.rstrip('/')}/tstp/faculty/{faculty.id}/payouts"
 
     subject = f"Payout Processed: {payout.month} (₹{payout.amount})"

@@ -256,7 +256,7 @@ class GoogleOAuthCallbackView(APIView):
     permission_classes = []
 
     def get(self, request):
-        frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000').rstrip('/')
+        frontend_base = getattr(settings, 'FRONTEND_URL').rstrip('/')
         role = get_user_role_name(request.user) if request.user.is_authenticated else 'faculty'
         user_id = request.user.id if request.user.is_authenticated else ''
 

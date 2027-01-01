@@ -729,7 +729,7 @@ def send_credit_transaction_email_task(
             delivery_log.save(update_fields=['status', 'skip_reason'])
             return f"Skipped credit email {recipient_email} (reason ALLOWLIST)"
 
-    base_url = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:3000').rstrip('/')
+    base_url = (getattr(settings, 'FRONTEND_URL', None) or 'http://localhost:3000').rstrip('/')
     credits_portal_link = f"{base_url}/tstp/student/{student.id}/credits"
 
     html_body = f"""<!DOCTYPE html>

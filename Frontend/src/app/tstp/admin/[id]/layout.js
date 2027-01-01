@@ -60,6 +60,38 @@ const flatItemsTop = [
     label: "Dashboard",
   },
   {
+    key: "users",
+    icon: <UserOutlined />,
+    label: "Users",
+  },
+  { key: "courses", icon: <AppstoreOutlined />, label: "Courses" },
+  {
+    key: "tests",
+    icon: <FontSizeOutlined />,
+    label: "Full Length Tests",
+  },
+  //  {
+  //   key: "SectionalTest",
+  //   icon: <FileUnknownOutlined />,
+  //   label: "Sectional Test",
+  // },
+  {
+    key: "test-list",
+    icon: <UnorderedListOutlined />,
+    label: "Test List",
+  },
+  {
+    key: "report",
+    icon: <BarChartOutlined />,
+    label: "Students Report",
+  },
+  { key: "questions", icon: <QuestionOutlined />, label: "Questions" },
+  {
+    key: "ai-generated-questions",
+    icon: <RobotOutlined />,
+    label: "AI-generated questions",
+  },
+  {
     key: "calendar",
     icon: <CalendarOutlined />,
     label: "Calendar",
@@ -84,25 +116,6 @@ const flatItemsTop = [
     icon: <WalletOutlined />,
     label: "Credits",
   },
-  {
-    key: "payouts",
-    icon: <DollarCircleOutlined />,
-    label: "Faculty Payouts",
-  },
-  {
-    key: "leaderboard",
-    icon: <TrophyOutlined />,
-    label: "Leaderboard Gamification",
-  },
-  ...(ENABLE_REQUEST_MODULE
-    ? [
-      {
-        key: "requests",
-        icon: <PullRequestOutlined />,
-        label: "Requests",
-      },
-    ]
-    : []),
 ];
 
 const availabilityGroup = {
@@ -126,57 +139,35 @@ const availabilityGroup = {
 
 const flatItemsBottom = [
   {
-    key: "report",
-    icon: <BarChartOutlined />,
-    label: "Students Report",
+    key: "payouts",
+    icon: <DollarCircleOutlined />,
+    label: "Faculty Payouts",
   },
   {
-    key: "users",
-    icon: <UserOutlined />,
-    label: "Users",
+    key: "leaderboard",
+    icon: <TrophyOutlined />,
+    label: "Leaderboard Gamification",
   },
-  { key: "courses", icon: <AppstoreOutlined />, label: "Courses" },
-  { key: "questions", icon: <QuestionOutlined />, label: "Questions" },
-  {
-    key: "ai-generated-questions",
-    icon: <RobotOutlined />,
-    label: "AI-generated questions",
-  },
-  {
-    key: "tests",
-    icon: <FontSizeOutlined />,
-    label: "Full Length Tests",
-  },
-  //  {
-  //   key: "SectionalTest",
-  //   icon: <FileUnknownOutlined />,
-  //   label: "Sectional Test",
-  // },
-  {
-    key: "test-list",
-    icon: <UnorderedListOutlined />,
-    label: "Test List",
-  },
-
+  ...(ENABLE_REQUEST_MODULE
+    ? [
+      {
+        key: "requests",
+        icon: <PullRequestOutlined />,
+        label: "Requests",
+      },
+    ]
+    : []),
 ];
 
 // Grouped submenu items
 const AdminMenuGroups = [
-
-
   {
     groupKey: "support",
     icon: <CommentOutlined />,
     label: "Support",
     children: [
-      {
-        key: "ai-summary",
-        icon: <RobotOutlined />,
-        label: "AI Summary",
-      },
       { key: "suggestions", icon: <FileUnknownOutlined />, label: "Suggestions" },
       { key: "tutorials", icon: <FolderOpenOutlined />, label: "Tutorials" },
-      { key: "help-documents", icon: <FileTextOutlined />, label: "Help Documents" },
       { key: "doubts", icon: <SwapOutlined />, label: "Doubts" },
       { key: "issues", icon: <HistoryOutlined />, label: "Issues" },
       { key: "concerns", icon: <CommentOutlined />, label: "Concerns" },
@@ -189,6 +180,12 @@ const AdminMenuGroups = [
         external: true,
         url: "https://cadence-scheduler.vercel.app/",
       },
+      {
+        key: "ai-summary",
+        icon: <RobotOutlined />,
+        label: "AI Summary",
+      },
+      { key: "help-documents", icon: <FileTextOutlined />, label: "Help Documents" },
     ],
   },
 ];
@@ -674,7 +671,7 @@ function DashboardLayout({ children }) {
             onItemClick={handleMenuClick}
           />
 
-          {/* Bottom Items: Students Report, Users, Courses, Questions, Tests, Test List */}
+          {/* Bottom Items: Faculty Payouts, Leaderboard Gamification, (Requests) */}
           {flatItemsBottom.map((item) => {
             const isActive = tab === item.key;
             const menuItemContent = (
@@ -711,6 +708,12 @@ function DashboardLayout({ children }) {
                 `}
                 >
                   <span>{item.label}</span>
+                  {item.key === "requests" && pendingRequestsCount > 0 && (
+                    <Badge count={pendingRequestsCount} size="small" style={{ backgroundColor: "#0071BC" }} />
+                  )}
+                  {item.key === "payouts" && pendingPayoutsCount > 0 && (
+                    <Badge count={pendingPayoutsCount} size="small" style={{ backgroundColor: "#f7941d" }} />
+                  )}
                 </span>
               </div>
             );
@@ -719,7 +722,13 @@ function DashboardLayout({ children }) {
               return (
                 <Tooltip
                   key={item.key}
-                  title={item.label}
+                  title={
+                    item.key === "requests" && pendingRequestsCount > 0
+                      ? `${item.label} (${pendingRequestsCount})`
+                      : item.key === "payouts" && pendingPayoutsCount > 0
+                        ? `${item.label} (${pendingPayoutsCount})`
+                        : item.label
+                  }
                   placement="right"
                   mouseEnterDelay={0.1}
                 >

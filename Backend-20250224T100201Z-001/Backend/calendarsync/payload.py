@@ -75,7 +75,7 @@ def build_calendar_event_payload(session, recipient_role, recipient_user, zoom_l
     end_iso = session.end_at.isoformat()
 
     # Deep Link URL
-    frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
+    frontend_base = getattr(settings, 'FRONTEND_URL')
     user_id = recipient_user.id if recipient_user else "1"
     deep_link = f"{frontend_base}/tstp/{recipient_role}/{user_id}/sessions?sessionId={session.id}"
 

@@ -29,7 +29,7 @@ def _get_linked_parents(student):
 
 
 def _portal_homework_url(user):
-    frontend_url = (getattr(settings, "FRONTEND_URL", "http://localhost:3000") or "http://localhost:3000").rstrip("/")
+    frontend_url = (getattr(settings, "FRONTEND_URL")).rstrip("/")
     role_name = (getattr(getattr(user, "role", None), "name", "") or "student").strip().lower()
     if role_name not in ("admin", "faculty", "student", "parent"):
         role_name = "student"

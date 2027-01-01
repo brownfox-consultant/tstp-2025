@@ -318,7 +318,7 @@ def format_session_time(start_at, end_at):
 
 def get_deep_link(role, user_id=None):
     """Generates deep link to recipient's Sessions page: /tstp/<role>/[id]/sessions."""
-    base_url = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:3000').rstrip('/')
+    base_url = (getattr(settings, 'FRONTEND_URL', None) or 'http://localhost:3000').rstrip('/')
     clean_role = role.lower() if role else "student"
     uid = user_id if user_id is not None else "me"
     return f"{base_url}/tstp/{clean_role}/{uid}/sessions"
